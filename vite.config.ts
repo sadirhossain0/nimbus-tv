@@ -1,0 +1,25 @@
+// Nimbus TV: movies & shows from your Telegram. Built on Nimbus's storage engine, which lives in
+// the nimbus/ submodule (github.com/sadirhossain0/nimbus) and is shared, not copied.
+import { copyFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+import pkg from "./package.json";
+import { polyfills, precacheList } from "./nimbus/vite.shared";
+
+const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+
+export default defineConfig({
+  base: "./",
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __APP_FLAVOR__: JSON.stringify("tv") },
+  resolve: { alias: { "@core": r("./nimbus/src/core"), "@config": r("./nimbus/src/config.ts") } },
+  plugins: [
+    react(),
+    precacheList(),
+    polyfills(),
+    // Same service worker as Nimbus (streaming, offline); it names its caches per app.
+    { name: "copy-sw", apply: "build", writeBundle: () => copyFileSync(r("./nimbus/public/sw.js"), r("./dist/sw.js")) },
+  ],
+  server: { port: 5174, fs: { allow: ["."] } },
+  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 4000, target: "es2020" },
+});

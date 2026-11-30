@@ -1,0 +1,58 @@
+{
+  "name": "nimbus-tv-desktop",
+  "productName": "Nimbus TV",
+  "version": "1.3.0",
+  "description": "Nimbus TV for Windows and Mac: your movies and shows, streamed from your Telegram",
+  "main": "main.js",
+  "private": true,
+  "author": "Nimbus",
+  "license": "MIT",
+  "nimbusFlavor": "tv",
+  "scripts": {
+    "prepare-web": "node prepare.js",
+    "start": "npm run prepare-web && electron .",
+    "dist:win": "npm run prepare-web && electron-builder --win --x64",
+    "dist:mac": "npm run prepare-web && electron-builder --mac --arm64 --x64",
+    "dist:linux": "npm run prepare-web && electron-builder --linux"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.nimbus.tv",
+    "productName": "Nimbus TV",
+    "files": [
+      "main.js",
+      "preload.js",
+      "www-tv/**/*"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "artifactName": "Nimbus-TV-${version}-${os}-${arch}.${ext}",
+    "afterPack": "./adhoc-sign.cjs",
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Nimbus-TV-Setup-${version}.${ext}",
+      "createDesktopShortcut": true
+    },
+    "mac": {
+      "target": ["dmg"],
+      "category": "public.app-category.entertainment",
+      "icon": "build/icon.png",
+      "identity": null
+    },
+    "linux": {
+      "target": ["AppImage"],
+      "category": "AudioVideo",
+      "icon": "build/icon.png"
+    }
+  }
+}

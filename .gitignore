@@ -1,0 +1,15 @@
+node_modules/
+dist/
+android/build/
+android/libs/
+android/*.apk
+android/*.idsig
+android/*.jks
+android/keystore.properties
+desktop/node_modules/
+desktop/www-tv/
+desktop/release/
+desktop/build/
+desktop/main.js
+desktop/preload.js
+desktop/adhoc-sign.cjs

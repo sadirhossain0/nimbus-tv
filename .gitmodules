@@ -1,0 +1,3 @@
+[submodule "nimbus"]
+	path = nimbus
+	url = https://github.com/sadirhossain0/nimbus.git

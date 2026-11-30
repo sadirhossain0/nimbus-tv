@@ -1,0 +1,155 @@
+# Nimbus TV — your movies and shows, streamed from your Telegram
+
+**Nimbus TV** is a streaming-style app for your own movies, TV series and anime. The videos live
+in a private Telegram channel of yours (“Nimbus TV”), so storage is free and unlimited, and
+everything plays straight from Telegram. It runs on Android phones, **Android TV**, Windows, Mac
+and in the browser.
+
+It's the sister app of [Nimbus](https://github.com/sadirhossain0/nimbus) (your Telegram as a cloud
+drive) and is built on Nimbus's storage engine, which this repository pulls in as a link (see
+[How it's linked to Nimbus](#how-its-linked-to-nimbus)).
+
+| Home | Seek preview | Audio & subtitles |
+|---|---|---|
+| ![](docs/tv-home.png) | ![](docs/tv-preview.png) | ![](docs/tv-tracks.png) |
+
+## Features
+
+- **Library:** Movies, TV Series and Anime. Episodes are grouped into seasons from names like
+  `Show.S01E02`, `1x02` or `[Group] Anime - 05`, and from “Season 2” folders.
+- **Posters and seek previews** are made from frames of the video when you add it, and in the
+  background for videos that arrive another way (the downloader bot, Nimbus, another device).
+- **Continue watching:** resumes where you stopped, on any of your devices, and offers the next episode.
+- **Player:** ±10 s, preview pictures while seeking, next-episode countdown, subtitles (separate
+  `.srt`/`.vtt` files, and text subtitles inside MKV files), audio-track choice.
+- **Remote control:** everything works with a TV remote's arrows, OK and Back.
+- **Updates:** checks this repository's releases and offers the new version (Settings → App updates).
+
+## Install
+
+From the [latest release](https://github.com/sadirhossain0/nimbus-tv/releases/latest):
+
+| Device | File |
+|---|---|
+| Android phone / Android TV | `Nimbus-TV-<version>.apk` |
+| Windows | `Nimbus-TV-Setup-<version>.exe` |
+| Mac (Apple Silicon / Intel) | `Nimbus-TV-<version>-mac-arm64.dmg` / `…-mac-x64.dmg` |
+| Browser | https://sadirhossain0.github.io/nimbus-tv/ |
+
+On Android TV, install the APK with a file manager or “Send files to TV”, then find Nimbus TV in
+the apps row. On a Mac, the first launch needs right-click → Open (the app isn't notarized).
+
+## Signing in
+
+No typing on a TV remote needed:
+- **QR code:** scan it with Telegram on your phone (Settings → Devices → Link Desktop Device).
+  The QR code needs a Telegram API ID and hash: the release installers have them built in (if the
+  maintainer set the secrets, see below); otherwise you type them once.
+- **Continue as …:** in the browser, when Nimbus is signed in on the same site
+  (`sadirhossain0.github.io/nimbus/`), one tap approves a separate login for Nimbus TV.
+- **Phone number**, like Nimbus.
+
+Nimbus TV keeps its own login, library and offline cache, apart from Nimbus, even on the same site.
+
+## Adding videos
+
+Add → pick Movies / TV Series / Anime → choose the files (subtitle files with the same name come
+along). Videos posted by the downloader bot appear under **Unsorted**; open one and move it to a
+category. In Settings → Downloader bot, Nimbus TV shows the channel ID for the bot's
+`LEECH_CHAT_ID` (with `NIMBUS_FOLDER=Movies`, `TV Series` or `Anime`).
+
+## What plays where
+
+| | MP4 / WebM (H.264, VP9) | MKV (H.264) | HEVC / x265 | Switch audio track |
+|---|---|---|---|---|
+| Windows / Mac app | ✓ | ✓ | depends on the computer | ✓ |
+| Android / Android TV | ✓ | ✓ | if the device decodes HEVC | ✓ (new, being tested) |
+| Browser | ✓ | ✓ (Chrome) | rarely | no |
+
+On Android and Android TV, Nimbus TV plays videos with the device's own player (ExoPlayer), which
+handles HEVC and MKV files the device can decode and switches audio tracks. Audio tracks the
+device can't decode (often AC3, E-AC3 or DTS in movie files) are marked in the menu. If videos
+misbehave on a device, Settings → Video player switches back to the web player.
+
+## How it's linked to Nimbus
+
+`nimbus/` is a [git submodule](https://git-scm.com/book/en/v2/Git-Tools-Submodules) pointing at
+[sadirhossain0/nimbus](https://github.com/sadirhossain0/nimbus). Nimbus TV uses from it:
+
+- the storage engine (`nimbus/src/core`: Telegram upload/download, streaming, offline, vault),
+  imported as `@core/…`, and `nimbus/src/config.ts` (as `@config`);
+- the phone-number login screen and the service worker (`nimbus/public/sw.js`);
+- the Android shell (`nimbus/android/src`: WebView, Downloads, Share, updates) and the Windows/Mac
+  window shell (`nimbus/desktop/main.js`, `preload.js`).
+
+Everything that is Nimbus TV's own lives here: `src/` (screens, player, library model, poster and
+seek-preview engine, MKV reader), `android/` (manifest, TV banner, the ExoPlayer video player) and
+`desktop/`.
+
+A fix in Nimbus's engine reaches Nimbus TV when you move the link forward:
+```bash
+git clone --recursive https://github.com/sadirhossain0/nimbus-tv   # or, in an existing clone:
+git submodule update --init
+npm run update-nimbus          # move nimbus/ to the newest Nimbus main
+git commit -am "Update Nimbus engine" && git push
+```
+The link always points at one exact Nimbus commit, so Nimbus changes never break Nimbus TV until
+you choose to update (and test).
+
+## Updates and releases
+
+Nimbus TV checks [this repository's releases](https://github.com/sadirhossain0/nimbus-tv/releases)
+when it starts (at most every 12 hours; switch it off in Settings → App updates), and Settings has
+a **Check for updates** button. Android downloads the APK and opens the installer; Windows and Mac
+download the new installer; the web app reloads into the newest version.
+
+**Publishing a new version:**
+1. Raise `"version"` in `package.json`, write what's new in `RELEASE_NOTES.md` (the app shows it in
+   the update prompt) and commit.
+2. Push (or merge into `main`).
+3. The **Release** workflow builds the Windows and Mac installers and, if the Android signing
+   secrets are set, the APK, and publishes them as release `v<version>`.
+
+**Repository settings (once):**
+- **Secrets** (Settings → Secrets and variables → Actions):
+  - `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`: the **same values as in the nimbus
+    repository** (Nimbus TV is signed with the Nimbus key). Without them the APK is skipped.
+  - Optional `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`: built into the APK and installers, so a TV
+    goes straight to the QR code. Anyone with the installer can read them out, so only do this if
+    that's fine for you.
+- **Pages** (Settings → Pages → Source: “GitHub Actions”) for the web app.
+
+## For developers
+
+```bash
+git clone --recursive https://github.com/sadirhossain0/nimbus-tv && cd nimbus-tv
+npm install
+npm run dev            # dev server on http://localhost:5174 (Demo mode needs no Telegram)
+npm run build          # production web build in dist/
+android/build-apk.sh   # Android / Android TV APK → android/nimbus-tv.apk
+cd desktop && npm install && npm start      # Windows/Mac app from source
+cd desktop && npm run dist:win              # or dist:mac / dist:linux → desktop/release/
+```
+
+The APK needs a JDK (17+) and the Android SDK with `platforms;android-34` and `build-tools;35.0.0`;
+the player libraries (Media3 ExoPlayer) are downloaded and checked against `android/libs.txt`. To
+sign it locally, copy `nimbus-release.jks` and `keystore.properties` from Nimbus's `android/`
+folder into `android/` (they are git-ignored; never commit them).
+
+```
+src/
+  App.tsx        boot, navigation rail / tabs, background poster and preview work
+  screens.tsx    Home, Browse, title page, Search, Settings
+  Player.tsx     player: seek previews, subtitles, audio tracks, next episode
+  nativeMedia.ts bridge to the Android ExoPlayer player
+  model.ts       library model: movies, shows, seasons, episodes, continue watching
+  parse.ts       names → title, year, season, episode
+  engine.ts      posters, backdrops and seek-preview sheets from video frames
+  mkv.ts         MKV reader: subtitles and tracks
+  SignIn.tsx     Continue as / QR code / phone sign-in
+  spatial.ts     TV remote (arrow key) navigation
+android/
+  AndroidManifest.xml, res/   app id app.nimbus.tv, Android TV banner
+  src/…/NativePlayer.java      ExoPlayer under the WebView
+nimbus/          Nimbus (submodule): engine, Android and desktop shells
+```
