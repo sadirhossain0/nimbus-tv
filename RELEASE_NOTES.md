@@ -1,5 +1,4 @@
-**Nimbus TV 1.3.0** — the first release: your movies, TV series and anime, streamed from your own Telegram. For Android phones, Android TV, Windows, Mac and the web.
-- Continue watching on any device, posters and seek previews, next episode, subtitles and audio-track choice
-- On Android and Android TV it uses the device's own video player: HEVC/x265 and MKV files the device can decode, and audio-track switching (Settings → Video player switches back to the web player if needed)
-- Works with a TV remote; sign in with a QR code, your Nimbus login (web) or your phone number
-- Your downloader bot can post straight into it
+**Nimbus TV 1.3.1**
+- **Android and Android TV app** (`Nimbus-TV-1.3.1.apk`), with the device's own video player: HEVC/x265 and MKV files the device can decode, and audio-track switching.
+- Built on the latest Nimbus engine (Nimbus 1.3.0): video lengths and picture sizes are read from Telegram.
+- The web version is online: https://sadirhossain0.github.io/nimbus-tv/

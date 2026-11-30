@@ -1,6 +1,6 @@
 {
   "name": "nimbus-tv",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Nimbus TV: your movies, series and anime streamed from your own Telegram (Android, Android TV, Windows, Mac, web)",
   "private": true,
   "type": "module",
