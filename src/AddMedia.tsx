@@ -1,8 +1,9 @@
-import { AnimationRounded, CheckCircleRounded, ErrorOutlineRounded, LiveTvRounded, MovieRounded, UploadFileRounded } from "@mui/icons-material";
+import { AnimationRounded, CheckCircleRounded, CloudSyncRounded, ErrorOutlineRounded, LiveTvRounded, MovieRounded, UploadFileRounded } from "@mui/icons-material";
 import { Box, Button, ButtonBase, LinearProgress, TextField, Typography } from "@mui/material";
 import { useLibrary } from "@core/library";
 import { useRef, useState } from "react";
 import { addVideos, clearFinished, folderFor, useAdder, type AddItem } from "./adder";
+import { FromNimbus } from "./FromNimbus";
 import { CATS, type Cat } from "./model";
 import { back } from "./nav";
 import { isVideoName, parseName } from "./parse";
@@ -20,6 +21,7 @@ export function AddMedia({ cat: initial }: { cat?: Cat }) {
   const [cat, setCat] = useState<Exclude<Cat, "unsorted"> | null>(initial && initial !== "unsorted" ? initial : null);
   const [items, setItems] = useState<AddItem[]>([]);
   const [show, setShow] = useState("");
+  const [nimbus, setNimbus] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const jobs = useAdder((s) => s.jobs);
   const offline = useLibrary((s) => s.offline);
@@ -59,7 +61,7 @@ export function AddMedia({ cat: initial }: { cat?: Cat }) {
           const Icon = ICONS[c.key];
           const on = cat === c.key;
           return (
-            <ButtonBase key={c.key} data-nav data-nav-autofocus={i === 0 || undefined} data-testid={`add-cat-${c.key}`} onClick={() => { setCat(c.key); setItems([]); }}
+            <ButtonBase key={c.key} data-nav data-nav-autofocus={i === 0 || undefined} data-testid={`add-cat-${c.key}`} onClick={() => { setCat(c.key); setItems([]); setNimbus(false); }}
               sx={{ p: 2.5, borderRadius: 3, justifyContent: "flex-start", gap: 2, textAlign: "left", border: "2px solid", borderColor: on ? "transparent" : "rgba(255,255,255,0.12)",
                 background: on ? ACCENT : "rgba(255,255,255,0.04)", "&:hover, &:focus-visible": { outline: "3px solid #fff", outlineOffset: 2 } }}>
               <Icon sx={{ fontSize: 40 }} />
@@ -75,9 +77,13 @@ export function AddMedia({ cat: initial }: { cat?: Cat }) {
       {cat && (
         <>
           <input ref={input} type="file" multiple hidden accept="video/*,.mkv,.avi,.ts,.m2ts,.srt,.vtt" data-testid="add-input" onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
-          <Button data-nav size="large" variant="outlined" startIcon={<UploadFileRounded />} onClick={() => input.current?.click()} disabled={offline} data-testid="add-pick">
+          <Button data-nav size="large" variant="outlined" startIcon={<UploadFileRounded />} onClick={() => { setNimbus(false); input.current?.click(); }} disabled={offline} data-testid="add-pick">
             Choose video files{cat !== "movies" ? " (all episodes)" : ""}
           </Button>
+          <Button data-nav size="large" variant="outlined" startIcon={<CloudSyncRounded />} onClick={() => { setNimbus(true); setItems([]); }} disabled={offline} data-testid="add-from-nimbus" sx={{ ml: { sm: 1.5 }, mt: { xs: 1.5, sm: 0 } }}>
+            Add from Nimbus
+          </Button>
+          {nimbus && <FromNimbus key={cat} cat={cat} onClose={() => setNimbus(false)} />}
         </>
       )}
 

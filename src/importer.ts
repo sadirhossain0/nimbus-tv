@@ -1,0 +1,191 @@
+/**
+ * Bring videos over from Nimbus without uploading them again: Telegram copies (forwards) the
+ * messages from your Nimbus storage into the Nimbus TV channel, then they're filed into Movies,
+ * TV Series or Anime. Nothing is removed from Nimbus.
+ *
+ * Not copied: vault files (encrypted), files in Nimbus's trash, earlier versions, and split files
+ * (over 2 GB, stored in parts: a copy can't carry how the parts join).
+ */
+import { moveFiles, sync, uploadSmall, useLibrary } from "@core/library";
+import { assemble, parseCaption } from "@core/meta";
+import { TelegramBackend } from "@core/telegramBackend";
+import type { CloudFile, FileMeta, MediaDetails, RawItem } from "@core/types";
+import { folderFor } from "./adder";
+import type { Cat } from "./model";
+import { isVideoName, parseName } from "./parse";
+
+export interface Source {
+  id: string;
+  label: string;
+}
+
+export interface ImportVideo {
+  key: string;
+  /** The name in Nimbus (it may have been renamed there). */
+  name: string;
+  /** The file's own name in Telegram: what a copy arrives as. */
+  orig: string;
+  size: number;
+  folder: string;
+  date: number;
+  parts: RawItem[];
+  /** Already in Nimbus TV (same name and size). */
+  have: boolean;
+}
+
+const isTelegram = (b: unknown): b is TelegramBackend => (b as any)?.kind === "telegram";
+const rid = () => Math.random().toString(36).slice(2, 10);
+
+/** Where Nimbus keeps its files: its channel and Saved Messages. In demo mode, the Nimbus demo on this device. */
+export async function findSources(): Promise<Source[]> {
+  const b = useLibrary.getState().backend;
+  if (!isTelegram(b)) return [{ id: "demo", label: "Nimbus demo on this device" }];
+  const own = b.channelId();
+  const dialogs: any[] = await (b.client as any).getDialogs({ limit: 300 });
+  const out: Source[] = [];
+  for (const d of dialogs) {
+    const e = d.entity;
+    if (!e || e.className !== "Channel" || !e.creator || !e.broadcast || e.left) continue;
+    if (own && own === `-100${e.id}`) continue; // the Nimbus TV channel itself
+    if (!/nimbus/i.test(e.title || "")) continue;
+    out.push({ id: `ch:${e.id}:${e.accessHash}:${e.title}`, label: e.title });
+  }
+  // Nimbus can keep files in Saved Messages instead (unless Nimbus TV already uses it).
+  if (own) out.push({ id: "saved", label: "Saved Messages" });
+  return out;
+}
+
+function sourceBackend(sourceId: string) {
+  const b = useLibrary.getState().backend as TelegramBackend;
+  if (sourceId === "saved") return new TelegramBackend(b.client, "saved");
+  const [, id, hash, ...title] = sourceId.split(":");
+  return new TelegramBackend(b.client, "channel", { id, hash, title: title.join(":") });
+}
+
+const isVideo = (f: CloudFile) => f.category === "video" || isVideoName(f.name);
+const usable = (f: CloudFile) => {
+  const m = f.parts[0]?.meta as (FileMeta & { vo?: number }) | null | undefined; // vo: an earlier version (Nimbus 1.4+)
+  return !f.trashed && !f.vault && !m?.vk && !m?.vo && !m?.as && f.partCount === 1 && !f.missing.length && !f.folder.startsWith("/.");
+};
+
+/** Videos in a source, and how many can't be copied (split into parts). */
+export async function listVideos(sourceId: string): Promise<{ videos: ImportVideo[]; split: number }> {
+  const items = sourceId === "demo" ? await demoItems() : await sourceBackend(sourceId).list();
+  const vids = assemble(items).files.filter(isVideo);
+  const mine = useLibrary.getState().files;
+  const have = (name: string, orig: string, size: number) => mine.some((f) => f.size === size && (f.name === name || f.name === orig || f.parts[0]?.name === orig));
+  const videos = vids.filter(usable).map((f) => ({
+    key: f.key, name: f.name, orig: f.parts[0].name, size: f.size, folder: f.folder, date: f.date, parts: f.parts,
+    have: have(f.name, f.parts[0].name, f.size),
+  }));
+  videos.sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+  return { videos, split: vids.filter((f) => !f.trashed && !f.vault && !(f.parts[0]?.meta as any)?.vo && f.partCount > 1).length };
+}
+
+export interface Placement {
+  cat: Exclude<Cat, "unsorted">;
+  /** Show name for every episode (empty: read each file's name). */
+  show: string;
+}
+
+/** Where a video will be filed, and its details. */
+export function placeOf(v: Pick<ImportVideo, "name">, { cat, show }: Placement): { folder: string; md: MediaDetails } {
+  const p = parseName(v.name);
+  const title = (cat !== "movies" && show.trim()) || p.title;
+  const season = cat === "movies" ? undefined : p.season ?? 1;
+  const md: MediaDetails = { id: rid() + rid(), t: title };
+  if (p.year) md.y = p.year;
+  if (cat !== "movies") {
+    md.s = season;
+    if (p.episode !== undefined) md.e = p.episode;
+    if (p.episodeName) md.en = p.episodeName;
+  }
+  return { folder: folderFor({ file: null as unknown as File, subs: [], cat, title, year: p.year, season, episode: p.episode }), md };
+}
+
+async function syncNow() {
+  // A sync already running may have started before the copies arrived: wait for it, then sync again.
+  for (let i = 0; i < 300 && useLibrary.getState().syncing; i++) await new Promise((r) => setTimeout(r, 200));
+  await sync();
+}
+
+/** Copy videos into Nimbus TV and file them. Returns how many arrived. */
+export async function importVideos(sourceId: string, videos: ImportVideo[], place: Placement, onStep: (s: string) => void): Promise<number> {
+  const before = new Set(useLibrary.getState().files.map((f) => f.key));
+  const n = videos.length;
+  onStep(`Copying ${n} video${n === 1 ? "" : "s"}…`);
+  if (sourceId === "demo") {
+    await demoCopy(videos);
+  } else {
+    const src = sourceBackend(sourceId);
+    const own = (useLibrary.getState().backend as TelegramBackend).channelId();
+    const chats = await src.listChats();
+    const chat = own ? chats.find((c) => c.id === own) : chats.find((c) => c.kind === "saved");
+    if (!chat) throw new Error("Couldn't find your Nimbus TV channel in Telegram to copy into.");
+    for (let i = 0; i < n; i += 20) {
+      await src.sendToChat(videos.slice(i, i + 20).flatMap((v) => v.parts), chat.id);
+      onStep(`Copying… ${Math.min(n, i + 20)} of ${n}`);
+    }
+  }
+  onStep("Looking for the copies…");
+  let fresh: CloudFile[] = [];
+  for (let tries = 0; tries < 3; tries++) {
+    if (sourceId !== "demo" || tries > 0) await syncNow();
+    fresh = useLibrary.getState().files.filter((f) => !before.has(f.key));
+    if (fresh.length >= n) break;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+
+  // Pair each copy with its video (by its Telegram name and size), then file it in one edit.
+  let done = 0;
+  for (const v of videos) {
+    const i = fresh.findIndex((f) => f.size === v.size && (f.parts[0]?.name === v.orig || f.name === v.orig || f.name === v.name));
+    if (i < 0) continue;
+    const [f] = fresh.splice(i, 1);
+    const { folder, md } = placeOf(v, place);
+    onStep(`Filing ${++done} of ${n}…`);
+    const meta: FileMeta = { ...(f.parts[0].meta || { v: 1, p: "/" }), md };
+    if (v.name !== f.parts[0].name) meta.n = v.name;
+    await moveFiles([{ ...f, parts: [{ ...f.parts[0], meta }] }], folder);
+  }
+  return done;
+}
+
+// ---- demo: the Nimbus demo library lives in this browser too ----------------------------------
+
+function demoDb(): Promise<IDBDatabase | null> {
+  return new Promise((res) => {
+    const r = indexedDB.open("nimbus-demo");
+    r.onupgradeneeded = () => r.result.createObjectStore("data"); // none yet: an empty one, like idb-keyval makes
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => res(null);
+  });
+}
+function demoGet(db: IDBDatabase, key: string): Promise<any> {
+  return new Promise((res) => {
+    try {
+      const q = db.transaction("data").objectStore("data").get(key);
+      q.onsuccess = () => res(q.result);
+      q.onerror = () => res(undefined);
+    } catch {
+      res(undefined);
+    }
+  });
+}
+async function demoItems(): Promise<RawItem[]> {
+  const db = await demoDb();
+  const recs: any[] = (db && (await demoGet(db, "records"))) || [];
+  db?.close();
+  return recs.filter((r) => !r.folderMarker).map((r) => ({ src: r.src, id: r.id, date: r.date, name: r.name, size: r.size, mime: r.mime, meta: parseCaption(r.caption), hasThumb: r.hasThumb }));
+}
+async function demoCopy(videos: ImportVideo[]) {
+  const db = await demoDb();
+  if (!db) throw new Error("The Nimbus demo library isn't on this device.");
+  for (const v of videos) {
+    const p = v.parts[0];
+    const blob: Blob | undefined = await demoGet(db, `blob:${p.src}:${p.id}`);
+    // Like a Telegram copy: the file arrives under its own name without Nimbus's caption, unsorted.
+    if (blob) await uploadSmall(blob, p.name, p.mime, { v: 1, p: "/" });
+  }
+  db.close();
+}
