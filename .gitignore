@@ -13,3 +13,4 @@ desktop/build/
 desktop/main.js
 desktop/preload.js
 desktop/adhoc-sign.cjs
+webos/out/

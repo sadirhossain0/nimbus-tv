@@ -17,6 +17,7 @@ import { Browse, Downloads, Home, Search, SettingsPage, TitlePage } from "./scre
 import { focusFirst, installSpatialNav } from "./spatial";
 import { ACCENT, theme } from "./theme";
 import { back } from "./nav";
+import { leaveApp } from "./remote";
 import { useWide } from "./ui";
 import { useAutoArt } from "./autoart";
 import { installNativeBridge } from "./nativeMedia";
@@ -27,7 +28,7 @@ function boot() {
   return (bootPromise ||= (async () => {
     installHistory();
     installNativeBridge();
-    installSpatialNav(() => back());
+    installSpatialNav(() => back() || leaveApp());
     await initServiceWorker();
     await loadTransferState();
     setTimeout(autoCheck, 5000);

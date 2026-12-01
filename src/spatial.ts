@@ -3,6 +3,7 @@
  * direction (Android TV D-pad, keyboards). Enter activates it like a click.
  * Elements opt in with data-nav; data-nav-autofocus marks where focus starts on a screen.
  */
+import { isBackKey, keyOf } from "./remote";
 const SELECTOR = "[data-nav]:not([disabled])";
 
 function visible(el: HTMLElement) {
@@ -71,13 +72,14 @@ export function installSpatialNav(onBack: () => void) {
     (e) => {
       const t = e.target as HTMLElement;
       const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
-      if (e.key === "Escape" || e.key === "GoBack" || e.key === "BrowserBack" || (e.key === "Backspace" && !typing)) {
+      const key = keyOf(e);
+      if (isBackKey(key) || (key === "Backspace" && !typing)) {
         if (document.querySelector("[data-nav-layer]")) return; // open layers handle their own Back
         e.preventDefault();
         onBack();
         return;
       }
-      const dir = KEYS[e.key];
+      const dir = KEYS[key];
       if (!dir) return;
       if (typing && (dir === "left" || dir === "right")) return; // move the text cursor instead
       if (t?.closest?.("[data-nav-keys]")) return; // the player handles its own arrows

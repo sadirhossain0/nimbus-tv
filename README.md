@@ -47,10 +47,31 @@ From the [latest release](https://github.com/sadirhossain0/nimbus-tv/releases/la
 | Android phone / Android TV | `Nimbus-TV-<version>.apk` |
 | Windows | `Nimbus-TV-Setup-<version>.exe` |
 | Mac (Apple Silicon / Intel) | `Nimbus-TV-<version>-mac-arm64.dmg` / `…-mac-x64.dmg` |
+| LG TV (webOS), experimental | `Nimbus-TV-<version>.ipk` |
 | Browser | https://sadirhossain0.github.io/nimbus-tv/ |
 
 On Android TV, install the APK with a file manager or “Send files to TV”, then find Nimbus TV in
 the apps row. On a Mac, the first launch needs right-click → Open (the app isn't notarized).
+
+### LG TVs (webOS), experimental
+
+The LG package opens the Nimbus TV website full screen and makes the LG remote work (Back, Play,
+Pause, Stop, fast-forward, rewind; the Magic Remote pointer works too). It updates with the
+website, so a new package is rarely needed. It hasn't been tried on a real LG TV yet: which video
+formats play depends on the TV's built-in browser engine (newer TVs, webOS 22 and later, are the
+best bet).
+
+LG only lets you install apps outside its store in Developer Mode:
+1. On the TV, install **Developer Mode** from the LG Content Store, sign in with a free LG
+   developer account (webostv.developer.lge.com), switch Dev Mode on and restart the TV.
+2. On a computer on the same network, install **webOS Dev Manager** (a free app) or the
+   command-line tools (`npm install -g @webos-tools/cli`), add the TV with the passphrase shown in
+   the Developer Mode app, then install `Nimbus-TV-<version>.ipk`
+   (`ares-install Nimbus-TV-<version>.ipk`).
+3. Developer Mode switches itself off after 50 hours unless you press **Extend** in the Developer
+   Mode app; apps installed this way are removed when it does.
+
+Without installing anything, the TV's own web browser can open https://sadirhossain0.github.io/nimbus-tv/.
 
 ## Signing in
 

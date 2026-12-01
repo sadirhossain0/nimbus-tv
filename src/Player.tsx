@@ -3,6 +3,7 @@
  * shows preview frames while seeking, switches audio tracks and subtitles, and rolls on to the
  * next episode. Remote: ←/→ seek 10 s, OK play/pause, ↑/↓ controls, Back closes.
  */
+import { isBackKey, keyOf } from "./remote";
 import {
   ArrowBackRounded, CheckRounded, Forward10Rounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded,
   PlayArrowRounded, Replay10Rounded, SkipNextRounded, SubtitlesRounded, FastForwardRounded,
@@ -458,8 +459,8 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
   };
 
   const onKey = (e: React.KeyboardEvent) => {
-    const k = e.key;
-    if (k === "Escape" || k === "GoBack" || k === "BrowserBack" || k === "Backspace") {
+    const k = keyOf(e);
+    if (isBackKey(k) || k === "Backspace" || k === "MediaStop") {
       e.preventDefault();
       e.stopPropagation();
       if (panel) setPanel(false);
@@ -486,6 +487,14 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
       e.preventDefault();
     } else if ((k === "Enter" || k === " " || k === "MediaPlayPause") && !onButton) {
       toggle();
+      e.preventDefault();
+    } else if (k === "MediaPlay" || k === "MediaPause") {
+      // The remote's own Play and Pause buttons.
+      const el = media();
+      if (el && (k === "MediaPlay") === el.paused) toggle();
+      e.preventDefault();
+    } else if (k === "MediaFastForward" || k === "MediaRewind") {
+      nudge(k === "MediaRewind" ? -10 : 30);
       e.preventDefault();
     } else if (k === "f" && !native) fullscreen();
   };

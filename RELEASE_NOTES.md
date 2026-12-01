@@ -1,5 +1,7 @@
 **Nimbus TV 1.4.1**
 - **Backup & restore** (Settings): save your settings, TMDB key, subtitle style and player choice to your Telegram or to a file, and restore them on a new TV or after reinstalling.
+- **Fixed: the Mac and Windows apps closed the video after seeking.** Seeking now stays where you put it.
+- **LG TVs (webOS), experimental:** a `.ipk` package for LG TVs in Developer Mode, with the LG remote's Back, Play, Pause, Stop, fast-forward and rewind buttons. See the README.
 - Built on Nimbus 1.4.1's engine.
 
 **Nimbus TV 1.4.0**
