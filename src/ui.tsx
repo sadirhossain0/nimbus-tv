@@ -1,6 +1,8 @@
 import { InfoOutlined, PlayArrowRounded } from "@mui/icons-material";
 import { Box, ButtonBase, Button, Typography, useMediaQuery } from "@mui/material";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { img, useInfo } from "./tmdb";
+import { infoLine } from "./info";
 import { titleVideo, useVideoPicture } from "./art";
 import { episodeLabel, fmtDuration, isFinished, nextUp, type Title, type Video } from "./model";
 import { ACCENT } from "./theme";
@@ -28,9 +30,19 @@ export function TitleArt({ name, big }: { name: string; big?: boolean }) {
   );
 }
 
-export function Img({ url, name, big }: { url: string | null | undefined; name: string; big?: boolean }) {
-  if (url) return <Box component="img" src={url} alt="" loading="lazy" draggable={false} sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />;
+export function Img({ url, fallback, name, big }: { url: string | null | undefined; fallback?: string | null; name: string; big?: boolean }) {
+  // A picture from the web (TMDB) may not load offline: use the app's own picture instead.
+  const [bad, setBad] = useState<string | null>(null);
+  const src = url && url !== bad ? url : fallback;
+  if (src) return <Box component="img" src={src} alt="" loading="lazy" draggable={false} onError={() => url && setBad(url)} sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />;
   return <TitleArt name={name} big={big} />;
+}
+
+/** A title's picture: the TMDB backdrop when there is one, else the app's own (made from the video). */
+function usePicture(title: Title, v: Video | undefined, wide: boolean) {
+  const own = useVideoPicture(v, wide);
+  const info = useInfo(title);
+  return { url: info?.backdrop ? img(info.backdrop, wide ? "w1280" : "w780") : own, fallback: own, info };
 }
 
 export function ProgressLine({ value }: { value: number }) {
@@ -57,7 +69,7 @@ interface CardProps {
 /** A landscape card (16:9) like on streaming services; grows and gets a ring when focused. */
 export function Card({ title, video, label, sub, progress, onClick, autofocus, width = CARD_W }: CardProps) {
   const v = video || titleVideo(title);
-  const url = useVideoPicture(v);
+  const { url, fallback } = usePicture(title, v, false);
   return (
     <ButtonBase data-nav data-nav-autofocus={autofocus || undefined} onClick={onClick} data-testid="tv-card" aria-label={label || title.name}
       focusRipple={false}
@@ -65,7 +77,7 @@ export function Card({ title, video, label, sub, progress, onClick, autofocus, w
         transition: "transform .18s ease, box-shadow .18s ease",
         "&:hover, &:focus-visible": { transform: "scale(1.06)", zIndex: 2, boxShadow: "0 0 0 3px #fff, 0 22px 44px rgba(0,0,0,0.65)" } }}>
       <Box sx={{ position: "relative", aspectRatio: "16 / 9", borderRadius: 2.5, overflow: "hidden", bgcolor: "#1d1a27" }}>
-        <Img url={url} name={title.name} />
+        <Img url={url} fallback={fallback} name={title.name} />
         {(url || label || sub) && (
           <Box sx={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 45%, rgba(0,0,0,0.85) 100%)", display: "flex", flexDirection: "column", justifyContent: "flex-end", p: 1.25, pb: progress !== undefined ? 1.75 : 1.25 }}>
             {url && <Typography noWrap sx={{ fontWeight: 800, fontSize: { xs: 14, md: 16 }, textShadow: "0 1px 6px rgba(0,0,0,0.6)" }}>{label || title.name}</Typography>}
@@ -114,17 +126,22 @@ export function playLabel(t: Title) {
 export function Hero({ title, onPlay, onInfo, compact }: { title: Title; onPlay: () => void; onInfo?: () => void; compact?: boolean }) {
   const up = nextUp(title);
   const v = titleVideo(title);
-  const url = useVideoPicture(v, true);
+  const { url, fallback, info } = usePicture(title, v, true);
   const p = up.video.progress;
   return (
     <Box data-testid="tv-hero" sx={{ position: "relative", height: compact ? { xs: "52vw", md: "62vh" } : { xs: "70vw", sm: "56vw", md: "78vh" }, minHeight: 300, maxHeight: 900, overflow: "hidden" }}>
-      <Img url={url} name={title.name} big />
+      <Img url={url} fallback={fallback} name={title.name} big />
       <Box sx={{ position: "absolute", inset: 0, background: "linear-gradient(90deg, rgba(11,10,16,0.92) 0%, rgba(11,10,16,0.55) 38%, transparent 70%), linear-gradient(0deg, #0b0a10 0%, transparent 38%)" }} />
       <Box sx={{ position: "absolute", left: 0, right: 0, bottom: { xs: "8%", md: "14%" }, px: GUTTER, maxWidth: 760 }}>
         <Typography component="h1" sx={{ fontWeight: 900, letterSpacing: "-0.03em", lineHeight: 0.98, fontSize: { xs: 34, sm: 48, md: "clamp(48px, 5.4vw, 96px)" }, textShadow: "0 4px 30px rgba(0,0,0,0.5)" }}>
           {title.name}
         </Typography>
-        <Typography sx={{ mt: 1.25, color: "rgba(255,255,255,0.82)", fontWeight: 600, fontSize: { xs: 14, md: 18 } }}>{titleMeta(title)}</Typography>
+        <Typography sx={{ mt: 1.25, color: "rgba(255,255,255,0.82)", fontWeight: 600, fontSize: { xs: 14, md: 18 } }} data-testid="hero-meta">{infoLine(title, info)}</Typography>
+        {!compact && info?.overview && (
+          <Typography sx={{ mt: 1.25, color: "rgba(255,255,255,0.8)", fontSize: { xs: 14, md: 17 }, display: { xs: "none", sm: "-webkit-box" }, WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", maxWidth: 640 }}>
+            {info.overview}
+          </Typography>
+        )}
         {up.how === "resume" && p && (
           <Box sx={{ mt: 1.5, display: "flex", alignItems: "center", gap: 1.5, maxWidth: 360 }}>
             <Box sx={{ flex: 1, height: 4, borderRadius: 2, bgcolor: "rgba(255,255,255,0.25)", overflow: "hidden" }}>

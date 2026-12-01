@@ -11,7 +11,9 @@ import { logout } from "@core/session";
 import { useSettings } from "@core/settings";
 import { checkForUpdates, installUpdate, platformName, useUpdates } from "@core/updates";
 import { NATIVE_PREF, nativePlayerExists } from "./nativeMedia";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { CastRow, FindInfo, GenreRows, Overview, TmdbCard } from "./info";
+import { type Episode, img, loadSeason, resolveAll, tmdbOn, useInfo } from "./tmdb";
 import { useVideoPicture } from "./art";
 import { useTitle, useTitles } from "./data";
 import { CATS, continueWatching, episodeLabel, fmtDuration, isFinished, nextUp, type Cat, type Title, type Video } from "./model";
@@ -35,6 +37,7 @@ export function Home() {
   const titles = useTitles();
   const syncing = useLibrary((s) => s.syncing);
   const cont = useMemo(() => continueWatching(titles), [titles]);
+  useEffect(() => resolveAll(titles), [titles]);
   if (!titles.length) return syncing ? <Loading text="Loading your library…" /> : <Welcome />;
   const featured = cont[0]?.title || titles[0];
   const byCat = (c: Cat) => titles.filter((t) => t.cat === c);
@@ -64,6 +67,7 @@ export function Home() {
             </Row>
           ) : null;
         })}
+        <GenreRows titles={titles.filter((t) => t.cat !== "unsorted")} />
         {unsorted.length > 0 && (
           <Row title="Unsorted · from your downloads" testid="row-unsorted">
             {unsorted.map((t) => <Card key={t.id} title={t} onClick={() => go({ name: "title", id: t.id })} sub="Open to sort into Movies, TV Series or Anime" />)}
@@ -133,8 +137,9 @@ export function Browse({ cat }: { cat: Cat }) {
 
 // ---- Title page -------------------------------------------------------------------------
 
-function EpisodeRow({ title, v }: { title: Title; v: Video }) {
-  const url = useVideoPicture(v);
+function EpisodeRow({ title, v, ep }: { title: Title; v: Video; ep?: Episode }) {
+  const own = useVideoPicture(v);
+  const url = ep?.still ? img(ep.still, "w300") : own;
   const done = isFinished(v.progress);
   return (
     <ButtonBase data-nav data-testid="episode" onClick={() => playVideo(title, v)} focusRipple={false}
@@ -142,7 +147,7 @@ function EpisodeRow({ title, v }: { title: Title; v: Video }) {
         "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.07)", boxShadow: "inset 0 0 0 2px rgba(255,255,255,0.9)" } }}>
       <Typography sx={{ width: 28, textAlign: "center", fontSize: { xs: 18, md: 24 }, fontWeight: 800, color: "text.secondary", display: { xs: "none", sm: "block" } }}>{v.episode ?? ""}</Typography>
       <Box sx={{ position: "relative", width: { xs: 140, md: 220 }, flexShrink: 0, aspectRatio: "16/9", borderRadius: 2, overflow: "hidden", bgcolor: "#1d1a27" }}>
-        <Img url={url} name={v.name} />
+        <Img url={url} fallback={own} name={v.name} />
         <Box sx={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", opacity: 0.9 }}>
           <PlayArrowRounded sx={{ fontSize: 36, bgcolor: "rgba(0,0,0,0.45)", borderRadius: "50%", p: 0.5 }} />
         </Box>
@@ -150,11 +155,12 @@ function EpisodeRow({ title, v }: { title: Title; v: Video }) {
       </Box>
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography sx={{ fontWeight: 700, fontSize: { xs: 15, md: 18 } }} noWrap>
-          {v.episode !== undefined ? `${v.episode}. ` : ""}{v.name}
+          {v.episode !== undefined ? `${v.episode}. ` : ""}{ep?.name || v.name}
         </Typography>
+        {ep?.overview && <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.7)", display: { xs: "none", md: "-webkit-box" }, WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", my: 0.25 }}>{ep.overview}</Typography>}
         <Typography variant="body2" color="text.secondary" sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
           {done && <CheckCircleRounded sx={{ fontSize: 16, color: "#7ee0a1" }} />}
-          {[v.progress?.d ? fmtDuration(v.progress.d) : "", v.sidecars.length + v.art.subs.length ? "Subtitles" : ""].filter(Boolean).join(" · ") || v.file.name}
+          {[v.progress?.d ? fmtDuration(v.progress.d) : ep?.runtime ? fmtDuration(ep.runtime * 60) : "", v.sidecars.length + v.art.subs.length ? "Subtitles" : ""].filter(Boolean).join(" · ") || v.file.name}
         </Typography>
       </Box>
     </ButtonBase>
@@ -163,7 +169,22 @@ function EpisodeRow({ title, v }: { title: Title; v: Video }) {
 
 export function TitlePage({ id }: { id: string }) {
   const t = useTitle(id);
+  const info = useInfo(t);
+  const [finding, setFinding] = useState(false);
+  const [episodes, setEpisodes] = useState<Record<number, Episode[]>>({});
   const [season, setSeason] = useState<number | null>(null);
+  const shownSeason = t ? season ?? nextUp(t).video.season ?? t.seasons[0] : undefined;
+  // Episode names and pictures from TMDB for the season on screen (when TMDB has it; anime numbering may differ).
+  useEffect(() => {
+    if (info?.type !== "tv" || shownSeason === undefined || episodes[shownSeason]) return;
+    let live = true;
+    loadSeason(info.id, shownSeason)
+      .then((eps) => live && setEpisodes((m) => ({ ...m, [shownSeason]: eps })))
+      .catch(() => live && setEpisodes((m) => ({ ...m, [shownSeason]: [] })));
+    return () => {
+      live = false;
+    };
+  }, [info?.id, shownSeason]);
   const [confirm, setConfirm] = useState(false);
   const [moving, setMoving] = useState(false);
   const allFiles = useLibrary((s) => s.files);
@@ -191,8 +212,10 @@ export function TitlePage({ id }: { id: string }) {
           {up.how === "resume" && <Button data-nav startIcon={<ReplayRounded />} onClick={() => playVideo(t, up.video, true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Start over</Button>}
           {t.cat === "unsorted" && <Button data-nav data-testid="sort-title" startIcon={<DriveFileMoveRounded />} onClick={() => setMoving(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Move to Movies / Series / Anime</Button>}
           <Button data-nav startIcon={<DeleteOutlineRounded />} onClick={() => setConfirm(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Remove</Button>
+          {tmdbOn() && t.cat !== "unsorted" && <Button data-nav data-testid="find-info-button" startIcon={<SearchRounded />} onClick={() => setFinding(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>{info ? "Wrong info?" : "Find info"}</Button>}
           {subs && <Chip icon={<SubtitlesRounded />} label="Subtitles" variant="outlined" sx={{ alignSelf: "center" }} />}
         </Box>
+        <Overview title={t} />
 
         {t.kind === "show" && (
           <>
@@ -205,7 +228,7 @@ export function TitlePage({ id }: { id: string }) {
               </Box>
             )}
             <Typography variant="h6" sx={{ mb: 1 }}>{t.seasons.length > 1 ? `Season ${cur}` : "Episodes"}</Typography>
-            <Box sx={{ maxWidth: 1100 }}>{eps.map((v) => <EpisodeRow key={v.file.key} title={t} v={v} />)}</Box>
+            <Box sx={{ maxWidth: 1100 }}>{eps.map((v) => <EpisodeRow key={v.file.key} title={t} v={v} ep={v.episode !== undefined ? episodes[cur]?.find((e) => e.e === v.episode) : undefined} />)}</Box>
           </>
         )}
         {t.kind === "movie" && (
@@ -213,7 +236,9 @@ export function TitlePage({ id }: { id: string }) {
             <Typography variant="body2">File: {t.videos[0].file.name}</Typography>
           </Box>
         )}
+        <CastRow title={t} />
       </Box>
+      <FindInfo title={t} open={finding} onClose={() => setFinding(false)} />
 
       <Dialog open={confirm} onClose={() => setConfirm(false)} PaperProps={{ "data-nav-layer": true } as any}>
         <DialogTitle>Remove “{t.name}”?</DialogTitle>
@@ -304,6 +329,7 @@ export function SettingsPage() {
         <Button data-nav color="error" variant="outlined" startIcon={<LogoutRounded />} onClick={() => logout()}>{demo ? "Leave demo" : "Log out"}</Button>
       </Box>
       <PlayerCard />
+      <TmdbCard />
       <UpdateCard />
       <BotCard />
       <Typography variant="body2" color="text.secondary" sx={{ mt: 4 }}>
