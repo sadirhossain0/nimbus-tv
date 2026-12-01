@@ -81,7 +81,7 @@ export function AddMedia({ cat: initial }: { cat?: Cat }) {
             Choose video files{cat !== "movies" ? " (all episodes)" : ""}
           </Button>
           <Button data-nav size="large" variant="outlined" startIcon={<CloudSyncRounded />} onClick={() => { setNimbus(true); setItems([]); }} disabled={offline} data-testid="add-from-nimbus" sx={{ ml: { sm: 1.5 }, mt: { xs: 1.5, sm: 0 } }}>
-            Add from Nimbus
+            Add from Nimbus or a chat
           </Button>
           {nimbus && <FromNimbus key={cat} cat={cat} onClose={() => setNimbus(false)} />}
         </>

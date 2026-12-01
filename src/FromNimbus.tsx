@@ -14,7 +14,9 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
   const offline = useLibrary((s) => s.offline);
   const [sources, setSources] = useState<Source[] | null>(null);
   const [source, setSource] = useState<string>("");
-  const [list, setList] = useState<{ videos: ImportVideo[]; split: number } | null>(null);
+  const [list, setList] = useState<{ videos: ImportVideo[]; split: number; more?: boolean } | null>(null);
+  const [chatFilter, setChatFilter] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState("");
@@ -37,7 +39,7 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
     setList(null);
     setPicked(new Set());
     setError("");
-    listVideos(source).then(setList, (e) => setError(`Couldn't read Nimbus: ${e?.errorMessage || e?.message || e}`));
+    listVideos(source).then(setList, (e) => setError(`Couldn't read it: ${e?.errorMessage || e?.message || e}`));
   }, [source]);
 
   const shown = useMemo(() => {
@@ -51,6 +53,23 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
     else n.add(k);
     return n;
   });
+  const src = sources?.find((x) => x.id === source);
+  const where = src?.group === "chat" ? "this chat" : "Nimbus";
+  const nimbusSources = (sources || []).filter((x) => x.group === "nimbus");
+  const chatSources = useMemo(() => {
+    const q = chatFilter.trim().toLowerCase();
+    return (sources || []).filter((x) => x.group === "chat" && (!q || x.label.toLowerCase().includes(q)));
+  }, [sources, chatFilter]);
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      setList(await listVideos(source, true));
+    } catch (e: any) {
+      setError(String(e?.errorMessage || e?.message || e));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
   const allShown = shown.length > 0 && shown.filter((v) => !v.have).every((v) => picked.has(v.key));
 
   const start = async () => {
@@ -73,14 +92,15 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
 
   return (
     <Box data-testid="from-nimbus" sx={{ mt: 3, p: { xs: 2, md: 3 }, borderRadius: 3, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.1)" }}>
-      <Typography variant="h6" sx={{ mb: 0.5 }}>Add from Nimbus</Typography>
+      <Typography variant="h6" sx={{ mb: 0.5 }}>Add from Nimbus or a Telegram chat</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Telegram copies the videos into your Nimbus TV channel, so nothing is uploaded again. They stay in Nimbus too.
+        Telegram copies the videos into your Nimbus TV channel, so nothing is uploaded again. The originals stay where they are.
       </Typography>
 
-      {sources && sources.length > 1 && (
-        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", mb: 2 }}>
-          {sources.map((s) => (
+      {nimbusSources.length > 0 && (
+        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", mb: 1.5, alignItems: "center" }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mr: 0.5 }}>Nimbus:</Typography>
+          {nimbusSources.map((s) => (
             <Button key={s.id} data-nav data-testid="nimbus-source" variant={s.id === source ? "contained" : "outlined"} onClick={() => setSource(s.id)}
               sx={s.id === source ? { background: ACCENT, color: "#fff" } : undefined}>
               {s.label}
@@ -88,17 +108,35 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
           ))}
         </Box>
       )}
-      {sources && !sources.length && <Typography color="text.secondary">No Nimbus storage found in this Telegram account.</Typography>}
+      {(sources || []).some((x) => x.group === "chat") && (
+        <Box sx={{ mb: 2 }}>
+          <Box sx={{ display: "flex", gap: 1, alignItems: "center", mb: 1 }}>
+            <Typography variant="body2" color="text.secondary">Groups, channels and chats:</Typography>
+            <TextField size="small" placeholder="Find a chat" value={chatFilter} onChange={(e) => setChatFilter(e.target.value)} sx={{ maxWidth: 260 }}
+              inputProps={{ "data-nav": true, "data-testid": "chat-source-filter", "aria-label": "Find a chat" }} />
+          </Box>
+          <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", maxHeight: 132, overflowY: "auto" }}>
+            {chatSources.map((s) => (
+              <Button key={s.id} data-nav data-testid="chat-source" size="small" variant={s.id === source ? "contained" : "outlined"} onClick={() => setSource(s.id)}
+                sx={s.id === source ? { background: ACCENT, color: "#fff" } : { borderColor: "rgba(255,255,255,0.2)", color: "#fff" }}>
+                {s.label}<Box component="span" sx={{ ml: 0.75, opacity: 0.6, fontWeight: 500 }}>{s.kind}</Box>
+              </Button>
+            ))}
+            {!chatSources.length && <Typography variant="body2" color="text.secondary">No chat matches.</Typography>}
+          </Box>
+        </Box>
+      )}
+      {sources && !sources.length && <Typography color="text.secondary">Nothing to copy from in this Telegram account.</Typography>}
       {!list && !error && sources?.length !== 0 && (
         <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", py: 2 }}>
-          <CircularProgress size={20} /> <Typography color="text.secondary">Reading your Nimbus library…</Typography>
+          <CircularProgress size={20} /> <Typography color="text.secondary">Reading {src?.group === "chat" ? src.label : "your Nimbus library"}…</Typography>
         </Box>
       )}
 
       {list && (
         <>
           <Typography data-testid="nimbus-count" variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-            {list.videos.length ? `${list.videos.length} video${list.videos.length === 1 ? "" : "s"} in Nimbus` : "No videos in Nimbus that can be copied."}
+            {list.videos.length ? `${list.videos.length}${list.more ? "+" : ""} video${list.videos.length === 1 ? "" : "s"} in ${where}` : `No videos in ${where} that can be copied.`}
             {list.split > 0 && ` · ${list.split} over 2 GB can't be copied (they're stored in parts) — add those from the file instead.`}
           </Typography>
           {list.videos.length > 8 && (
@@ -126,13 +164,16 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
                   <Box sx={{ minWidth: 0, flex: 1 }}>
                     <Typography noWrap title={v.name}>{v.name}</Typography>
                     <Typography variant="body2" color="text.secondary" noWrap>
-                      {v.have ? "Already in Nimbus TV" : on ? `→ ${placeOf(v, { cat, show }).folder}` : `${v.folder} · ${gb(v.size)}`}
+                      {v.have ? "Already in Nimbus TV" : on ? `→ ${placeOf(v, { cat, show }).folder}` : `${v.folder ? `${v.folder} · ` : ""}${gb(v.size)}`}
                     </Typography>
                   </Box>
                 </ButtonBase>
               );
             })}
             {shown.length > SHOWN && <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>{shown.length - SHOWN} more: type in Filter to find them.</Typography>}
+            {list.more && (
+              <Button data-nav data-testid="nimbus-more" onClick={loadMore} disabled={loadingMore} sx={{ mt: 1 }}>{loadingMore ? "Loading…" : "Load older videos"}</Button>
+            )}
           </Box>
 
           {chosen.length > 0 && (
