@@ -63,6 +63,9 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
       listVideos(source).then(setList, () => {});
     } catch (e: any) {
       setError(String(e?.errorMessage || e?.message || e));
+      // Some may have arrived: show them as already here, so trying again copies only the rest.
+      setPicked(new Set());
+      listVideos(source).then(setList, () => {});
     } finally {
       setStep("");
     }

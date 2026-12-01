@@ -109,55 +109,82 @@ async function syncNow() {
   await sync();
 }
 
-/** Copy videos into Nimbus TV and file them. Returns how many arrived. */
+/** Pair each video with its copy (by its Telegram name and size). */
+function pairUp(videos: ImportVideo[], before: Set<string>) {
+  const fresh = useLibrary.getState().files.filter((f) => !before.has(f.key) && !f.parts[0]?.meta?.md);
+  const pairs: [ImportVideo, CloudFile][] = [];
+  for (const v of videos) {
+    const i = fresh.findIndex((f) => f.size === v.size && (f.parts[0]?.name === v.orig || f.name === v.orig || f.name === v.name));
+    if (i >= 0) pairs.push([v, fresh.splice(i, 1)[0]]);
+  }
+  return pairs;
+}
+
+/**
+ * Copy videos into Nimbus TV and file them. Returns how many were filed. If the copy stops part
+ * way (connection lost, Telegram asking to slow down), what arrived is still filed, so trying
+ * again offers only the rest.
+ */
 export async function importVideos(sourceId: string, videos: ImportVideo[], place: Placement, onStep: (s: string) => void): Promise<number> {
   const before = new Set(useLibrary.getState().files.map((f) => f.key));
   const n = videos.length;
+  let copyError: unknown;
   onStep(`Copying ${n} video${n === 1 ? "" : "s"}…`);
-  if (sourceId === "demo") {
-    await demoCopy(videos);
-  } else {
-    const src = sourceBackend(sourceId);
-    const target = useLibrary.getState().backend as TelegramBackend;
-    let chatId: string;
-    // The copy goes to Nimbus TV's own storage. Point the source at it directly: the chat list
-    // only covers recent chats, and a quiet Nimbus TV channel may not be among them.
-    const t = target as any, s = src as any;
-    if (typeof t.peer === "function" && s.chats instanceof Map) {
-      chatId = "nimbus-tv-storage";
-      s.chats.set(chatId, t.peer("main"));
+  try {
+    if (sourceId === "demo") {
+      await demoCopy(videos);
     } else {
-      const own = target.channelId();
-      const chat = (await src.listChats()).find((c) => (own ? c.id === own : c.kind === "saved"));
-      if (!chat) throw new Error("Couldn't find your Nimbus TV channel in Telegram to copy into.");
-      chatId = chat.id;
+      const src = sourceBackend(sourceId);
+      const target = useLibrary.getState().backend as TelegramBackend;
+      let chatId: string;
+      // The copy goes to Nimbus TV's own storage. Point the source at it directly: the chat list
+      // only covers recent chats, and a quiet Nimbus TV channel may not be among them.
+      const t = target as any, s = src as any;
+      if (typeof t.peer === "function" && s.chats instanceof Map) {
+        chatId = "nimbus-tv-storage";
+        s.chats.set(chatId, t.peer("main"));
+      } else {
+        const own = target.channelId();
+        const chat = (await src.listChats()).find((c) => (own ? c.id === own : c.kind === "saved"));
+        if (!chat) throw new Error("Couldn't find your Nimbus TV channel in Telegram to copy into.");
+        chatId = chat.id;
+      }
+      for (let i = 0; i < n; i += 20) {
+        await src.sendToChat(videos.slice(i, i + 20).flatMap((v) => v.parts), chatId);
+        onStep(`Copying… ${Math.min(n, i + 20)} of ${n}`);
+      }
     }
-    for (let i = 0; i < n; i += 20) {
-      await src.sendToChat(videos.slice(i, i + 20).flatMap((v) => v.parts), chatId);
-      onStep(`Copying… ${Math.min(n, i + 20)} of ${n}`);
-    }
+  } catch (e) {
+    copyError = e;
   }
+
   onStep("Looking for the copies…");
-  let fresh: CloudFile[] = [];
-  for (let tries = 0; tries < 3; tries++) {
-    if (sourceId !== "demo" || tries > 0) await syncNow();
-    fresh = useLibrary.getState().files.filter((f) => !before.has(f.key));
-    if (fresh.length >= n) break;
+  let pairs: [ImportVideo, CloudFile][] = [];
+  for (let tries = 0; tries < (copyError ? 1 : 3); tries++) {
+    if (sourceId !== "demo" || tries > 0) await syncNow().catch(() => {});
+    pairs = pairUp(videos, before);
+    if (pairs.length >= n) break;
     await new Promise((r) => setTimeout(r, 1500));
   }
 
-  // Pair each copy with its video (by its Telegram name and size), then file it in one edit.
+  // File each copy with its details, in one caption edit.
   let done = 0;
-  for (const v of videos) {
-    const i = fresh.findIndex((f) => f.size === v.size && (f.parts[0]?.name === v.orig || f.name === v.orig || f.name === v.name));
-    if (i < 0) continue;
-    const [f] = fresh.splice(i, 1);
+  let fileError: unknown;
+  for (const [v, f] of pairs) {
     const { folder, md } = placeOf(v, place);
-    onStep(`Filing ${++done} of ${n}…`);
+    onStep(`Filing ${done + 1} of ${pairs.length}…`);
     const meta: FileMeta = { ...(f.parts[0].meta || { v: 1, p: "/" }), md };
     if (v.name !== f.parts[0].name) meta.n = v.name;
-    await moveFiles([{ ...f, parts: [{ ...f.parts[0], meta }] }], folder);
+    try {
+      await moveFiles([{ ...f, parts: [{ ...f.parts[0], meta }] }], folder);
+      done++;
+    } catch (e) {
+      fileError ??= e;
+    }
   }
+  const why = (e: any) => String(e?.errorMessage || e?.message || e);
+  if (copyError) throw new Error(`The copy stopped: ${why(copyError)}. ${done} of ${n} arrived and ${done === 1 ? "was" : "were"} filed; try again for the rest.`);
+  if (fileError) throw new Error(`${pairs.length - done} copied video${pairs.length - done === 1 ? "" : "s"} couldn't be filed (${why(fileError)}): find ${pairs.length - done === 1 ? "it" : "them"} under Unsorted.`);
   return done;
 }
 

@@ -331,6 +331,9 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
 
   useEffect(() => {
     if (inIntro && !panel) skipRef.current?.focus();
+    // The button goes away (skipped, or the intro ended) while it has the focus: give the focus
+    // back to the player, or the remote's Back and OK would go nowhere.
+    else if (!inIntro && (!document.activeElement || document.activeElement === document.body)) root.current?.focus();
   }, [inIntro]);
   // When the panel closes, the remote's keys (Back, OK, arrows) go to the player again.
   const hadPanel = useRef(false);
@@ -600,7 +603,7 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
       </Box>
 
       {inIntro && !showNext && (
-        <Button ref={skipRef} data-pbtn data-testid="skip-intro" onClick={() => { seekTo(intro![1]); setToast(""); }} startIcon={<FastForwardRounded />}
+        <Button ref={skipRef} data-pbtn data-testid="skip-intro" onClick={() => { seekTo(intro![1]); setToast(""); root.current?.focus(); }} startIcon={<FastForwardRounded />}
           sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 130, md: 160 }, bgcolor: "rgba(20,18,28,0.85)", color: "#fff", border: "2px solid rgba(255,255,255,0.8)", px: 2.5, py: 1.25, fontSize: 18, fontWeight: 800,
             "&:hover, &:focus-visible": { bgcolor: "#fff", color: "#000" } }}>
           Skip intro
