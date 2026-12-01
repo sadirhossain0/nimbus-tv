@@ -52,6 +52,7 @@ jobs:
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       VITE_TG_API_ID: ${{ secrets.TELEGRAM_API_ID }}
       VITE_TG_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+      VITE_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
     steps:
       - name: Skip without signing key
         if: env.ANDROID_KEYSTORE_BASE64 == ''
@@ -106,6 +107,7 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
           VITE_TG_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           VITE_TG_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          VITE_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
         run: |
           npm ci
           cd desktop

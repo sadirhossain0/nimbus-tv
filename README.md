@@ -20,8 +20,18 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
 - **Posters and seek previews** are made from frames of the video when you add it, and in the
   background for videos that arrive another way (the downloader bot, Nimbus, another device).
 - **Continue watching:** resumes where you stopped, on any of your devices, and offers the next episode.
+- **Movie and show info from TMDB:** posters, backdrops, overview, rating, genres, cast, and
+  episode names and pictures. Matches are found automatically; **Find info** on a title fixes a
+  wrong one (saved for all your devices). Settings → Movie & show info takes your own TMDB key or turns it off.
 - **Player:** ±10 s, preview pictures while seeking, next-episode countdown, subtitles (separate
-  `.srt`/`.vtt` files, and text subtitles inside MKV files), audio-track choice.
+  `.srt`/`.vtt` files, and text subtitles inside MKV files), audio-track choice, **speed**
+  (0.5×–2×), **subtitle size, colour and background**, **Skip intro** (mark it once in one episode,
+  it shows in every episode of the show) and **picture in picture** (web and desktop).
+- **Downloads:** keep movies, episodes or whole seasons on the device with their subtitles and
+  artwork, and watch without internet (a flight, a trip). The Downloads page shows what's kept and
+  how much space it takes.
+- **Add from Nimbus:** videos already in Nimbus are copied into Nimbus TV by Telegram, without
+  uploading them again, and filed into Movies, TV Series or Anime.
 - **Remote control:** everything works with a TV remote's arrows, OK and Back.
 - **Updates:** checks this repository's releases and offers the new version (Settings → App updates).
 
@@ -54,7 +64,9 @@ Nimbus TV keeps its own login, library and offline cache, apart from Nimbus, eve
 ## Adding videos
 
 Add → pick Movies / TV Series / Anime → choose the files (subtitle files with the same name come
-along). Videos posted by the downloader bot appear under **Unsorted**; open one and move it to a
+along). Or **Add from Nimbus**: pick videos from your Nimbus library and Telegram copies them into
+the Nimbus TV channel (a copy: they stay in Nimbus). Files over 2 GB are stored by Nimbus in parts
+and can't be copied this way; add those from the file. Videos posted by the downloader bot appear under **Unsorted**; open one and move it to a
 category. In Settings → Downloader bot, Nimbus TV shows the channel ID for the bot's
 `LEECH_CHAT_ID` (with `NIMBUS_FOLDER=Movies`, `TV Series` or `Anime`).
 
@@ -117,6 +129,10 @@ download the new installer; the web app reloads into the newest version.
   - Optional `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`: built into the APK and installers, so a TV
     goes straight to the QR code. Anyone with the installer can read them out, so only do this if
     that's fine for you.
+  - Optional `TMDB_TOKEN`: a TMDB API key or read access token (themoviedb.org → Settings → API),
+    built into the APK and installers so movie info works without setup. Not built into the web
+    app; there, Settings → Movie & show info takes a key. Like the Telegram values, it can be read out of
+    the installer.
 - **Pages** (Settings → Pages → Source: “GitHub Actions”) for the web app.
 
 ## For developers

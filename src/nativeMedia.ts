@@ -185,6 +185,16 @@ export class NativeMedia extends EventTarget {
     });
     return out;
   }
+  private rate = 1;
+  get playbackRate() {
+    return this.rate;
+  }
+  /** Speed; apps built before 1.4 don't have it (then it stays at normal speed). */
+  set playbackRate(r: number) {
+    this.rate = r;
+    const p = np() as any;
+    if (typeof p.setSpeed === "function") p.setSpeed(r);
+  }
   get error() {
     return this.s.error ? { code: 4, message: this.s.error } : null;
   }

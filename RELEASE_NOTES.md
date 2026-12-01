@@ -1,3 +1,11 @@
+**Nimbus TV 1.4.0**
+- **Movie and show info from TMDB:** posters, backdrops, overview, rating, genres, cast, and episode names and pictures. A wrong match? Open the title → Find info. Genre rows on Home.
+- **Player:** playback speed, subtitle size/colour/background, Skip intro (mark it once, it shows in every episode), picture in picture.
+- **Downloads:** keep movies and episodes on this device and watch offline, with their subtitles.
+- **Add from Nimbus:** copy videos you already have in Nimbus, without uploading them again.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+
 **Nimbus TV 1.3.1**
 - **Android and Android TV app** (`Nimbus-TV-1.3.1.apk`), with the device's own video player: HEVC/x265 and MKV files the device can decode, and audio-track switching.
 - Built on the latest Nimbus engine (Nimbus 1.3.0): video lengths and picture sizes are read from Telegram.
