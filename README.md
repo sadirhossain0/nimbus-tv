@@ -32,6 +32,9 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
   how much space it takes.
 - **Add from Nimbus:** videos already in Nimbus are copied into Nimbus TV by Telegram, without
   uploading them again, and filed into Movies, TV Series or Anime.
+- **Backup & restore** (Settings): your settings, TMDB key, subtitle style and player choice go
+  into your Telegram (a small hidden message; the newest 10 are kept) or into a file, and come
+  back on a new TV or after reinstalling. Movies, shows and watch progress are already in Telegram.
 - **Remote control:** everything works with a TV remote's arrows, OK and Back.
 - **Updates:** checks this repository's releases and offers the new version (Settings → App updates).
 

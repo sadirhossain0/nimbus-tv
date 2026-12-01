@@ -1,3 +1,7 @@
+**Nimbus TV 1.4.1**
+- **Backup & restore** (Settings): save your settings, TMDB key, subtitle style and player choice to your Telegram or to a file, and restore them on a new TV or after reinstalling.
+- Built on Nimbus 1.4.1's engine.
+
 **Nimbus TV 1.4.0**
 - **Movie and show info from TMDB:** posters, backdrops, overview, rating, genres, cast, and episode names and pictures. A wrong match? Open the title → Find info. Genre rows on Home.
 - **Player:** playback speed, subtitle size/colour/background, Skip intro (mark it once, it shows in every episode), picture in picture.
