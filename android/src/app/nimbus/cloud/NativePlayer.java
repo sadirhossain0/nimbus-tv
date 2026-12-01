@@ -158,6 +158,16 @@ public class NativePlayer implements HostListener {
         });
     }
 
+    /** Playback speed (0.25–4). */
+    @JavascriptInterface
+    public void setSpeed(final double speed) {
+        main.post(new Runnable() {
+            public void run() {
+                if (player != null) player.setPlaybackSpeed((float) Math.max(0.25, Math.min(4.0, speed)));
+            }
+        });
+    }
+
     @JavascriptInterface
     public void close() {
         main.post(new Runnable() {

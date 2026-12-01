@@ -4,12 +4,12 @@
  * next episode. Remote: ←/→ seek 10 s, OK play/pause, ↑/↓ controls, Back closes.
  */
 import {
-  ArrowBackRounded, CheckRounded, Forward10Rounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PlayArrowRounded,
-  Replay10Rounded, SkipNextRounded, SubtitlesRounded,
+  ArrowBackRounded, CheckRounded, Forward10Rounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded,
+  PlayArrowRounded, Replay10Rounded, SkipNextRounded, SubtitlesRounded, FastForwardRounded,
 } from "@mui/icons-material";
 import { Box, Button, ButtonBase, IconButton, Typography } from "@mui/material";
 import { NS } from "@config";
-import { saveWatchProgress } from "@core/library";
+import { saveWatchProgress, setMediaDetails, useLibrary } from "@core/library";
 import { readAll } from "@core/reader";
 import { streamUrl } from "@core/stream";
 import type { CloudFile } from "@core/types";
@@ -23,6 +23,31 @@ import { saveLocalProgress } from "./progress";
 import { ACCENT } from "./theme";
 
 const SUB_PREF = `${NS}-sub-lang`;
+const STYLE_KEY = `${NS}-sub-style`;
+
+/** How subtitles look (Settings in the player's panel; remembered on this device). */
+interface SubStyle { size: "s" | "m" | "l" | "xl"; bg: "box" | "shadow" | "none"; color: "white" | "yellow" }
+function loadStyle(): SubStyle {
+  try {
+    return { size: "m", bg: "box", color: "white", ...JSON.parse(localStorage.getItem(STYLE_KEY) || "{}") };
+  } catch {
+    return { size: "m", bg: "box", color: "white" };
+  }
+}
+const SUB_SIZE = { s: "clamp(15px, 3.3vh, 34px)", m: "clamp(18px, 4.2vh, 46px)", l: "clamp(22px, 5.4vh, 58px)", xl: "clamp(26px, 6.8vh, 74px)" };
+function subLook(st: SubStyle) {
+  return {
+    fontSize: SUB_SIZE[st.size],
+    color: st.color === "yellow" ? "#ffe14d" : "#fff",
+    backgroundColor: st.bg === "box" ? "rgba(0,0,0,0.6)" : "transparent",
+    textShadow: st.bg === "shadow" ? "0 0 4px #000, 0 2px 3px #000, 0 0 12px #000" : st.bg === "none" ? "0 1px 2px rgba(0,0,0,.55)" : "none",
+  };
+}
+
+/** Skip intro: [start, end] seconds, marked once per show (stored with the episode it was marked on). */
+type Intro = [number, number];
+const introOf = (v: Video) => (v.file.parts[0]?.meta?.md as any)?.ii as Intro | undefined;
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 /** Cues of a WebVTT file, for drawing subtitles over the native player. */
 function parseVtt(text: string) {
@@ -144,6 +169,27 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
   const remaining = dur ? dur - time : Infinity;
   const showNext = !!next && dur > 0 && remaining <= Math.max(8, Math.min(40, dur * 0.05)) && !error;
   const [nextIn, setNextIn] = useState(10);
+  const [style, setStyleState] = useState<SubStyle>(loadStyle);
+  const setStyle = (p: Partial<SubStyle>) => setStyleState((s) => {
+    const n = { ...s, ...p };
+    localStorage.setItem(STYLE_KEY, JSON.stringify(n));
+    return n;
+  });
+  const [speed, setSpeedState] = useState(1);
+  const setSpeed = (r: number) => {
+    const el = media();
+    if (el) el.playbackRate = r;
+    setSpeedState(r);
+  };
+  // This episode's intro mark, or one marked on another episode of the show (same season first).
+  const intro = useMemo<Intro | undefined>(() => {
+    if (t.kind !== "show") return undefined;
+    return introOf(v) || t.videos.filter((x) => x.season === v.season).map(introOf).find(Boolean) || t.videos.map(introOf).find(Boolean);
+  }, [t, v]);
+  const inIntro = !!intro && time >= intro[0] && time < intro[1] - 1 && !error;
+  const skipRef = useRef<HTMLButtonElement>(null);
+  const [markStart, setMarkStart] = useState<number | null>(null);
+  const [pip, setPip] = useState(false);
 
   const poke = () => {
     setUi(true);
@@ -276,6 +322,54 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     if (tr) tr.mode = subUrl ? "showing" : "disabled";
   }, [subUrl]);
 
+  useEffect(() => {
+    if (inIntro && !panel) skipRef.current?.focus();
+  }, [inIntro]);
+  // When the panel closes, the remote's keys (Back, OK, arrows) go to the player again.
+  const hadPanel = useRef(false);
+  useEffect(() => {
+    if (hadPanel.current && !panel) root.current?.focus();
+    hadPanel.current = panel;
+  }, [panel]);
+
+  const saveIntro = async (mark: Intro | null) => {
+    const file = useLibrary.getState().files.find((f) => f.key === v.file.key) || v.file;
+    const md: any = { ...(file.parts[0]?.meta?.md || {}) };
+    if (mark) md.ii = mark;
+    else delete md.ii;
+    try {
+      await setMediaDetails(file, md);
+      setToast(mark ? `Intro marked: ${fmtTime(mark[0])}–${fmtTime(mark[1])}. "Skip intro" now shows in every episode.` : "Intro mark removed");
+    } catch (e: any) {
+      setToast(`Couldn't save: ${e?.message || e}`);
+    }
+    setTimeout(() => setToast(""), 5000);
+  };
+
+  // Picture in picture (web and Windows/Mac; the Android player doesn't offer it yet).
+  const canPip = !native && typeof document !== "undefined" && !!(document as any).pictureInPictureEnabled;
+  const togglePip = async () => {
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await video.current?.requestPictureInPicture();
+    } catch {
+      /* not allowed right now */
+    }
+  };
+  useEffect(() => {
+    const el = video.current;
+    if (!el) return;
+    const on = () => setPip(true);
+    const off = () => setPip(false);
+    el.addEventListener("enterpictureinpicture", on);
+    el.addEventListener("leavepictureinpicture", off);
+    return () => {
+      el.removeEventListener("enterpictureinpicture", on);
+      el.removeEventListener("leavepictureinpicture", off);
+      if (document.pictureInPictureElement === el) document.exitPictureInPicture().catch(() => {});
+    };
+  }, []);
+
   // ---- next episode countdown ----------------------------------------------------------
   useEffect(() => {
     if (!showNext) {
@@ -401,7 +495,7 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
             const cue = cues.find((c) => time >= c.start && time <= c.end);
             return cue ? (
               <Box data-testid="native-subtitle" sx={{ position: "absolute", left: "8%", right: "8%", bottom: ui ? "20%" : "7%", textAlign: "center", pointerEvents: "none", transition: "bottom .3s" }}>
-                <Box component="span" sx={{ display: "inline", whiteSpace: "pre-line", fontSize: "clamp(18px, 4.2vh, 46px)", lineHeight: 1.35, bgcolor: "rgba(0,0,0,0.6)", px: 1, borderRadius: 1, boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone" }}>
+                <Box component="span" data-testid="subtitle-text" sx={{ display: "inline", whiteSpace: "pre-line", lineHeight: 1.35, px: 1, borderRadius: 1, boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone", ...subLook(style) }}>
                   {cue.text}
                 </Box>
               </Box>
@@ -411,7 +505,7 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
       ) : (
         <Box component="video" ref={video} src={src} playsInline onClick={toggle}
           sx={{ width: "100%", height: "100%", objectFit: "contain", display: "block",
-            "&::cue": { fontSize: "clamp(18px, 4.2vh, 46px)", backgroundColor: "rgba(0,0,0,0.55)", color: "#fff", fontFamily: "inherit" } }}>
+            "&::cue": { ...subLook(style), fontFamily: "inherit" } }}>
           {subUrl && <track kind="subtitles" src={subUrl} default label="Subtitles" />}
         </Box>
       )}
@@ -491,12 +585,20 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
               Next episode
             </Button>
           )}
-          {(subs.length > 0 || audio.length > 1) && (
-            <IconButton data-pbtn data-testid="tracks-button" onClick={() => setPanel(true)} aria-label="Audio and subtitles" sx={{ color: "#fff" }}><SubtitlesRounded sx={{ fontSize: 32 }} /></IconButton>
-          )}
+          {speed !== 1 && <Typography data-testid="speed-label" sx={{ fontWeight: 800, color: "rgba(255,255,255,0.85)" }}>{speed}×</Typography>}
+          {canPip && <IconButton data-pbtn onClick={togglePip} aria-label="Picture in picture" aria-pressed={pip} sx={{ color: "#fff" }}><PictureInPictureAltRounded sx={{ fontSize: 30 }} /></IconButton>}
+          <IconButton data-pbtn data-testid="tracks-button" onClick={() => setPanel(true)} aria-label="Audio, subtitles and speed" sx={{ color: "#fff" }}><SubtitlesRounded sx={{ fontSize: 32 }} /></IconButton>
           <IconButton data-pbtn onClick={fullscreen} aria-label="Full screen" sx={{ color: "#fff", display: native ? "none" : { xs: "none", sm: "inline-flex" } }}>{fs ? <FullscreenExitRounded sx={{ fontSize: 32 }} /> : <FullscreenRounded sx={{ fontSize: 32 }} />}</IconButton>
         </Box>
       </Box>
+
+      {inIntro && !showNext && (
+        <Button ref={skipRef} data-pbtn data-testid="skip-intro" onClick={() => { seekTo(intro![1]); setToast(""); }} startIcon={<FastForwardRounded />}
+          sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 130, md: 160 }, bgcolor: "rgba(20,18,28,0.85)", color: "#fff", border: "2px solid rgba(255,255,255,0.8)", px: 2.5, py: 1.25, fontSize: 18, fontWeight: 800,
+            "&:hover, &:focus-visible": { bgcolor: "#fff", color: "#000" } }}>
+          Skip intro
+        </Button>
+      )}
 
       {/* next episode card */}
       {showNext && next && (
@@ -535,10 +637,62 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
                 {subs.map((s) => <TrackOption key={s.id} label={s.label} on={sub === s.id} onClick={() => chooseSub(s.id)} />)}
               </Box>
             )}
+            {subs.length > 0 && (
+              <Box data-testid="sub-style">
+                <Typography variant="h6" sx={{ mb: 1 }}>Subtitle style</Typography>
+                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, mb: 0.5 }}>
+                  {(["s", "m", "l", "xl"] as const).map((k) => <Pill key={k} on={style.size === k} onClick={() => setStyle({ size: k })} label={{ s: "Small", m: "Medium", l: "Large", xl: "Extra large" }[k]} />)}
+                </Box>
+                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, mb: 0.5 }}>
+                  {(["box", "shadow", "none"] as const).map((k) => <Pill key={k} on={style.bg === k} onClick={() => setStyle({ bg: k })} label={{ box: "Dark box", shadow: "Shadow", none: "Plain" }[k]} />)}
+                </Box>
+                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                  {(["white", "yellow"] as const).map((k) => <Pill key={k} on={style.color === k} onClick={() => setStyle({ color: k })} label={k === "white" ? "White" : "Yellow"} />)}
+                </Box>
+              </Box>
+            )}
+            <Box data-testid="speed-options">
+              <Typography variant="h6" sx={{ mb: 1 }}>Speed</Typography>
+              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                {SPEEDS.map((r) => <Pill key={r} on={speed === r} onClick={() => setSpeed(r)} label={r === 1 ? "Normal" : `${r}×`} autoFocus={audio.length <= 1 && !subs.length && r === 1} />)}
+              </Box>
+            </Box>
+            {t.kind === "show" && (
+              <Box data-testid="intro-options">
+                <Typography variant="h6" sx={{ mb: 0.5 }}>Skip intro</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1, px: 0.5 }}>
+                  {intro ? `Intro: ${fmtTime(intro[0])}–${fmtTime(intro[1])}${introOf(v) ? "" : " (marked on another episode)"}. ` : ""}Mark where the intro starts and ends; “Skip intro” then shows in every episode.
+                </Typography>
+                <TrackOption label={`Intro starts here · ${fmtTime(time)}`} on={markStart !== null} onClick={() => setMarkStart(Math.floor(time))} />
+                <TrackOption label={markStart !== null ? `Intro ends here · ${fmtTime(time)}` : "Intro ends here (mark the start first)"} on={false}
+                  onClick={() => { if (markStart !== null && time > markStart + 3) { saveIntro([markStart, Math.ceil(time)]); setMarkStart(null); } }} />
+                {introOf(v) && <TrackOption label="Remove this episode's intro mark" on={false} onClick={() => saveIntro(null)} />}
+              </Box>
+            )}
           </Box>
         </Box>
       )}
     </Box>
+  );
+}
+
+/** A small option in a row (speed, subtitle style); arrow keys move between all options. */
+function Pill({ label, on, onClick, autoFocus }: { label: string; on: boolean; onClick: () => void; autoFocus?: boolean }) {
+  return (
+    <ButtonBase autoFocus={autoFocus} data-testid="track-option" aria-pressed={on} onClick={onClick}
+      onKeyDown={(e) => {
+        const all = Array.from(document.querySelectorAll<HTMLElement>("[data-testid=track-option]"));
+        const i = all.indexOf(e.currentTarget);
+        const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+        if (step) {
+          e.preventDefault();
+          all[Math.max(0, Math.min(all.length - 1, i + step))]?.focus();
+        }
+      }}
+      sx={{ px: 1.75, py: 1, borderRadius: 99, fontSize: 16, fontWeight: on ? 800 : 500, bgcolor: on ? "#fff" : "rgba(255,255,255,0.08)", color: on ? "#000" : "#fff",
+        "&:hover, &:focus-visible": { outline: "2px solid #fff", outlineOffset: 2 } }}>
+      {label}
+    </ButtonBase>
   );
 }
 
