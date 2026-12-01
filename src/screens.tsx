@@ -1,9 +1,9 @@
 import {
-  AddRounded, CheckCircleRounded, DeleteOutlineRounded, DriveFileMoveRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
+  AddRounded, CheckCircleRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
   ReplayRounded, SearchRounded, SubtitlesRounded,
 } from "@mui/icons-material";
 import {
-  Box, Button, ButtonBase, Chip, Dialog, DialogActions, DialogContent, DialogTitle, InputBase, List, ListItemButton, ListItemText, Typography,
+  Box, Button, ButtonBase, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputBase, List, ListItemButton, ListItemText, Typography,
 } from "@mui/material";
 import { APP_NAME, APP_VERSION } from "@config";
 import { deleteForever, moveFiles, sync, useLibrary } from "@core/library";
@@ -13,6 +13,8 @@ import { checkForUpdates, installUpdate, platformName, useUpdates } from "@core/
 import { NATIVE_PREF, nativePlayerExists } from "./nativeMedia";
 import { useEffect, useMemo, useState } from "react";
 import { CastRow, FindInfo, GenreRows, Overview, TmdbCard } from "./info";
+import { download, downloadedOf, removeDownloads, useDownloads } from "./downloads";
+import { useOffline } from "@core/offline";
 import { type Episode, img, loadSeason, resolveAll, tmdbOn, useInfo } from "./tmdb";
 import { useVideoPicture } from "./art";
 import { useTitle, useTitles } from "./data";
@@ -38,6 +40,9 @@ export function Home() {
   const syncing = useLibrary((s) => s.syncing);
   const cont = useMemo(() => continueWatching(titles), [titles]);
   useEffect(() => resolveAll(titles), [titles]);
+  const offline = useLibrary((s) => s.offline);
+  const keys = useOffline((s) => s.keys);
+  const downloaded = useMemo(() => downloadedOf(titles, keys), [titles, keys]);
   if (!titles.length) return syncing ? <Loading text="Loading your library…" /> : <Welcome />;
   const featured = cont[0]?.title || titles[0];
   const byCat = (c: Cat) => titles.filter((t) => t.cat === c);
@@ -46,6 +51,18 @@ export function Home() {
     <Box sx={{ pb: 8 }}>
       <Hero title={featured} onPlay={() => playTitle(featured)} onInfo={() => go({ name: "title", id: featured.id })} />
       <Box sx={{ mt: { xs: -2, md: -10 }, position: "relative" }}>
+        {offline && (
+          <Typography data-testid="offline-note" sx={{ px: GUTTER, mb: 1.5, color: "#ffd479", fontWeight: 600 }}>
+            You're offline: your downloads play; other videos need internet.
+          </Typography>
+        )}
+        {offline && downloaded.length > 0 && (
+          <Row title="Downloads" testid="row-downloads">
+            {downloaded.flatMap(({ title, videos }) => videos.map((v) => (
+              <Card key={v.file.key} title={title} video={v} onClick={() => playVideo(title, v)} label={title.name} sub={title.kind === "show" ? `${episodeLabel(v)} · ${v.name}` : undefined} progress={progressOf(v)} />
+            )))}
+          </Row>
+        )}
         {cont.length > 0 && (
           <Row title="Continue watching" testid="row-continue">
             {cont.map(({ title, up }) => (
@@ -138,6 +155,15 @@ export function Browse({ cat }: { cat: Cat }) {
 // ---- Title page -------------------------------------------------------------------------
 
 function EpisodeRow({ title, v, ep }: { title: Title; v: Video; ep?: Episode }) {
+  return (
+    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }} data-testid="episode-row">
+      <EpisodeButton title={title} v={v} ep={ep} />
+      <DownloadButton title={title} videos={[v]} small />
+    </Box>
+  );
+}
+
+function EpisodeButton({ title, v, ep }: { title: Title; v: Video; ep?: Episode }) {
   const own = useVideoPicture(v);
   const url = ep?.still ? img(ep.still, "w300") : own;
   const done = isFinished(v.progress);
@@ -212,6 +238,7 @@ export function TitlePage({ id }: { id: string }) {
           {up.how === "resume" && <Button data-nav startIcon={<ReplayRounded />} onClick={() => playVideo(t, up.video, true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Start over</Button>}
           {t.cat === "unsorted" && <Button data-nav data-testid="sort-title" startIcon={<DriveFileMoveRounded />} onClick={() => setMoving(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Move to Movies / Series / Anime</Button>}
           <Button data-nav startIcon={<DeleteOutlineRounded />} onClick={() => setConfirm(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Remove</Button>
+          <DownloadButton title={t} videos={t.kind === "movie" ? t.videos : eps} label={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all episodes") : undefined} />
           {tmdbOn() && t.cat !== "unsorted" && <Button data-nav data-testid="find-info-button" startIcon={<SearchRounded />} onClick={() => setFinding(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>{info ? "Wrong info?" : "Find info"}</Button>}
           {subs && <Chip icon={<SubtitlesRounded />} label="Subtitles" variant="outlined" sx={{ alignSelf: "center" }} />}
         </Box>
@@ -274,6 +301,76 @@ export function TitlePage({ id }: { id: string }) {
           ))}
         </List>
       </Dialog>
+    </Box>
+  );
+}
+
+// ---- Downloads --------------------------------------------------------------------------
+
+/** Download / progress / downloaded (remove) for a movie, a season or one episode. */
+function DownloadButton({ title, videos, small, label }: { title: Title; videos: Video[]; small?: boolean; label?: string }) {
+  const titles = useTitles();
+  const keys = useOffline((s) => s.keys);
+  const queue = useDownloads((s) => s.queue);
+  const current = useDownloads((s) => s.current);
+  const saving = useOffline((s) => (current ? s.saving[current] : undefined));
+  const offline = useLibrary((s) => s.offline);
+  const [msg, setMsg] = useState("");
+  if (!videos.length) return null;
+  const done = videos.every((v) => keys.has(v.file.key) && !queue.includes(v.file.key));
+  const busy = videos.some((v) => queue.includes(v.file.key));
+  const doneN = videos.filter((v) => keys.has(v.file.key) && !queue.includes(v.file.key)).length;
+  const pct = busy && current && videos.some((v) => v.file.key === current) ? Math.round((saving ?? 0) * 100) : null;
+  const text = done ? (small ? "" : "Downloaded") : busy ? (pct !== null ? `Downloading ${pct}%` : "Waiting…") : small ? "" : `Download${label ? ` ${label}` : ""}`;
+  const act = async () => {
+    setMsg("");
+    try {
+      if (done) await removeDownloads(videos, titles);
+      else if (busy) await removeDownloads(videos.filter((v) => queue.includes(v.file.key)), titles);
+      else await download(videos);
+    } catch (e: any) {
+      setMsg(String(e?.message || e));
+    }
+  };
+  const icon = done ? <DownloadDoneRounded sx={{ color: "#7ee0a1" }} /> : busy ? <CircularProgress size={20} variant={pct ? "determinate" : "indeterminate"} value={pct || 0} /> : <DownloadRounded />;
+  const aria = done ? `Remove download of ${videos.length === 1 ? videos[0].name : title.name}` : busy ? "Cancel download" : `Download ${videos.length === 1 ? videos[0].name : title.name}`;
+  if (offline && !done) return null;
+  return (
+    <>
+      {small ? (
+        <IconButton data-nav data-testid="episode-download" data-state={done ? "done" : busy ? "busy" : "none"} onClick={act} aria-label={aria} sx={{ color: "#fff", "&:focus-visible": { outline: "2px solid #fff" } }}>{icon}</IconButton>
+      ) : (
+        <Button data-nav data-testid="download-button" data-state={done ? "done" : busy ? "busy" : "none"} startIcon={icon} onClick={act} aria-label={aria} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>
+          {text}{!done && !busy && doneN > 0 && videos.length > 1 ? ` (${doneN} of ${videos.length} done)` : ""}
+        </Button>
+      )}
+      {msg && <Typography data-testid="download-error" sx={{ color: "warning.main", alignSelf: "center" }}>{msg}</Typography>}
+    </>
+  );
+}
+
+export function Downloads() {
+  const titles = useTitles();
+  const keys = useOffline((s) => s.keys);
+  const sizes = useOffline((s) => s.sizes);
+  const queue = useDownloads((s) => s.queue);
+  const error = useDownloads((s) => s.error);
+  const list = useMemo(() => downloadedOf(titles, keys), [titles, keys]);
+  const total = [...sizes.values()].reduce((a, b) => a + b, 0);
+  return (
+    <Box sx={{ px: GUTTER, pt: { xs: 2, md: 5 }, pb: 10 }}>
+      <Typography variant="h3" sx={{ fontSize: { xs: 30, md: 44 }, mb: 1 }}>Downloads</Typography>
+      <Typography color="text.secondary" sx={{ mb: 3 }} data-testid="downloads-summary">
+        {list.length ? `${list.reduce((n, x) => n + x.videos.length, 0)} video${list.reduce((n, x) => n + x.videos.length, 0) === 1 ? "" : "s"} on this device · ${(total / 1e9).toFixed(total > 1e9 ? 1 : 2)} GB` : "Download movies and episodes from their pages to watch them without internet."}
+        {queue.length ? ` · ${queue.length} downloading` : ""}
+      </Typography>
+      {error && <Typography color="warning.main" sx={{ mb: 2 }}>{error}</Typography>}
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(3, 1fr)", md: "repeat(auto-fill, minmax(260px, 1fr))" }, gap: { xs: 1.5, md: 2.5 } }}>
+        {list.flatMap(({ title, videos }) => videos.map((v, i) => (
+          <Card key={v.file.key} title={title} video={v} width="100%" autofocus={i === 0} onClick={() => playVideo(title, v)} label={title.name}
+            sub={title.kind === "show" ? `${episodeLabel(v)} · ${v.name}` : titleMeta(title)} progress={progressOf(v)} />
+        )))}
+      </Box>
     </Box>
   );
 }

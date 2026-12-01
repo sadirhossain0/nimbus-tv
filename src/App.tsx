@@ -1,8 +1,9 @@
 import {
-  AddRounded, AnimationRounded, HomeRounded, LiveTvRounded, MovieRounded, SearchRounded, SettingsRounded,
+  AddRounded, AnimationRounded, DownloadDoneRounded, HomeRounded, LiveTvRounded, MovieRounded, SearchRounded, SettingsRounded,
 } from "@mui/icons-material";
 import { Box, ButtonBase, CssBaseline, ThemeProvider, Typography } from "@mui/material";
 import { useLibrary } from "@core/library";
+import { setNetworkOff } from "@core/offline";
 import { restore } from "@core/session";
 import { initServiceWorker } from "@core/stream";
 import { loadTransferState } from "@core/transfers";
@@ -12,7 +13,7 @@ import { useEffect, useState } from "react";
 import { AddMedia } from "./AddMedia";
 import { installHistory, section, useNav, type Route } from "./nav";
 import { Player } from "./Player";
-import { Browse, Home, Search, SettingsPage, TitlePage } from "./screens";
+import { Browse, Downloads, Home, Search, SettingsPage, TitlePage } from "./screens";
 import { focusFirst, installSpatialNav } from "./spatial";
 import { ACCENT, theme } from "./theme";
 import { back } from "./nav";
@@ -35,6 +36,11 @@ function boot() {
     } catch (e) {
       console.error(e);
     }
+    // Tests only: demo storage lives in the browser, so "offline" is simulated with this switch.
+    if (useLibrary.getState().backend?.kind === "demo" && localStorage.getItem("nimbustv-test-offline") === "1") {
+      setNetworkOff(true);
+      useLibrary.setState({ offline: true });
+    }
   })());
 }
 
@@ -44,6 +50,7 @@ const NAV: { route: Route; label: string; Icon: any; match: (r: Route) => boolea
   { route: { name: "browse", cat: "movies" }, label: "Movies", Icon: MovieRounded, match: (r) => r.name === "browse" && r.cat === "movies" },
   { route: { name: "browse", cat: "series" }, label: "TV Series", Icon: LiveTvRounded, match: (r) => r.name === "browse" && r.cat === "series" },
   { route: { name: "browse", cat: "anime" }, label: "Anime", Icon: AnimationRounded, match: (r) => r.name === "browse" && r.cat === "anime" },
+  { route: { name: "downloads" }, label: "Downloads", Icon: DownloadDoneRounded, match: (r) => r.name === "downloads" },
   { route: { name: "add" }, label: "Add", Icon: AddRounded, match: (r) => r.name === "add" },
   { route: { name: "settings" }, label: "Settings", Icon: SettingsRounded, match: (r) => r.name === "settings" },
 ];
@@ -113,6 +120,8 @@ function Screen({ route }: { route: Route }) {
       return <SettingsPage />;
     case "add":
       return <AddMedia cat={route.cat} />;
+    case "downloads":
+      return <Downloads />;
     default:
       return null;
   }

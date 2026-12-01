@@ -11,6 +11,7 @@ import { Box, Button, ButtonBase, IconButton, Typography } from "@mui/material";
 import { NS } from "@config";
 import { saveWatchProgress, setMediaDetails, useLibrary } from "@core/library";
 import { readAll } from "@core/reader";
+import { isNetworkOff, isOffline } from "@core/offline";
 import { streamUrl } from "@core/stream";
 import type { CloudFile } from "@core/types";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -252,7 +253,9 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
       else back();
     };
     const onErr = () =>
-      setError(native
+      setError(isNetworkOff() && !isOffline(v.file.key)
+        ? "You're offline, and this video isn't downloaded. Connect to the internet to watch it, or pick one from Downloads."
+        : native
         ? `This device can't play this video${(el as any).error?.message ? ` (${(el as any).error.message})` : ""}.`
         : "This video's format can't be played here. Many MKV files with HEVC (x265) video don't play in browsers; the Android, Android TV and Windows/Mac apps play more formats.");
     const onWait = () => setWaiting(true);
@@ -267,6 +270,10 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     el.addEventListener("playing", onPlaying);
     el.addEventListener("canplay", onPlaying);
     el.addEventListener("audiotrackschange", readAudio);
+    if (isNetworkOff() && !isOffline(v.file.key)) {
+      setWaiting(false);
+      onErr();
+    }
     native?.open(resumeAt);
     return () => {
       if (el.duration && el.currentTime > 1) {
