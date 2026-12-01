@@ -158,7 +158,7 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
       {result && (
         <Typography data-testid="nimbus-result" sx={{ mt: 2, color: result.done === result.asked ? "#7ee0a1" : "warning.main" }}>
           {result.done === result.asked
-            ? `Added ${result.done} video${result.done === 1 ? "" : "s"}. No seek previews for these (they weren't on this device); posters come from TMDB.`
+            ? `Added ${result.done} video${result.done === 1 ? "" : "s"}. Posters and seek previews are made in the background.`
             : `Added ${result.done} of ${result.asked}. The rest didn't show up yet: pull to refresh in a minute, they'll be in Unsorted.`}
         </Typography>
       )}
