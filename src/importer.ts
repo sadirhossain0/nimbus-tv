@@ -118,12 +118,22 @@ export async function importVideos(sourceId: string, videos: ImportVideo[], plac
     await demoCopy(videos);
   } else {
     const src = sourceBackend(sourceId);
-    const own = (useLibrary.getState().backend as TelegramBackend).channelId();
-    const chats = await src.listChats();
-    const chat = own ? chats.find((c) => c.id === own) : chats.find((c) => c.kind === "saved");
-    if (!chat) throw new Error("Couldn't find your Nimbus TV channel in Telegram to copy into.");
+    const target = useLibrary.getState().backend as TelegramBackend;
+    let chatId: string;
+    // The copy goes to Nimbus TV's own storage. Point the source at it directly: the chat list
+    // only covers recent chats, and a quiet Nimbus TV channel may not be among them.
+    const t = target as any, s = src as any;
+    if (typeof t.peer === "function" && s.chats instanceof Map) {
+      chatId = "nimbus-tv-storage";
+      s.chats.set(chatId, t.peer("main"));
+    } else {
+      const own = target.channelId();
+      const chat = (await src.listChats()).find((c) => (own ? c.id === own : c.kind === "saved"));
+      if (!chat) throw new Error("Couldn't find your Nimbus TV channel in Telegram to copy into.");
+      chatId = chat.id;
+    }
     for (let i = 0; i < n; i += 20) {
-      await src.sendToChat(videos.slice(i, i + 20).flatMap((v) => v.parts), chat.id);
+      await src.sendToChat(videos.slice(i, i + 20).flatMap((v) => v.parts), chatId);
       onStep(`Copying… ${Math.min(n, i + 20)} of ${n}`);
     }
   }
