@@ -30,6 +30,13 @@ const CAT_WORDS: Record<Title["cat"], string[]> = {
   movies: ["movie", "movies", "film", "films"], series: ["tv series", "tv show", "shows"], anime: ["anime"], unsorted: ["unsorted"],
 };
 
+/** TMDB names some genres differently for shows and films; each finds the other. */
+const GENRE_ALSO: Record<string, string[]> = {
+  "Sci-Fi & Fantasy": ["Science Fiction", "Fantasy"], "Science Fiction": ["Sci-Fi"],
+  "Action & Adventure": ["Action", "Adventure"], "War & Politics": ["War"], "Kids": ["Family"],
+};
+const withAliases = (genres: string[]) => genres.flatMap((g) => [g, ...(GENRE_ALSO[g] || [])]);
+
 const words = (q: string) => normText(q).split(" ").filter(Boolean);
 const startsAll = (ws: string[], text: string) => {
   const parts = normText(text).split(" ");
@@ -43,7 +50,7 @@ export function searchTitles(titles: Title[], query: string, infoOf: (t: Title) 
   for (const t of titles) {
     const info = infoOf(t);
     const year = t.year ?? info?.year;
-    const genres = info?.genres || [];
+    const genres = withAliases(info?.genres || []);
     // The name (or its TMDB title) first.
     let s = score(query, { label: t.name, keywords: info?.title && normText(info.title) !== normText(t.name) ? [info.title] : [] }) * 10;
     let why: string | undefined;
@@ -51,7 +58,7 @@ export function searchTitles(titles: Title[], query: string, infoOf: (t: Title) 
       // Year, kind and genre, also mixed with the name: "comedy 2019", "dune 2021", "anime action".
       s = score(query, { label: t.name, keywords: [info?.title || "", String(year || ""), ...CAT_WORDS[t.cat], ...genres] });
       if (s) {
-        const g = genres.filter((g) => ws.some((w) => normText(g).split(" ").some((p) => p.startsWith(w))));
+        const g = (info?.genres || []).filter((g) => [g, ...(GENRE_ALSO[g] || [])].some((x) => ws.some((w) => normText(x).split(" ").some((p) => p.startsWith(w)))));
         why = g.length ? g.join(", ") : undefined;
       }
     }

@@ -56,6 +56,12 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
   "2x03", "ozymandias") that play straight away, and the app itself: settings open on their card
   ("skip intro", "subtitles", "sign out") and shortcuts go there ("sort downloads", "add videos").
   With no words typed, Search offers your library's genres.
+- **Cast & crew:** a title's director and writers (a show's creators) and its cast, with their
+  roles. Pick a person to see what of theirs is in your library and what else they're known for;
+  People also come up in Search ("dicaprio").
+- **The gist first, like Netflix:** on a phone or tablet, tapping a poster slides up a sheet with
+  its picture, what it's about, who's in it, Play and More info; Back closes it. Titles on a
+  person's page that aren't in your library show the same on every screen.
 - **Remote control:** everything works with a TV remote's arrows, OK and Back.
 - **Updates:** checks this repository's releases and offers the new version (Settings → App updates).
 
@@ -213,7 +219,9 @@ folder into `android/` (they are git-ignored; never commit them).
 src/
   App.tsx        boot, navigation rail / tabs, background poster and preview work
   screens.tsx    Home, Browse, title page, Settings
-  SearchScreen.tsx, search.ts   Search: titles, episodes, settings and shortcuts
+  SearchScreen.tsx, search.ts   Search: titles, episodes, people, settings and shortcuts
+  PersonScreen.tsx  a person's page: their titles in your library and what else they're known for
+  Peek.tsx       the gist sheet: picture, description, cast, Play
   layouts.tsx    Home layouts: Spotlight, Library, Tonight, and the Appearance setting
   skips.ts       finding intros and credits: chapters, picture fingerprints, comparing episodes
   autoskips.ts   background fingerprinting and detection

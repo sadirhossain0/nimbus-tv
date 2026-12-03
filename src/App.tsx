@@ -15,6 +15,8 @@ import { installHistory, section, useNav, type Route } from "./nav";
 import { Player } from "./Player";
 import { Browse, Downloads, Home, SettingsPage, TitlePage } from "./screens";
 import { Search } from "./SearchScreen";
+import { PersonPage } from "./PersonScreen";
+import { PeekSheet } from "./Peek";
 import { focusFirst, installSpatialNav } from "./spatial";
 import { ACCENT, theme } from "./theme";
 import { back } from "./nav";
@@ -121,6 +123,8 @@ function Screen({ route }: { route: Route }) {
       return <TitlePage id={route.id} />;
     case "search":
       return <Search />;
+    case "person":
+      return <PersonPage id={route.id} label={route.label} />;
     case "settings":
       return <SettingsPage focus={route.focus} />;
     case "add":
@@ -160,6 +164,7 @@ function Shell() {
         <Screen route={below} />
       </Box>
       {player && <Player titleId={player.titleId} fileKey={player.key} fromStart={player.fromStart} />}
+      <PeekSheet />
     </Box>
   );
 }

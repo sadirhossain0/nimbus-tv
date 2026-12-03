@@ -19,7 +19,7 @@ const DAY = 86400000;
 
 export type Kind = "movie" | "tv";
 export interface Match { type: Kind; id: number; manual?: boolean }
-export interface Person { name: string; character?: string; photo?: string }
+export interface Person { id?: number; name: string; character?: string; job?: string; photo?: string }
 export interface Info {
   type: Kind;
   id: number;
@@ -32,9 +32,29 @@ export interface Info {
   poster?: string;
   backdrop?: string;
   cast: Person[];
+  /** Director and writers (movies), creators (shows). */
+  crew?: Person[];
   seasons?: number;
   at: number;
+  /** Format of the cached entry; older ones are fetched again. */
+  v?: number;
 }
+const INFO_V = 2;
+
+/** Someone's page: who they are and what they're known for. */
+export interface PersonInfo {
+  id: number;
+  name: string;
+  photo?: string;
+  bio: string;
+  known?: string;
+  born?: string;
+  died?: string;
+  place?: string;
+  credits: Credit[];
+  at: number;
+}
+export interface Credit { type: Kind; id: number; title: string; year?: number; poster?: string; backdrop?: string; role?: string; votes: number }
 export interface Episode { e: number; name: string; overview: string; still?: string; runtime?: number }
 
 export const img = (path: string | null | undefined, size: "w185" | "w300" | "w500" | "w780" | "w1280" | "original") =>
@@ -97,21 +117,69 @@ function savedMatch(t: Title): Match | undefined {
   return undefined;
 }
 
-async function loadInfo(m: Match): Promise<Info> {
+export async function loadInfo(m: Match): Promise<Info> {
   const k = `i:${m.type}:${m.id}`;
   const hit = useTmdb.getState().info[`${m.type}:${m.id}`] || ((await get(k, store).catch(() => undefined)) as Info | undefined);
-  if (hit && Date.now() - hit.at < 7 * DAY) return hit;
+  if (hit && hit.v === INFO_V && Date.now() - hit.at < 7 * DAY) return hit;
   const d: any = await api(`/${m.type}/${m.id}`, { append_to_response: "credits" });
   const info: Info = {
     type: m.type, id: m.id, title: d.title || d.name, year: Number((d.release_date || d.first_air_date || "").slice(0, 4)) || undefined,
     overview: d.overview || "", rating: d.vote_count > 20 ? Math.round(d.vote_average * 10) / 10 : undefined,
     genres: (d.genres || []).map((g: any) => g.name), runtime: d.runtime || d.episode_run_time?.[0],
     poster: d.poster_path || undefined, backdrop: d.backdrop_path || undefined, seasons: d.number_of_seasons,
-    cast: (d.credits?.cast || []).slice(0, 14).map((c: any) => ({ name: c.name, character: c.character, photo: c.profile_path || undefined })),
+    cast: (d.credits?.cast || []).slice(0, 14).map((c: any) => ({ id: c.id, name: c.name, character: c.character || undefined, photo: c.profile_path || undefined })),
+    crew: crewOf(m.type, d),
     at: Date.now(),
+    v: INFO_V,
   };
   set(k, info, store).catch(() => {});
   return info;
+}
+
+const CREW_JOBS = ["Director", "Screenplay", "Writer", "Novel", "Story"];
+
+/** Who made it: a film's director and writers, a show's creators. One entry per person, jobs joined. */
+function crewOf(type: Kind, d: any): Person[] {
+  const by = new Map<number, Person>();
+  const add = (c: any, job: string) => {
+    const p = by.get(c.id);
+    if (p) { if (!p.job!.split(", ").includes(job)) p.job += `, ${job}`; }
+    else by.set(c.id, { id: c.id, name: c.name, job, photo: c.profile_path || undefined });
+  };
+  if (type === "tv") for (const c of d.created_by || []) add(c, "Creator");
+  for (const job of CREW_JOBS) for (const c of d.credits?.crew || []) if (c.job === job) add(c, job === "Screenplay" || job === "Story" ? "Writer" : job);
+  return [...by.values()].slice(0, 6);
+}
+
+/** Someone's page (the cast & crew rows open it). Kept a week on the device. */
+export async function loadPerson(id: number): Promise<PersonInfo> {
+  const k = `p:${id}`;
+  const hit = (await get(k, store).catch(() => undefined)) as PersonInfo | undefined;
+  if (hit && Date.now() - hit.at < 7 * DAY) return hit;
+  const d: any = await api(`/person/${id}`, { append_to_response: "combined_credits" });
+  const seen = new Map<string, Credit>();
+  const add = (c: any, role: string | undefined) => {
+    if (c.media_type !== "movie" && c.media_type !== "tv") return;
+    // Talk shows, award shows and the like list everyone; keep real roles.
+    if (c.media_type === "tv" && (c.genre_ids || []).some((g: number) => g === 10767 || g === 10763)) return;
+    const key = `${c.media_type}:${c.id}`;
+    const prev = seen.get(key);
+    if (prev) { if (role && !prev.role?.includes(role)) prev.role = prev.role ? `${prev.role}, ${role}` : role; return; }
+    seen.set(key, {
+      type: c.media_type, id: c.id, title: c.title || c.name, year: Number((c.release_date || c.first_air_date || "").slice(0, 4)) || undefined,
+      poster: c.poster_path || undefined, backdrop: c.backdrop_path || undefined, role, votes: c.vote_count || 0,
+    });
+  };
+  for (const c of d.combined_credits?.cast || []) add(c, c.character || undefined);
+  for (const c of d.combined_credits?.crew || []) if (CREW_JOBS.includes(c.job) || c.job === "Creator") add(c, c.job === "Screenplay" ? "Writer" : c.job);
+  const p: PersonInfo = {
+    id, name: d.name, photo: d.profile_path || undefined, bio: d.biography || "", known: d.known_for_department || undefined,
+    born: d.birthday || undefined, died: d.deathday || undefined, place: d.place_of_birth || undefined,
+    credits: [...seen.values()].sort((a, b) => b.votes - a.votes),
+    at: Date.now(),
+  };
+  set(k, p, store).catch(() => {});
+  return p;
 }
 
 const busy = new Set<string>();

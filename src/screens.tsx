@@ -28,6 +28,7 @@ import { clearLocalProgress } from "./progress";
 import { ACCENT } from "./theme";
 import { Card, GUTTER, Hero, Img, ProgressLine, Row, progressOf, titleMeta } from "./ui";
 import { type SettingKey, settingDomId } from "./SearchScreen";
+import { openTitle } from "./Peek";
 
 export function playTitle(t: Title, fromStart = false) {
   const up = nextUp(t);
@@ -86,13 +87,13 @@ export function Home() {
           </Row>
         )}
         <Row title="Recently added" testid="row-recent">
-          {titles.slice(0, 20).map((t) => <Card key={t.id} title={t} onClick={() => go({ name: "title", id: t.id })} sub={titleMeta(t)} />)}
+          {titles.slice(0, 20).map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
         </Row>
         {CATS.map((c) => {
           const list = byCat(c.key);
           return list.length ? (
             <Row key={c.key} title={c.label} testid={`row-${c.key}`}>
-              {list.map((t) => <Card key={t.id} title={t} onClick={() => go({ name: "title", id: t.id })} sub={titleMeta(t)} />)}
+              {list.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
             </Row>
           ) : null;
         })}
@@ -156,7 +157,7 @@ export function Browse({ cat }: { cat: Cat }) {
       {cat === "unsorted" && <Box sx={{ mx: { xs: -2, md: "-4vw" } }}><SortBanner /></Box>}
       {list.length ? (
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(3, 1fr)", md: "repeat(auto-fill, minmax(260px, 1fr))" }, gap: { xs: 1.5, md: 2.5 } }}>
-          {list.map((t, i) => <Card key={t.id} title={t} width="100%" autofocus={i === 0} onClick={() => go({ name: "title", id: t.id })} sub={titleMeta(t)} />)}
+          {list.map((t, i) => <Card key={t.id} title={t} width="100%" autofocus={i === 0} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
         </Box>
       ) : (
         <Typography color="text.secondary" sx={{ mt: 6 }}>Nothing here yet.</Typography>

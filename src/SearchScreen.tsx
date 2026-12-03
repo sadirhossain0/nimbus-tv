@@ -17,8 +17,10 @@ import { useTitles } from "./data";
 import { episodeLabel, type Title, type Video } from "./model";
 import { nativePlayerExists } from "./nativeMedia";
 import { go, section } from "./nav";
+import { openTitle } from "./Peek";
 import { libraryGenres, searchEpisodes, searchTitles, type SearchInfo } from "./search";
-import { useTmdb } from "./tmdb";
+import { type Person, useTmdb } from "./tmdb";
+import { PersonChip } from "./info";
 import { Card, GUTTER, progressOf, titleMeta } from "./ui";
 
 // ---- settings and actions -------------------------------------------------------------------
@@ -94,8 +96,19 @@ export function Search() {
   const titleHits = useMemo(() => searchTitles(titles, query, infoOf), [titles, query, infoOf]);
   const episodeHits = useMemo(() => searchEpisodes(titles, query, nameOf), [titles, query, nameOf]);
   const appHits = query ? rank(query, [...ACTIONS, ...SETTINGS].filter((i) => !i.when || i.when()), 6) : [];
+  // People in the cast & crew of your titles (from info already loaded).
+  const people = useMemo(() => {
+    if (query.length < 2) return [];
+    const all = new Map<number, Person & { label: string }>();
+    for (const t of titles) {
+      const m = tm.matches[t.id];
+      const info = m ? tm.info[`${m.type}:${m.id}`] : undefined;
+      for (const p of [...(info?.crew || []), ...(info?.cast || [])]) if (p.id && !all.has(p.id)) all.set(p.id, { ...p, label: p.name });
+    }
+    return rank(query, [...all.values()], 8);
+  }, [titles, tm.matches, tm.info, query]);
   const genres = useMemo(() => libraryGenres(titles, infoOf).slice(0, 12), [titles, infoOf]);
-  const nothing = query && !titleHits.length && !episodeHits.length && !appHits.length;
+  const nothing = query && !titleHits.length && !episodeHits.length && !appHits.length && !people.length;
 
   // Remote: Up from the top row of results goes back to the search field (not to the side rail).
   const results = useRef<HTMLDivElement>(null);
@@ -138,9 +151,17 @@ export function Search() {
         <Group title="Movies & shows" testid="search-titles">
           <Grid>
             {titleHits.map(({ title: t, why }) => (
-              <Card key={t.id} title={t} width="100%" onClick={() => go({ name: "title", id: t.id })} sub={why ? `${why} · ${titleMeta(t)}` : titleMeta(t)} />
+              <Card key={t.id} title={t} width="100%" onClick={() => openTitle(t)} sub={why ? `${why} · ${titleMeta(t)}` : titleMeta(t)} />
             ))}
           </Grid>
+        </Group>
+      )}
+
+      {people.length > 0 && (
+        <Group title="People" testid="search-people">
+          <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+            {people.map((p) => <PersonChip key={p.id} p={p} sub={p.job || "Cast"} />)}
+          </Box>
         </Group>
       )}
 
@@ -188,7 +209,7 @@ function Group({ title, testid, children }: { title: string; testid: string; chi
 
 function Grid({ children }: { children: ReactNode }) {
   return (
-    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(3, 1fr)", md: "repeat(auto-fill, minmax(260px, 1fr))" }, gap: { xs: 1.5, md: 2.5 } }}>
+    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(3, minmax(0, 1fr))", md: "repeat(auto-fill, minmax(260px, 1fr))" }, gap: { xs: 1.5, md: 2.5 } }}>
       {children}
     </Box>
   );

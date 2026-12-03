@@ -9,6 +9,7 @@ export type Route =
   | { name: "home" }
   | { name: "browse"; cat: Cat }
   | { name: "title"; id: string }
+  | { name: "person"; id: number; label: string }
   | { name: "search" }
   | { name: "settings"; focus?: string }
   | { name: "downloads" }
