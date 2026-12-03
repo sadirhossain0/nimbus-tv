@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { Buffer } from "buffer";
 import { Api } from "telegram";
 import { Login } from "../nimbus/src/ui/Login";
+import { TWO_STEP, isTwoStepSignal, signInWithPassword } from "@core/twoStep";
 import { ACCENT } from "./theme";
 
 interface Keys {
@@ -67,6 +68,7 @@ const b64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g,
 function friendly(e: any) {
   const m = String(e?.errorMessage || e?.message || e);
   if (/PASSWORD_HASH_INVALID/.test(m)) return "Wrong two-step verification password.";
+  if (/SRP_ID_INVALID|SRP_PASSWORD_CHANGED/.test(m)) return "The password check expired. Type the password again.";
   if (/API_ID/.test(m)) return "Telegram didn't accept the API ID / hash.";
   if (/AUTH_TOKEN_(EXPIRED|INVALID)/.test(m)) return "The code expired. A new one is shown.";
   if (/timeout|network|connect|WebSocket/i.test(m)) return "Can't reach Telegram. Check the internet connection.";
@@ -104,6 +106,7 @@ export function SignIn() {
   useEffect(() => {
     if (!keys || phone) return;
     let live = true;
+    let twoStep: string | null = null;
     const client = makeClient(keys.apiId, keys.apiHash);
     (async () => {
       try {
@@ -118,19 +121,43 @@ export function SignIn() {
               setQr(await QRCode.toDataURL(`tg://login?token=${b64url(bytes)}`, { margin: 1, width: 560, errorCorrectionLevel: "M" }));
               if (autoAccept.current) await accept(bytes);
             },
-            password: async (hint?: string) => new Promise<string>((resolve) => setPw({ hint: hint || "", resolve })),
+            // The cloud password step runs below with the browser's own crypto (twoStep.ts).
+            password: async (hint?: string) => {
+              twoStep = hint || "";
+              throw new Error(TWO_STEP);
+            },
             onError: async (e: any) => {
+              if (isTwoStepSignal(e)) return true;
               setError(friendly(e));
-              return !/PASSWORD_HASH_INVALID/.test(String(e?.errorMessage || e?.message));
+              return true; // stop with the message; a new code is shown when the screen reopens
             },
           } as any,
-        );
+        ).catch((e: any) => {
+          if (twoStep === null) throw e;
+        });
         if (!live) return;
+        if (twoStep !== null) {
+          setError("");
+          for (;;) {
+            const value = await new Promise<string>((resolve) => setPw({ hint: twoStep || "", resolve }));
+            if (!live) return;
+            setStatus("Checking the password…");
+            try {
+              await signInWithPassword(client, value);
+              break;
+            } catch (e: any) {
+              setStatus("");
+              setError(friendly(e));
+              if (!/PASSWORD_HASH_INVALID|SRP_ID_INVALID|SRP_PASSWORD_CHANGED/.test(String(e?.errorMessage || e?.message))) throw e;
+            }
+          }
+        }
         setStatus("Signed in. Opening your library…");
         saveSession({ apiId: keys.apiId, apiHash: keys.apiHash, session: client.session.save() as unknown as string });
         await startTelegram(client);
       } catch (e: any) {
-        if (live) setError(friendly(e));
+        // AUTH_USER_CANCEL: onError already showed the real reason.
+        if (live && !/AUTH_USER_CANCEL/.test(String(e?.message || e))) setError(friendly(e));
       }
     })();
     return () => {
@@ -215,6 +242,7 @@ export function SignIn() {
         <DialogTitle>Two-step verification</DialogTitle>
         <DialogContent>
           <Typography color="text.secondary" sx={{ mb: 2 }}>Your account has a password{pw?.hint ? ` (hint: ${pw.hint})` : ""}.</Typography>
+          {error && <Typography color="error" sx={{ mb: 2 }} data-testid="pw-error">{error}</Typography>}
           <TextField autoFocus fullWidth type="password" label="Password" value={pwValue} onChange={(e) => setPwValue(e.target.value)}
             inputProps={{ "data-nav": true }} onKeyDown={(e) => { if (e.key === "Enter" && pwValue) { pw?.resolve(pwValue); setPw(null); setPwValue(""); } }} />
         </DialogContent>
