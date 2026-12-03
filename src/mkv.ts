@@ -28,17 +28,23 @@ const ID = {
 const MASTER = new Set([ID.Segment, ID.Info, ID.Tracks, ID.TrackEntry, ID.Cluster, ID.BlockGroup]);
 const WINDOW = 4 * 1024 * 1024;
 
+/** A file on this device (Blob), or any source that reads byte ranges (a video in Telegram). */
+export interface ByteSource {
+  size: number;
+  slice(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> };
+}
+
 class Reader {
   buf = new Uint8Array(0);
   start = 0; // file offset of buf[0]
-  constructor(private blob: Blob) {}
+  constructor(private blob: ByteSource, private window = WINDOW) {}
   get size() {
     return this.blob.size;
   }
   async ensure(pos: number, n: number) {
     if (pos >= this.start && pos + n <= this.start + this.buf.length) return true;
     if (pos >= this.blob.size) return false;
-    const end = Math.min(this.blob.size, pos + Math.max(WINDOW, n));
+    const end = Math.min(this.blob.size, pos + Math.max(this.window, n));
     this.buf = new Uint8Array(await this.blob.slice(pos, end).arrayBuffer());
     this.start = pos;
     return pos + n <= end;
@@ -225,4 +231,114 @@ export async function readMkvSubtitles(blob: Blob, onProgress?: (p: number) => v
   }
   onProgress?.(1);
   return { tracks, subtitles };
+}
+
+// ---- chapters --------------------------------------------------------------------------------
+
+export interface Chapter {
+  /** Seconds. */
+  start: number;
+  end?: number;
+  title: string;
+}
+
+const CH = {
+  EBML: 0x1a45dfa3, SeekHead: 0x114d9b74, Seek: 0x4dbb, SeekID: 0x53ab, SeekPosition: 0x53ac, Chapters: 0x1043a770,
+  EditionEntry: 0x45b9, ChapterAtom: 0xb6, TimeStart: 0x91, TimeEnd: 0x92, Hidden: 0x98, Display: 0x80, ChapString: 0x85,
+};
+
+/** Calls `fn` for each element in [pos, end). */
+async function each(r: Reader, pos: number, end: number, fn: (id: number, data: number, size: number) => Promise<void | boolean>) {
+  while (pos < end) {
+    const id = await vint(r, pos, true);
+    if (!id) return;
+    const sz = await vint(r, pos + id.len, false);
+    if (!sz) return;
+    const data = pos + id.len + sz.len;
+    const size = sz.unknown ? end - data : sz.value;
+    if ((await fn(id.value, data, size)) === false) return;
+    pos = data + size;
+  }
+}
+
+async function readBytes(r: Reader, pos: number, size: number) {
+  return (await r.ensure(pos, size)) ? r.bytes(pos, size) : new Uint8Array(0);
+}
+
+async function parseChapters(r: Reader, pos: number, size: number): Promise<Chapter[]> {
+  const out: Chapter[] = [];
+  const atom = async (p: number, n: number) => {
+    const c: Chapter & { hidden?: boolean } = { start: 0, title: "" };
+    await each(r, p, p + n, async (id, d, s) => {
+      if (id === CH.TimeStart) c.start = uint(await readBytes(r, d, s)) / 1e9;
+      else if (id === CH.TimeEnd) c.end = uint(await readBytes(r, d, s)) / 1e9;
+      else if (id === CH.Hidden) c.hidden = uint(await readBytes(r, d, s)) === 1;
+      else if (id === CH.Display && !c.title) {
+        await each(r, d, d + s, async (id2, d2, s2) => {
+          if (id2 === CH.ChapString && !c.title) c.title = str(await readBytes(r, d2, s2)).trim();
+        });
+      }
+    });
+    if (!c.hidden) out.push({ start: c.start, end: c.end, title: c.title });
+  };
+  let editions = 0;
+  await each(r, pos, pos + size, async (id, d, s) => {
+    if (id !== CH.EditionEntry) return;
+    if (editions++) return false; // the first (default) edition is enough
+    await each(r, d, d + s, async (id2, d2, s2) => {
+      if (id2 === CH.ChapterAtom) await atom(d2, s2);
+    });
+  });
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * The chapters of an MKV file (title and start, and end when the file has it). Reads only the
+ * file's header, plus the chapter list when it sits after the video (found through the SeekHead).
+ */
+export async function readMkvChapters(src: ByteSource): Promise<Chapter[]> {
+  const r = new Reader(src, 512 * 1024);
+  let segData = -1;
+  let segEnd = 0;
+  // Top level: the EBML header, then the Segment.
+  await each(r, 0, src.size, async (id, d, s) => {
+    if (id === ID.Segment) {
+      segData = d;
+      segEnd = Math.min(src.size, d + s);
+      return false;
+    }
+    if (id !== CH.EBML) return false; // not an MKV file
+  });
+  if (segData < 0) return [];
+  let found: Chapter[] | null = null;
+  let seekTo = -1;
+  await each(r, segData, segEnd, async (id, d, s) => {
+    if (id === CH.Chapters) {
+      found = await parseChapters(r, d, s);
+      return false;
+    }
+    if (id === CH.SeekHead) {
+      await each(r, d, d + s, async (id2, d2, s2) => {
+        if (id2 !== CH.Seek) return;
+        let sid = 0;
+        let spos = -1;
+        await each(r, d2, d2 + s2, async (id3, d3, s3) => {
+          if (id3 === CH.SeekID) sid = uint(await readBytes(r, d3, s3));
+          else if (id3 === CH.SeekPosition) spos = uint(await readBytes(r, d3, s3));
+        });
+        if (sid === CH.Chapters && spos >= 0) seekTo = segData + spos;
+      });
+    }
+    if (id === ID.Cluster) return false; // the video starts: chapters, if any, come later
+  });
+  if (found) return found;
+  if (seekTo > 0 && seekTo < src.size) {
+    let later: Chapter[] = [];
+    await each(r, seekTo, Math.min(src.size, seekTo + 16), async (id, d, s) => {
+      if (id === CH.Chapters) later = await parseChapters(r, d, s);
+      return false;
+    });
+    return later;
+  }
+  return [];
 }

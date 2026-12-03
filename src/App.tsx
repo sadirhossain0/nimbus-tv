@@ -20,6 +20,7 @@ import { back } from "./nav";
 import { leaveApp } from "./remote";
 import { useWide } from "./ui";
 import { useAutoArt } from "./autoart";
+import { useAutoSkips } from "./autoskips";
 import { installNativeBridge } from "./nativeMedia";
 import { useTitles } from "./data";
 
@@ -132,6 +133,7 @@ function Shell() {
   const stack = useNav((s) => s.stack);
   const titles = useTitles();
   useAutoArt(titles, true);
+  useAutoSkips(titles, true);
   const route = stack[stack.length - 1];
   const wide = useWide();
   const player = route.name === "player" ? route : null;

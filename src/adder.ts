@@ -5,6 +5,7 @@ import type { MediaDetails } from "@core/types";
 import { create } from "zustand";
 import { analyze, saveArt } from "./engine";
 import { readMkvSubtitles, type MkvSubtitle } from "./mkv";
+import { saveFingerprint, scanVideo, useSkipPrefs } from "./skips";
 import { CATS, type Cat } from "./model";
 import { subtitleLanguage } from "./parse";
 
@@ -96,6 +97,15 @@ async function addOne(job: Job, item: AddItem) {
   const [tid] = enqueueUploads([item.file], folder, "main", false, () => ({ md }));
   patch(job.id, { stage: "uploading", progress: 0, transferId: tid });
 
+  // Meanwhile, from the file here: a fingerprint of its start and end, for finding the intro and
+  // credits (saved with the artwork; the comparing happens in the background, see autoskips.ts).
+  const scanned = useSkipPrefs.getState().find
+    ? scanVideo(item.file, item.cat === "movies" ? "movie" : "show").then((fp) => fp, (e) => {
+      console.warn("[skips] no fingerprint for", item.file.name, e);
+      return null;
+    })
+    : Promise.resolve(null);
+
   // 3. Artwork and subtitles (small; linked to the video by md.id, so order doesn't matter).
   if (art) await saveArt(md.id!, art);
   const base = item.file.name.replace(/\.[^.]+$/, "");
@@ -126,6 +136,8 @@ async function addOne(job: Job, item: AddItem) {
     if (check()) return;
     const unsub = useTransfers.subscribe(() => check() && unsub());
   });
+  const fp = await scanned;
+  if (fp) await saveFingerprint(md.id!, fp).catch(() => {});
   patch(job.id, { stage: "done", progress: 1 });
 }
 

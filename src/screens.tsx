@@ -16,6 +16,8 @@ import { CastRow, FindInfo, GenreRows, Overview, TmdbCard } from "./info";
 import { download, downloadedOf, removeDownloads, useDownloads } from "./downloads";
 import { useOffline } from "@core/offline";
 import { BackupCard } from "./BackupCard";
+import { SkipsCard } from "./SkipsCard";
+import { AppearanceCard, LibraryHome, SpotlightHome, TonightHome, useLayout } from "./layouts";
 import { type Episode, img, loadSeason, resolveAll, tmdbOn, useInfo } from "./tmdb";
 import { useVideoPicture } from "./art";
 import { useTitle, useTitles } from "./data";
@@ -44,7 +46,11 @@ export function Home() {
   const offline = useLibrary((s) => s.offline);
   const keys = useOffline((s) => s.keys);
   const downloaded = useMemo(() => downloadedOf(titles, keys), [titles, keys]);
+  const layout = useLayout((s) => s.layout);
   if (!titles.length) return syncing ? <Loading text="Loading your library…" /> : <Welcome />;
+  if (layout === "spotlight") return <SpotlightHome titles={titles} />;
+  if (layout === "library") return <LibraryHome titles={titles} />;
+  if (layout === "tonight") return <TonightHome titles={titles} />;
   const featured = cont[0]?.title || titles[0];
   const byCat = (c: Cat) => titles.filter((t) => t.cat === c);
   const unsorted = byCat("unsorted");
@@ -427,7 +433,9 @@ export function SettingsPage() {
         <Button data-nav color="error" variant="outlined" startIcon={<LogoutRounded />} onClick={() => logout()}>{demo ? "Leave demo" : "Log out"}</Button>
       </Box>
       <PlayerCard />
+      <SkipsCard />
       <TmdbCard />
+      <AppearanceCard />
       <BackupCard />
       <UpdateCard />
       <BotCard />

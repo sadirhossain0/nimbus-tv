@@ -6,7 +6,7 @@
  * Not copied: vault files (encrypted), files in Nimbus's trash, earlier versions, and split files
  * (over 2 GB, stored in parts: a copy can't carry how the parts join).
  */
-import { moveFiles, sync, uploadSmall, useLibrary } from "@core/library";
+import { addItem, moveFiles, sync, uploadSmall, useLibrary } from "@core/library";
 import { assemble, parseCaption } from "@core/meta";
 import { TelegramBackend } from "@core/telegramBackend";
 import type { CloudFile, FileMeta, MediaDetails, RawItem } from "@core/types";
@@ -17,6 +17,10 @@ import { isVideoName, parseName } from "./parse";
 export interface Source {
   id: string;
   label: string;
+  /** "nimbus": Nimbus's own storage; "chat": any Telegram group, channel or chat. */
+  group: "nimbus" | "chat";
+  /** For chats: Group, Channel, Chat or Bot. */
+  kind?: string;
 }
 
 export interface ImportVideo {
@@ -39,21 +43,36 @@ const rid = () => Math.random().toString(36).slice(2, 10);
 /** Where Nimbus keeps its files: its channel and Saved Messages. In demo mode, the Nimbus demo on this device. */
 export async function findSources(): Promise<Source[]> {
   const b = useLibrary.getState().backend;
-  if (!isTelegram(b)) return [{ id: "demo", label: "Nimbus demo on this device" }];
-  const own = b.channelId();
-  const dialogs: any[] = await (b.client as any).getDialogs({ limit: 300 });
   const out: Source[] = [];
-  for (const d of dialogs) {
-    const e = d.entity;
-    if (!e || e.className !== "Channel" || !e.creator || !e.broadcast || e.left) continue;
-    if (own && own === `-100${e.id}`) continue; // the Nimbus TV channel itself
-    if (!/nimbus/i.test(e.title || "")) continue;
-    out.push({ id: `ch:${e.id}:${e.accessHash}:${e.title}`, label: e.title });
+  const nimbusIds = new Set<string>();
+  if (!isTelegram(b)) {
+    out.push({ id: "demo", label: "Nimbus demo on this device", group: "nimbus" });
+  } else {
+    const own = b.channelId();
+    const dialogs: any[] = await (b.client as any).getDialogs({ limit: 300 });
+    for (const d of dialogs) {
+      const e = d.entity;
+      if (!e || e.className !== "Channel" || !e.creator || !e.broadcast || e.left) continue;
+      if (own && own === `-100${e.id}`) continue; // the Nimbus TV channel itself
+      if (!/nimbus/i.test(e.title || "")) continue;
+      out.push({ id: `ch:${e.id}:${e.accessHash}:${e.title}`, label: e.title, group: "nimbus" });
+      nimbusIds.add(`-100${e.id}`);
+    }
+    // Nimbus can keep files in Saved Messages instead (unless Nimbus TV already uses it).
+    if (own) out.push({ id: "saved", label: "Saved Messages", group: "nimbus" });
   }
-  // Nimbus can keep files in Saved Messages instead (unless Nimbus TV already uses it).
-  if (own) out.push({ id: "saved", label: "Saved Messages" });
+  // Any group, channel or chat with videos: movie groups, channels, bots.
+  const chats = (await b?.browseChats?.().catch(() => [])) || [];
+  const KIND: Record<string, string> = { group: "Group", channel: "Channel", user: "Chat", bot: "Bot" };
+  for (const c of chats) {
+    if (nimbusIds.has(c.id) || c.kind === "saved") continue;
+    out.push({ id: `chat:${c.id}`, label: c.title, group: "chat", kind: KIND[c.kind] || "Chat" });
+  }
   return out;
 }
+
+// Chats are read a page at a time (videos, and files that are videos, e.g. MKVs sent as files).
+const cursors = new Map<string, { video?: number; file?: number; seen: Map<string, ImportVideo> }>();
 
 function sourceBackend(sourceId: string) {
   const b = useLibrary.getState().backend as TelegramBackend;
@@ -69,7 +88,8 @@ const usable = (f: CloudFile) => {
 };
 
 /** Videos in a source, and how many can't be copied (split into parts). */
-export async function listVideos(sourceId: string): Promise<{ videos: ImportVideo[]; split: number }> {
+export async function listVideos(sourceId: string, more = false): Promise<{ videos: ImportVideo[]; split: number; more?: boolean }> {
+  if (sourceId.startsWith("chat:")) return listChatVideos(sourceId.slice(5), more);
   const items = sourceId === "demo" ? await demoItems() : await sourceBackend(sourceId).list();
   const vids = assemble(items).files.filter(isVideo);
   const mine = useLibrary.getState().files;
@@ -109,6 +129,60 @@ async function syncNow() {
   await sync();
 }
 
+async function listChatVideos(chatId: string, more: boolean) {
+  const b = useLibrary.getState().backend;
+  if (!b?.chatMedia) return { videos: [], split: 0 };
+  let c = cursors.get(chatId);
+  if (!c || !more) cursors.set(chatId, (c = { seen: new Map() }));
+  const mine = useLibrary.getState().files;
+  const pages = await Promise.all((["video", "file"] as const).map(async (kind) => {
+    if (more && c![kind] === undefined) return [];
+    const page = await b.chatMedia!(chatId, { kind, before: more ? c![kind] : undefined });
+    c![kind] = page.next;
+    return page.items;
+  }));
+  for (const it of pages.flat()) {
+    const isVid = it.mime.startsWith("video/") || isVideoName(it.name);
+    const key = `m:${it.src}:${it.id}`;
+    if (!isVid || c.seen.has(key)) continue;
+    c.seen.set(key, {
+      key, name: it.name, orig: it.name, size: it.size, folder: "", date: it.date, parts: [it],
+      have: mine.some((f) => f.size === it.size && (f.name === it.name || f.parts[0]?.name === it.name)),
+    });
+  }
+  const videos = [...c.seen.values()].sort((a, b) => b.date - a.date);
+  return { videos, split: 0, more: c.video !== undefined || c.file !== undefined };
+}
+
+/** Copy from a Telegram chat: forwarded into Nimbus TV's storage and filed in the same step. */
+async function importFromChat(videos: ImportVideo[], place: Placement, onStep: (s: string) => void): Promise<number> {
+  const b = useLibrary.getState().backend;
+  if (!b?.copyFromChat) throw new Error("Copying from chats isn't available here.");
+  const n = videos.length;
+  onStep(`Copying ${n} video${n === 1 ? "" : "s"}…`);
+  const copies = await b.copyFromChat(videos.map((v) => v.parts[0]));
+  let done = 0;
+  let fileError: unknown;
+  for (const [i, raw] of copies.entries()) {
+    if (!raw) continue;
+    const v = videos[i];
+    const { folder, md } = placeOf(v, place);
+    onStep(`Filing ${done + 1} of ${n}…`);
+    const meta: FileMeta = { v: 1, p: folder, md };
+    if (raw.name !== v.name) meta.n = v.name;
+    try {
+      await b.updateMeta(raw, meta, v.name);
+      addItem({ ...raw, meta });
+      done++;
+    } catch (e) {
+      fileError ??= e;
+      addItem(raw); // copied, just not filed: it shows under Unsorted
+    }
+  }
+  if (fileError) throw new Error(`${n - done} copied video${n - done === 1 ? "" : "s"} couldn't be filed (${String((fileError as any)?.message || fileError)}): find ${n - done === 1 ? "it" : "them"} under Unsorted.`);
+  return done;
+}
+
 /** Pair each video with its copy (by its Telegram name and size). */
 function pairUp(videos: ImportVideo[], before: Set<string>) {
   const fresh = useLibrary.getState().files.filter((f) => !before.has(f.key) && !f.parts[0]?.meta?.md);
@@ -126,6 +200,7 @@ function pairUp(videos: ImportVideo[], before: Set<string>) {
  * again offers only the rest.
  */
 export async function importVideos(sourceId: string, videos: ImportVideo[], place: Placement, onStep: (s: string) => void): Promise<number> {
+  if (sourceId.startsWith("chat:")) return importFromChat(videos, place, onStep);
   const before = new Set(useLibrary.getState().files.map((f) => f.key));
   const n = videos.length;
   let copyError: unknown;

@@ -23,7 +23,7 @@ export interface EngineResult {
 const COLS = 10;
 const ROWS = 10;
 
-function loadVideo(src: string, timeout = 25000): Promise<HTMLVideoElement> {
+export function loadVideo(src: string, timeout = 25000): Promise<HTMLVideoElement> {
   return new Promise((resolve, reject) => {
     const v = document.createElement("video");
     v.muted = true;
@@ -149,7 +149,7 @@ export async function analyze(src: File | CloudFile, onProgress?: (p: number) =>
   }
 }
 
-const safe = (s: string) => s.replace(/[^a-z0-9]+/gi, "-").slice(0, 40);
+export const safe = (s: string) => s.replace(/[^a-z0-9]+/gi, "-").slice(0, 40);
 
 /** Store the engine's pictures in Telegram, linked to the video by `ref` (md.id or file key). */
 export async function saveArt(ref: string, r: EngineResult) {

@@ -2,6 +2,8 @@
  * Remote-control navigation: arrow keys move focus to the nearest focusable element in that
  * direction (Android TV D-pad, keyboards). Enter activates it like a click.
  * Elements opt in with data-nav; data-nav-autofocus marks where focus starts on a screen.
+ * An area can say where an arrow should go first: data-nav-right="[data-testid=lib-poster]" (also
+ * -left, -up, -down) on it or on any element around it.
  */
 import { isBackKey, keyOf } from "./remote";
 const SELECTOR = "[data-nav]:not([disabled])";
@@ -90,7 +92,9 @@ export function installSpatialNav(onBack: () => void) {
         focusFirst();
         return;
       }
-      const next = best(active.getBoundingClientRect(), dir, list, active);
+      const hint = active.closest<HTMLElement>(`[data-nav-${dir}]`)?.getAttribute(`data-nav-${dir}`);
+      const preferred = hint ? list.filter((el) => el.matches(hint)) : [];
+      const next = (preferred.length ? best(active.getBoundingClientRect(), dir, preferred, active) : null) || best(active.getBoundingClientRect(), dir, list, active);
       if (next) {
         e.preventDefault();
         focusEl(next);

@@ -1,3 +1,9 @@
+**Nimbus TV 1.5.0** (not released yet)
+- **Skip intro and Skip credits, found by themselves:** from the file's chapters, by comparing a show's episodes (like Plex), and credits on a dark screen. The next episode is offered when the credits start. New in Settings → Skip intro & credits: autoplay on/off, skip intros without asking, look for intros and credits. Mark missed ones by hand in the player (credits too, now).
+- **Leaving during the end credits counts as watched**, so Continue watching moves on to the next episode.
+- **Home layouts** (Settings → Appearance): Classic, Spotlight, Library and Tonight.
+- **Add from a Telegram group, channel or chat:** pick videos from any chat on your account and copy them into Nimbus TV.
+
 **Nimbus TV 1.4.1**
 - **Backup & restore** (Settings): save your settings, TMDB key, subtitle style and player choice to your Telegram or to a file, and restore them on a new TV or after reinstalling.
 - **Fixed: the Mac and Windows apps closed the video after seeking.** Seeking now stays where you put it.
