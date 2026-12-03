@@ -21,6 +21,8 @@ import { leaveApp } from "./remote";
 import { useWide } from "./ui";
 import { useAutoArt } from "./autoart";
 import { useAutoSkips } from "./autoskips";
+import { useAutoSort } from "./organize";
+import { SortDownloads } from "./SortScreen";
 import { installNativeBridge } from "./nativeMedia";
 import { useTitles } from "./data";
 
@@ -124,6 +126,8 @@ function Screen({ route }: { route: Route }) {
       return <AddMedia cat={route.cat} />;
     case "downloads":
       return <Downloads />;
+    case "sort":
+      return <SortDownloads />;
     default:
       return null;
   }
@@ -134,6 +138,7 @@ function Shell() {
   const titles = useTitles();
   useAutoArt(titles, true);
   useAutoSkips(titles, true);
+  useAutoSort(titles);
   const route = stack[stack.length - 1];
   const wide = useWide();
   const player = route.name === "player" ? route : null;

@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "update-nimbus": "git submodule update --remote nimbus"
+    "update-nimbus": "git submodule update --remote nimbus",
+    "check:names": "node scripts/check-names.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",

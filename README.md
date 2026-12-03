@@ -32,9 +32,13 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
   countdown. Settings → Skip intro & credits: play the next episode automatically (on), skip intros
   without asking (off), look for intros and credits (on). Missed one? Mark it in the player's
   panel; a mark made on one episode is used for the whole show. Videos added in Nimbus TV are
-  checked from the file while they upload; others (downloader bot, Nimbus, chats) stream their
-  first ~10 and last ~8 minutes once, in the background. Many TV releases have no chapters; those
-  rely on comparing episodes, so a show's first episode gets its intro once a second one is in.
+  checked from the file while they upload; for others (downloader bot, Nimbus, chats) the next
+  few episodes of shows you're watching and the first two of new shows stream their first ~10 and
+  last ~8 minutes once, in the background. Credits guessed only from a dark screen get a Skip
+  credits button but no early countdown (it could be a night scene). Many TV releases have no
+  chapters; those rely on comparing episodes, so a show's first episode gets its intro once a
+  second one is in.
+- **Downloads sorted automatically** into Movies, TV Series and Anime (see Adding videos).
 - **Downloads:** keep movies, episodes or whole seasons on the device with their subtitles and
   artwork, and watch without internet (a flight, a trip). The Downloads page shows what's kept and
   how much space it takes.
@@ -102,8 +106,16 @@ Nimbus TV keeps its own login, library and offline cache, apart from Nimbus, eve
 Add → pick Movies / TV Series / Anime → choose the files (subtitle files with the same name come
 along). Or **Add from Nimbus**: pick videos from your Nimbus library and Telegram copies them into
 the Nimbus TV channel (a copy: they stay in Nimbus). Files over 2 GB are stored by Nimbus in parts
-and can't be copied this way; add those from the file. Videos posted by the downloader bot appear under **Unsorted**; open one and move it to a
-category. In Settings → Downloader bot, Nimbus TV shows the channel ID for the bot's
+and can't be copied this way; add those from the file.
+
+Videos that arrive another way (the downloader bot's `/Downloads`, or the channel's top folder) are
+**sorted automatically** into Movies, TV Series or Anime when the name says clearly what they are:
+an episode needs `S01E02`-style numbering (or `[Group] Show - 05` plus TMDB), a film its year
+*and* release details like `1080p` or `WEB-DL` (so “Holiday 2019.mp4” isn't taken for a film), and
+with TMDB on, TMDB has to agree. New episodes join the show already in the library, whatever its
+spelling. Everything else waits in **Sort downloads** (Home, or Settings → Sorting downloads) with
+its best guess: File it, Something else…, or Leave it here. Sorted ones can be undone there (the
+video goes back and is left alone). Folders you made yourself are never touched. In Settings → Downloader bot, Nimbus TV shows the channel ID for the bot's
 `LEECH_CHAT_ID` (with `NIMBUS_FOLDER=Movies`, `TV Series` or `Anime`).
 
 ## What plays where
@@ -198,7 +210,10 @@ src/
   Player.tsx     player: seek previews, subtitles, audio tracks, next episode
   nativeMedia.ts bridge to the Android ExoPlayer player
   model.ts       library model: movies, shows, seasons, episodes, continue watching
-  parse.ts       names → title, year, season, episode
+  parse.ts       names → title, year, season, episode (check: npm run check:names)
+  sortGuess.ts   what a download is (name + TMDB) and where it goes
+  organize.ts    sorting downloads in the background, Undo, Leave it
+  SortScreen.tsx Sort downloads screen, Settings card, Home banner
   engine.ts      posters, backdrops and seek-preview sheets from video frames
   mkv.ts         MKV reader: subtitles, tracks and chapters
   SignIn.tsx     Continue as / QR code / phone sign-in

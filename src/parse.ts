@@ -15,6 +15,10 @@ const QUALITY =
 const VIDEO_EXT = /\.(mkv|mp4|m4v|webm|mov|avi|wmv|flv|ts|m2ts|mpg|mpeg|3gp)$/i;
 
 export const isVideoName = (n: string) => VIDEO_EXT.test(n);
+/** Release tags (1080p, WEB-DL, x265…) or a leading [Group]: the name came from a release. */
+export const hasReleaseTags = (n: string) => QUALITY.test(n.replace(/[._]+/g, " ")) || /^\s*\[[^\]]+\]/.test(n);
+/** A season-and-episode marker: S01E02, 1x02, "Season 1 Episode 2". */
+export const hasSeasonEpisode = (n: string) => /\bS\d{1,2}\s?E\d{1,3}\b|\b\d{1,2}x\d{2,3}\b|\bSeason\s?\d{1,2}\s?Episode\s?\d{1,3}\b/i.test(n.replace(/[._]+/g, " "));
 
 function clean(s: string) {
   return s
@@ -38,10 +42,30 @@ function beforeTags(s: string) {
   return m ? s.slice(0, m.index) : s;
 }
 
+/**
+ * Anime-style numbering: "Title - 05", "Title - 05v2", "Title Episode 5", "Title E05", "Title Ep 5",
+ * "Title - Session 05", and a zero-padded number at the end: "Title 01", "Title 001 [1080p]".
+ * Returns [where it starts, the number]. (No regex lookbehind: older TV browsers can't parse it.)
+ */
+function animeNumber(spaced: string): { index: number; 1: string } | null {
+  const m = /\s-\s(\d{1,4})(?:v\d)?(?=\s|$|\s*[([])/.exec(spaced) || /\b(?:Episode|Ep\.?|E)\s?(\d{1,4})\b/i.exec(spaced);
+  if (m) return { index: m.index, 1: m[1] };
+  // "Cowboy Bebop - Session 05", not the film "Session 9".
+  const se = /\bSession\s?(0\d|\d{2,3})\b/i.exec(spaced);
+  if (se && se.index > 0) return { index: se.index, 1: se[1] };
+  // Not a date's "…2024 03 04": the number must not follow another number.
+  const z = /(^|\D)\s(0\d{1,3})(?:v\d)?(?=\s*$|\s*[([])/.exec(beforeTags(spaced));
+  if (z) return { index: z.index + z[1].length, 1: z[2] };
+  return null;
+}
+
 export function parseName(fileName: string): Parsed {
   let base = fileName.replace(VIDEO_EXT, "").replace(/\.(srt|vtt|ass|ssa)$/i, "");
   // Remove the leading [Group] tag common in anime releases, keep the rest.
   base = base.replace(/^\s*\[[^\]]*\]\s*/, "");
+  // A site name in front: "www.Site.xyz - Title (2023)…", "Site.com - Title…".
+  const TLD = "(?:com|org|net|xyz|to|in|me|io|cc|tv|mx|lt|se|nl|ws|pw|co|info|site|one|lol|vip|zone|biz|club|link|live|pics)";
+  base = base.replace(new RegExp(`^\\s*(?:www\\.[\\w-]+\\.${TLD}\\s*-?\\s+|[\\w-]+\\.${TLD}\\s+-\\s+)`, "i"), "");
   const spaced = base.replace(/[._]+/g, " ");
 
   const ep =
@@ -62,15 +86,17 @@ export function parseName(fileName: string): Parsed {
     };
   }
 
-  // Anime style: "Title - 05", "Title - 05v2", "Title Episode 5", "Title E05", "Title Ep 5"
-  const anime =
-    /\s-\s(\d{1,4})(?:v\d)?(?=\s|$|\s*[([])/.exec(spaced) ||
-    /\b(?:Episode|Ep\.?|E)\s?(\d{1,4})\b/i.exec(spaced);
+  const anime = animeNumber(spaced);
   if (anime && !/\b(19|20)\d\d\b/.test(anime[1])) {
-    const before = clean(beforeTags(spaced.slice(0, anime.index)));
+    let before = clean(beforeTags(spaced.slice(0, anime.index)));
     const s = /\bS(?:eason)?\s?(\d{1,2})\s*$/i.exec(before);
+    if (s) before = clean(before.slice(0, s.index));
+    // "Hunter x Hunter (2011) - 148": the year tells remakes apart.
+    const y = /\((19\d\d|20\d\d)\)\s*$/.exec(before);
+    if (y) before = clean(before.slice(0, y.index));
     return {
-      title: titleCase(clean(s ? before.slice(0, s.index) : before)),
+      title: titleCase(before),
+      year: y ? Number(y[1]) : undefined,
       season: s ? Number(s[1]) : 1,
       episode: Number(anime[1]),
     };
@@ -78,7 +104,8 @@ export function parseName(fileName: string): Parsed {
 
   // Movie: "Title (2019)" or "Title 2019 1080p"
   const tagless = beforeTags(spaced);
-  const years = [...tagless.matchAll(/\(?\b(19[2-9]\d|20[0-4]\d)\b\)?/g)];
+  // (Not a year from the future: "Blade Runner 2049".)
+  const years = [...tagless.matchAll(/\(?\b(19[2-9]\d|20[0-4]\d)\b\)?/g)].filter((m) => Number(m[1]) <= new Date().getFullYear() + 1);
   // The last year-looking number is the release year ("2001 A Space Odyssey 1968").
   const y = years.length ? years[years.length - 1] : null;
   if (y && y.index! > 0) {

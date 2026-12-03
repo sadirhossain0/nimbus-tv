@@ -72,7 +72,8 @@ function catOf(folder: string): Cat {
   return "unsorted";
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+/** For telling titles apart: case, accents and punctuation don't count ("Shōgun" = "Shogun"). */
+export const norm = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
 
 /** Merge the position saved on this device with the one synced through Telegram (newest wins). */
 function progressOf(file: CloudFile, localAll: Record<string, Progress>): Position | undefined {
