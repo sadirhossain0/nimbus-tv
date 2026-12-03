@@ -27,6 +27,7 @@ import { go, back, replace } from "./nav";
 import { clearLocalProgress } from "./progress";
 import { ACCENT } from "./theme";
 import { Card, GUTTER, Hero, Img, ProgressLine, Row, progressOf, titleMeta } from "./ui";
+import { type SettingKey, settingDomId } from "./SearchScreen";
 
 export function playTitle(t: Title, fromStart = false) {
   const up = nextUp(t);
@@ -388,37 +389,24 @@ export function Downloads() {
   );
 }
 
-// ---- Search -----------------------------------------------------------------------------
-
-export function Search() {
-  const titles = useTitles();
-  const [q, setQ] = useState("");
-  const results = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return [];
-    return titles.filter((t) => t.name.toLowerCase().includes(s) || t.videos.some((v) => v.name.toLowerCase().includes(s)));
-  }, [titles, q]);
-  return (
-    <Box sx={{ px: GUTTER, pt: { xs: 2, md: 5 }, pb: 10 }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, px: 2, py: 1.25, borderRadius: 3, bgcolor: "rgba(255,255,255,0.08)", maxWidth: 820, mb: 4,
-        "&:focus-within": { boxShadow: "0 0 0 2px #fff" } }}>
-        <SearchRounded sx={{ fontSize: 30, color: "text.secondary" }} />
-        <InputBase autoFocus fullWidth placeholder="Titles, shows, episodes" value={q} onChange={(e) => setQ(e.target.value)}
-          inputProps={{ "data-nav": true, "data-testid": "tv-search", "aria-label": "Search" }} sx={{ fontSize: { xs: 20, md: 26 } }} />
-      </Box>
-      {q && !results.length && <Typography color="text.secondary">No titles match “{q}”.</Typography>}
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(3, 1fr)", md: "repeat(auto-fill, minmax(260px, 1fr))" }, gap: { xs: 1.5, md: 2.5 } }}>
-        {results.map((t) => <Card key={t.id} title={t} width="100%" onClick={() => go({ name: "title", id: t.id })} sub={titleMeta(t)} />)}
-      </Box>
-    </Box>
-  );
-}
-
 // ---- Settings ---------------------------------------------------------------------------
 
-export function SettingsPage() {
+export function SettingsPage({ focus }: { focus?: string }) {
   const { account, backend, syncing, lastSync } = useLibrary();
   const demo = backend?.kind === "demo";
+  // Opened from search: bring that card into view, highlighted, with its first button focused.
+  useEffect(() => {
+    if (!focus) return;
+    const id = setTimeout(() => {
+      const el = document.getElementById(settingDomId(focus as SettingKey));
+      if (!el) return;
+      el.scrollIntoView({ block: "center" });
+      el.querySelector<HTMLElement>("[data-nav]")?.focus({ preventScroll: true });
+      const card = (el.firstElementChild as HTMLElement | null) || el;
+      card.animate?.([{ boxShadow: "0 0 0 3px rgba(255,255,255,0.9)" }, { boxShadow: "0 0 0 3px rgba(255,255,255,0)" }], { duration: 2200, easing: "ease-in" });
+    }, 140);
+    return () => clearTimeout(id);
+  }, [focus]);
   const rows: [string, string][] = [
     ["Account", demo ? "Demo (stored in this browser)" : account?.name || ""],
     ["Library", backend?.destinationLabel() || ""],
@@ -434,18 +422,18 @@ export function SettingsPage() {
           <Typography sx={{ fontWeight: 600 }}>{v}</Typography>
         </Box>
       ))}
-      <Box sx={{ display: "flex", gap: 1.5, mt: 3, flexWrap: "wrap" }}>
+      <Box id={settingDomId("account")} sx={{ display: "flex", gap: 1.5, mt: 3, flexWrap: "wrap" }}>
         <Button data-nav data-nav-autofocus variant="outlined" onClick={() => sync()} disabled={syncing}>{syncing ? "Syncing…" : "Sync now"}</Button>
         <Button data-nav color="error" variant="outlined" startIcon={<LogoutRounded />} onClick={() => logout()}>{demo ? "Leave demo" : "Log out"}</Button>
       </Box>
-      <PlayerCard />
-      <SkipsCard />
-      <SortCard />
-      <TmdbCard />
-      <AppearanceCard />
-      <BackupCard />
-      <UpdateCard />
-      <BotCard />
+      <Box id={settingDomId("player")}><PlayerCard /></Box>
+      <Box id={settingDomId("skips")}><SkipsCard /></Box>
+      <Box id={settingDomId("sort")}><SortCard /></Box>
+      <Box id={settingDomId("tmdb")}><TmdbCard /></Box>
+      <Box id={settingDomId("appearance")}><AppearanceCard /></Box>
+      <Box id={settingDomId("backup")}><BackupCard /></Box>
+      <Box id={settingDomId("updates")}><UpdateCard /></Box>
+      <Box id={settingDomId("bot")}><BotCard /></Box>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 4 }}>
         Your library is a private channel called “Nimbus TV” in your Telegram. Posters and seek previews are stored there too, in the
         hidden .art folder, so every device sees them.

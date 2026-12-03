@@ -1,0 +1,195 @@
+/**
+ * Search: titles (name, year, genre, cast), episodes (by name or "s2e3"), and the app itself —
+ * settings open on their card, actions do what their buttons do. Everything is reachable with
+ * the remote: Down from the search field goes to the first result.
+ */
+import {
+  AddRounded, AnimationRounded, AutoFixHighRounded, BackupRounded, CloudSyncRounded, DownloadDoneRounded, InfoOutlined, LiveTvRounded,
+  LogoutRounded, MovieRounded, PaletteRounded, PlayCircleRounded, SearchRounded, SkipNextRounded, SmartToyRounded, SyncRounded,
+  SystemUpdateRounded,
+} from "@mui/icons-material";
+import { Box, ButtonBase, Chip, InputBase, Typography } from "@mui/material";
+import { rank, type Entry } from "@core/finder";
+import { sync, useLibrary } from "@core/library";
+import { checkForUpdates, useUpdates } from "@core/updates";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTitles } from "./data";
+import { episodeLabel, type Title, type Video } from "./model";
+import { nativePlayerExists } from "./nativeMedia";
+import { go, section } from "./nav";
+import { libraryGenres, searchEpisodes, searchTitles, type SearchInfo } from "./search";
+import { useTmdb } from "./tmdb";
+import { Card, GUTTER, progressOf, titleMeta } from "./ui";
+
+// ---- settings and actions -------------------------------------------------------------------
+
+/** Settings cards: id `tv-setting-<key>` on the Settings page. */
+export type SettingKey = "account" | "player" | "skips" | "sort" | "tmdb" | "appearance" | "backup" | "updates" | "bot";
+export const settingDomId = (k: SettingKey) => `tv-setting-${k}`;
+
+interface Item extends Entry {
+  key: string;
+  icon: ReactNode;
+  sub: string;
+  run: () => unknown;
+  when?: () => boolean;
+}
+
+const realAccount = () => {
+  const b = useLibrary.getState().backend;
+  return !!b && b.kind !== "demo" && !!b.channelId();
+};
+const setting = (k: SettingKey, label: string, keywords: string[], icon: ReactNode, when?: () => boolean): Item =>
+  ({ key: `s:${k}:${label}`, label, keywords, icon, sub: "Settings", run: () => go({ name: "settings", focus: k }), when });
+
+const SETTINGS: Item[] = [
+  setting("account", "Sign out", ["log out", "logout", "leave demo", "account", "switch account"], <LogoutRounded />),
+  setting("player", "Video player", ["device player", "web player", "hevc", "mkv", "audio tracks"], <PlayCircleRounded />, nativePlayerExists),
+  setting("skips", "Skip intro & credits", ["skip intro", "skip credits", "autoplay", "next episode", "play next"], <SkipNextRounded />),
+  setting("sort", "Sorting downloads", ["auto sort", "organize", "unsorted", "file downloads"], <AutoFixHighRounded />),
+  setting("tmdb", "Movie & show info", ["tmdb", "posters", "artwork", "api key", "metadata", "cast", "ratings"], <InfoOutlined />),
+  setting("appearance", "Appearance", ["layout", "home style", "spotlight", "library", "tonight", "classic", "theme"], <PaletteRounded />),
+  setting("backup", "Backup & restore", ["export settings", "import settings", "back up", "restore"], <BackupRounded />),
+  setting("updates", "App updates", ["new version", "update", "upgrade", "version"], <SystemUpdateRounded />),
+  setting("bot", "Downloader bot", ["leech", "bot", "telegram bot"], <SmartToyRounded />, realAccount),
+];
+
+const act = (key: string, label: string, keywords: string[], icon: ReactNode, run: () => unknown, when?: () => boolean): Item =>
+  ({ key: `a:${key}`, label, keywords, icon, sub: "Go to", run, when });
+
+const ACTIONS: Item[] = [
+  act("movies", "Movies", ["films", "all movies"], <MovieRounded />, () => section({ name: "browse", cat: "movies" })),
+  act("series", "TV Series", ["shows", "all shows", "series"], <LiveTvRounded />, () => section({ name: "browse", cat: "series" })),
+  act("anime", "Anime", ["all anime"], <AnimationRounded />, () => section({ name: "browse", cat: "anime" })),
+  act("unsorted", "Unsorted videos", ["not sorted", "other videos"], <MovieRounded />, () => go({ name: "browse", cat: "unsorted" })),
+  act("sort", "Sort downloads", ["file downloads", "organize", "unsorted"], <AutoFixHighRounded />, () => go({ name: "sort" })),
+  act("add", "Add movies & shows", ["upload", "add media", "import", "add videos"], <AddRounded />, () => section({ name: "add" })),
+  act("downloads", "Downloads", ["offline", "saved on this device", "watch offline"], <DownloadDoneRounded />, () => section({ name: "downloads" })),
+  act("sync", "Sync now", ["refresh", "reload", "new videos"], <SyncRounded />, () => sync()),
+  act("update", "Check for updates", ["new version", "update the app"], <CloudSyncRounded />, () => {
+    go({ name: "settings", focus: "updates" });
+    checkForUpdates();
+  }),
+];
+
+// ---- the screen -------------------------------------------------------------------------------
+
+export function Search() {
+  const titles = useTitles();
+  const tm = useTmdb();
+  const [q, setQ] = useState("");
+  useUpdates((s) => s.available); // keep the update action fresh
+
+  const infoOf = useMemo(() => (t: Title): SearchInfo | undefined => {
+    const m = tm.matches[t.id];
+    return m ? tm.info[`${m.type}:${m.id}`] : undefined;
+  }, [tm.matches, tm.info]);
+  const nameOf = useMemo(() => (t: Title, v: Video) => {
+    const m = tm.matches[t.id];
+    if (!m || m.type !== "tv" || v.episode === undefined) return undefined;
+    return tm.seasons[`s:${m.id}:${v.season ?? 1}`]?.find((e) => e.e === v.episode)?.name;
+  }, [tm.matches, tm.seasons]);
+
+  const query = q.trim();
+  const titleHits = useMemo(() => searchTitles(titles, query, infoOf), [titles, query, infoOf]);
+  const episodeHits = useMemo(() => searchEpisodes(titles, query, nameOf), [titles, query, nameOf]);
+  const appHits = query ? rank(query, [...ACTIONS, ...SETTINGS].filter((i) => !i.when || i.when()), 6) : [];
+  const genres = useMemo(() => libraryGenres(titles, infoOf).slice(0, 12), [titles, infoOf]);
+  const nothing = query && !titleHits.length && !episodeHits.length && !appHits.length;
+
+  // Remote: Up from the top row of results goes back to the search field (not to the side rail).
+  const results = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const mark = () => {
+      const items = [...(results.current?.querySelectorAll<HTMLElement>("[data-nav]") || [])];
+      const top = Math.min(...items.map((el) => el.getBoundingClientRect().top));
+      for (const el of items) {
+        if (el.getBoundingClientRect().top < top + 8) el.setAttribute("data-nav-up", "[data-testid=tv-search]");
+        else el.removeAttribute("data-nav-up");
+      }
+    };
+    mark();
+    addEventListener("resize", mark);
+    return () => removeEventListener("resize", mark);
+  });
+
+  return (
+    <Box sx={{ px: GUTTER, pt: { xs: 2, md: 5 }, pb: 10 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, px: 2, py: 1.25, borderRadius: 3, bgcolor: "rgba(255,255,255,0.08)", maxWidth: 820, mb: 3,
+        "&:focus-within": { boxShadow: "0 0 0 2px #fff" } }}>
+        <SearchRounded sx={{ fontSize: 30, color: "text.secondary" }} />
+        <InputBase autoFocus fullWidth placeholder="Titles, episodes, actors, genres, settings" value={q} onChange={(e) => setQ(e.target.value)}
+          inputProps={{ "data-nav": true, "data-nav-autofocus": true, "data-testid": "tv-search", "aria-label": "Search" }} sx={{ fontSize: { xs: 20, md: 26 } }} />
+      </Box>
+
+      <Box ref={results}>
+      {!query && genres.length > 0 && (
+        <Box data-testid="search-genres" sx={{ mb: 3 }}>
+          <Typography variant="h6" sx={{ mb: 1.25, fontSize: { xs: 17, md: 20 } }}>Browse by genre</Typography>
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+            {genres.map((g) => <Chip key={g} data-nav clickable label={g} onClick={() => setQ(g)} sx={{ fontSize: 15, height: 38, px: 0.5 }} />)}
+          </Box>
+        </Box>
+      )}
+
+      {nothing && <Typography color="text.secondary" data-testid="search-nothing">Nothing matches “{query}”.</Typography>}
+
+      {titleHits.length > 0 && (
+        <Group title="Movies & shows" testid="search-titles">
+          <Grid>
+            {titleHits.map(({ title: t, why }) => (
+              <Card key={t.id} title={t} width="100%" onClick={() => go({ name: "title", id: t.id })} sub={why ? `${why} · ${titleMeta(t)}` : titleMeta(t)} />
+            ))}
+          </Grid>
+        </Group>
+      )}
+
+      {episodeHits.length > 0 && (
+        <Group title="Episodes" testid="search-episodes">
+          <Grid>
+            {episodeHits.map(({ title: t, video: v, name }) => (
+              <Card key={v.file.key} title={t} video={v} width="100%" label={`${episodeLabel(v)} · ${name}`} sub={t.name} progress={progressOf(v)}
+                onClick={() => go({ name: "player", titleId: t.id, key: v.file.key })} />
+            ))}
+          </Grid>
+        </Group>
+      )}
+
+      {appHits.length > 0 && (
+        <Group title="Settings & shortcuts" testid="search-app">
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(auto-fill, minmax(300px, 1fr))" }, gap: 1.5 }}>
+            {appHits.map((i) => (
+              <ButtonBase key={i.key} data-nav data-testid="search-app-hit" onClick={() => i.run()} focusRipple={false}
+                sx={{ justifyContent: "flex-start", gap: 1.75, px: 2, py: 1.5, borderRadius: 2.5, bgcolor: "rgba(255,255,255,0.06)", textAlign: "left",
+                  "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.14)", outline: "2px solid #fff" } }}>
+                <Box sx={{ display: "grid", placeItems: "center", "& svg": { fontSize: 28 } }}>{i.icon}</Box>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography noWrap sx={{ fontWeight: 700, fontSize: { xs: 15, md: 17 } }}>{i.label}</Typography>
+                  <Typography noWrap sx={{ fontSize: 13, color: "text.secondary" }}>{i.sub}</Typography>
+                </Box>
+              </ButtonBase>
+            ))}
+          </Box>
+        </Group>
+      )}
+      </Box>
+    </Box>
+  );
+}
+
+function Group({ title, testid, children }: { title: string; testid: string; children: ReactNode }) {
+  return (
+    <Box data-testid={testid} sx={{ mb: 4 }}>
+      <Typography variant="h6" sx={{ mb: 1.5, fontSize: { xs: 17, md: 20 } }}>{title}</Typography>
+      {children}
+    </Box>
+  );
+}
+
+function Grid({ children }: { children: ReactNode }) {
+  return (
+    <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(3, 1fr)", md: "repeat(auto-fill, minmax(260px, 1fr))" }, gap: { xs: 1.5, md: 2.5 } }}>
+      {children}
+    </Box>
+  );
+}

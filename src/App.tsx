@@ -13,7 +13,8 @@ import { useEffect, useState } from "react";
 import { AddMedia } from "./AddMedia";
 import { installHistory, section, useNav, type Route } from "./nav";
 import { Player } from "./Player";
-import { Browse, Downloads, Home, Search, SettingsPage, TitlePage } from "./screens";
+import { Browse, Downloads, Home, SettingsPage, TitlePage } from "./screens";
+import { Search } from "./SearchScreen";
 import { focusFirst, installSpatialNav } from "./spatial";
 import { ACCENT, theme } from "./theme";
 import { back } from "./nav";
@@ -121,7 +122,7 @@ function Screen({ route }: { route: Route }) {
     case "search":
       return <Search />;
     case "settings":
-      return <SettingsPage />;
+      return <SettingsPage focus={route.focus} />;
     case "add":
       return <AddMedia cat={route.cat} />;
     case "downloads":

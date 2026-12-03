@@ -51,6 +51,11 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
   title with a strip below that follows the remote; **Library**, lists on the left, a poster grid
   and a details pane (sort by added, A–Z or year); and **Tonight**, what to watch next, the rest of
   what you're watching, seasons close to the end and what's new. The choice is part of settings backups.
+- **Search everything:** titles by name, year, genre or actor ("comedy 2019", "cillian murphy";
+  genres and cast come from TMDB info already loaded), episodes by number or name ("office s2e3",
+  "2x03", "ozymandias") that play straight away, and the app itself: settings open on their card
+  ("skip intro", "subtitles", "sign out") and shortcuts go there ("sort downloads", "add videos").
+  With no words typed, Search offers your library's genres.
 - **Remote control:** everything works with a TV remote's arrows, OK and Back.
 - **Updates:** checks this repository's releases and offers the new version (Settings → App updates).
 
@@ -207,7 +212,8 @@ folder into `android/` (they are git-ignored; never commit them).
 ```
 src/
   App.tsx        boot, navigation rail / tabs, background poster and preview work
-  screens.tsx    Home, Browse, title page, Search, Settings
+  screens.tsx    Home, Browse, title page, Settings
+  SearchScreen.tsx, search.ts   Search: titles, episodes, settings and shortcuts
   layouts.tsx    Home layouts: Spotlight, Library, Tonight, and the Appearance setting
   skips.ts       finding intros and credits: chapters, picture fingerprints, comparing episodes
   autoskips.ts   background fingerprinting and detection
