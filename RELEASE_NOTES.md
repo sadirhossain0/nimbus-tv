@@ -1,3 +1,8 @@
+**Nimbus TV 1.5.0** (not released yet)
+- **Home layouts** (Settings → Appearance): Classic, Spotlight, Library and Tonight.
+- **Add from a Telegram group, channel or chat:** pick videos from any chat on your account and copy them into Nimbus TV.
+- **Two-step verification works with the QR code sign-in too**, and a wrong password asks again.
+
 **Nimbus TV 1.4.1**
 - **Backup & restore** (Settings): save your settings, TMDB key, subtitle style and player choice to your Telegram or to a file, and restore them on a new TV or after reinstalling.
 - **Fixed: the Mac and Windows apps closed the video after seeking.** Seeking now stays where you put it.

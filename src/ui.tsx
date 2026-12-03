@@ -39,7 +39,7 @@ export function Img({ url, fallback, name, big }: { url: string | null | undefin
 }
 
 /** A title's picture: the TMDB backdrop when there is one, else the app's own (made from the video). */
-function usePicture(title: Title, v: Video | undefined, wide: boolean) {
+export function usePicture(title: Title, v: Video | undefined, wide: boolean) {
   const own = useVideoPicture(v, wide);
   const info = useInfo(title);
   return { url: info?.backdrop ? img(info.backdrop, wide ? "w1280" : "w780") : own, fallback: own, info };

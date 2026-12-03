@@ -35,6 +35,10 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
 - **Backup & restore** (Settings): your settings, TMDB key, subtitle style and player choice go
   into your Telegram (a small hidden message; the newest 10 are kept) or into a file, and come
   back on a new TV or after reinstalling. Movies, shows and watch progress are already in Telegram.
+- **Home layouts** (Settings → Appearance): **Classic** rows; **Spotlight**, a big picture of one
+  title with a strip below that follows the remote; **Library**, lists on the left, a poster grid
+  and a details pane (sort by added, A–Z or year); and **Tonight**, what to watch next, the rest of
+  what you're watching, seasons close to the end and what's new. The choice is part of settings backups.
 - **Remote control:** everything works with a TV remote's arrows, OK and Back.
 - **Updates:** checks this repository's releases and offers the new version (Settings → App updates).
 
@@ -180,6 +184,7 @@ folder into `android/` (they are git-ignored; never commit them).
 src/
   App.tsx        boot, navigation rail / tabs, background poster and preview work
   screens.tsx    Home, Browse, title page, Search, Settings
+  layouts.tsx    Home layouts: Spotlight, Library, Tonight, and the Appearance setting
   Player.tsx     player: seek previews, subtitles, audio tracks, next episode
   nativeMedia.ts bridge to the Android ExoPlayer player
   model.ts       library model: movies, shows, seasons, episodes, continue watching
