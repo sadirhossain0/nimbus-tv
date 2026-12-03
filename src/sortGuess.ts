@@ -27,6 +27,8 @@ export interface Guess {
   poster?: string | null;
   /** Safe to file without asking. */
   sure: boolean;
+  /** An S01E02 episode that only lacks release details: fine once its show is in the library. */
+  untagged?: boolean;
   /** Why not, for the review list. */
   why?: string;
   /** TMDB was asked (a guess from the name alone is worked out again once TMDB is on). */
@@ -35,7 +37,7 @@ export interface Guess {
 
 export type Search = (query: string, kind: "movie" | "tv", year?: number) => Promise<SearchResult[]>;
 
-const HOME_VIDEO = "Could be a home video: no release details (1080p, WEB-DL…) in the name";
+const HOME_VIDEO = "Could be a home video: no release details (WEB-DL, BluRay, x265…) in the name";
 
 /**
  * TMDB's entry has the name in the file, not just a similar one: "The Office" for "The.Office.US",
@@ -56,8 +58,8 @@ const isAnime = (r: SearchResult) => (r.genre_ids || []).includes(ANIMATION) && 
 export async function identify(fileName: string, search?: Search): Promise<Guess | null> {
   const p: Parsed = parseName(fileName);
   if (!p.title || p.title.length < 2) return null;
-  // Release details (1080p, WEB-DL, [Group]…): the file came from a release, not a phone or a
-  // camera. Never filed without them: "Family S01E01.mp4" or "Holiday 2019.mp4" could be anyone's.
+  // Release details (WEB-DL, x265, [Group]…, not just "1080p"): the file came from a release, not a
+  // phone or a camera. Never filed without them: "Holiday 2019 1080p.mp4" could be anyone's.
   const tags = hasReleaseTags(fileName);
   if (p.episode !== undefined) {
     // A show: "S01E02" (or "Title - 05" from an anime release group).
@@ -66,7 +68,7 @@ export async function identify(fileName: string, search?: Search): Promise<Guess
     const base = { kind: "show" as const, title: p.title, named: p.title, year: p.year, season: p.season ?? 1, episode: p.episode, episodeName: p.episodeName };
     if (!search) {
       // (A show that isn't in the library yet still asks: TV series or anime? See settle().)
-      return { ...base, cat: animeStyle ? "anime" : "series", sure: strong && tags, why: !strong ? "Turn on TMDB (Settings) to check names like this one" : !tags ? HOME_VIDEO : undefined };
+      return { ...base, cat: animeStyle ? "anime" : "series", sure: strong && tags, untagged: strong && !tags, why: !strong ? "Turn on TMDB (Settings) to check names like this one" : !tags ? HOME_VIDEO : undefined };
     }
     const res = await search(cleanQuery(p.title), "tv", p.year);
     const pick = pickMatch(res, { name: cleanQuery(p.title), year: p.year, anime: animeStyle });
@@ -78,6 +80,7 @@ export async function identify(fileName: string, search?: Search): Promise<Guess
       ...base, title: r.name || r.title || p.title, year, tm: r.id, poster: r.poster_path,
       cat: isAnime(r) ? "anime" : "series",
       sure: pick.confident && same && tags,
+      untagged: pick.confident && same && strong && !tags,
       why: !pick.confident ? "TMDB isn't sure which show this is" : !same ? "TMDB only has a show with a similar name" : !tags ? HOME_VIDEO : undefined,
     };
   }
@@ -132,13 +135,17 @@ export function existingTitle(g: Guess, titles: Title[], tmdbMatches: Record<str
 }
 
 /**
- * Whether a guess can be filed without asking, given what's in the library now. Without TMDB a show
- * that isn't in the library yet could be a TV series or anime: it waits for a tap (its next
- * episodes then join it by themselves).
+ * Whether a guess can be filed without asking, given what's in the library now:
+ * - "Breaking.Bad.S05E14.720p" (no release details) is filed when Breaking Bad is already there;
+ * - without TMDB, a show that isn't in the library yet could be a TV series or anime: it waits for
+ *   a tap (its next episodes then join it by themselves).
  */
 export function settle(g: Guess, titles: Title[], tmdbMatches?: Record<string, { id: number } | null>): Guess {
-  if (!g.sure || g.checked || g.kind !== "show" || existingTitle(g, titles, tmdbMatches)) return g;
-  return { ...g, sure: false, why: "A new show: TV series or anime? (With TMDB on, this is worked out by itself)" };
+  if (g.kind !== "show") return g;
+  const have = existingTitle(g, titles, tmdbMatches);
+  if (!g.sure && g.untagged && have) return { ...g, sure: true, why: undefined };
+  if (g.sure && !g.checked && !have) return { ...g, sure: false, why: "A new show: TV series or anime? (With TMDB on, this is worked out by itself)" };
+  return g;
 }
 
 /** The folder and details a video gets. Shows join an existing show (its folder and name). */

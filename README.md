@@ -110,11 +110,12 @@ and can't be copied this way; add those from the file.
 
 Videos that arrive another way (the downloader bot's `/Downloads`, or the channel's top folder) are
 **sorted automatically** into Movies, TV Series or Anime when the name says clearly what they are:
-release details like `1080p`, `WEB-DL` or a leading `[Group]` (so “Holiday 2019.mp4” or
-“Dad birthday S01E01.mp4” are never taken for a film or a show), plus `S01E02`-style numbering for
+release details like `WEB-DL`, `BluRay`, `x265` or a leading `[Group]`, not just a resolution (so
+“Holiday 2019 1080p.mp4” or “Dad birthday S01E01.mp4” are never taken for a film or a show), plus `S01E02`-style numbering for
 an episode (or `[Group] Show - 05` with TMDB) and the year for a film. With TMDB on, TMDB must have
-that very name (“Kids” isn't “Kids' Choice Awards”). Without TMDB, only episodes of a show you
-already have are filed (a new show could be a TV series or anime, so it asks once). New episodes
+that very name (“Kids” isn't “Kids' Choice Awards”). A new `S01E02` episode of a show you already
+have is filed even without release details. Without TMDB, only episodes of a show you already have
+are filed (a new show could be a TV series or anime, so it asks once). New episodes
 join the show already in the library, whatever its spelling (“The Office US” stays “The Office US”).
 Everything else waits in **Sort downloads** (Home, or Settings → Sorting downloads) with its best
 guess: File it, Something else…, or Leave it here. Sorted ones can be undone there (the video goes

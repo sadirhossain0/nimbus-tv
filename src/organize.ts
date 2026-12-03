@@ -4,9 +4,10 @@
  * filed into Movies, TV Series or Anime, next to what's already there.
  *
  * Only on strong evidence, since a wrong filing is worse than none: release details in the name
- * (1080p, WEB-DL, [Group]…: "Holiday 2019" or "Dad birthday S01E01" could be home videos), an
- * episode marker for a show, the year for a film, and TMDB having that very name. Without TMDB, a
- * show that isn't in the library yet asks (TV series or anime?). Everything else waits in
+ * (WEB-DL, x265, [Group]…, not just "1080p": "Holiday 2019 1080p" could be a home video), an
+ * episode marker for a show, the year for a film, and TMDB having that very name. A new S01E02 episode
+ * of a show already in the library needs no release details. Without TMDB, a show that isn't in
+ * the library yet asks (TV series or anime?). Everything else waits in
  * "Sort downloads" with its best guess. What was sorted remembers where it came from (md.of, on
  * the file itself, so every device knows): Undo moves it back and leaves it alone from then on.
  */
@@ -187,7 +188,9 @@ export async function sortStep(titles: Title[]) {
       // Couldn't file it (a caption too long, say): it waits for a look instead.
       if (had?.sure) useGuesses.setState((s) => ({ guesses: { ...s.guesses, [target.file.key]: { ...had, sure: false, why: `Couldn't file it: ${m}` } } }));
     } else {
-      // Not this file's fault: try again later (as long as Telegram asks, if it says).
+      // Not this file's fault: try again later (as long as Telegram asks, if it says), starting
+      // with the others, so one file that keeps failing can't hold up the rest.
+      failedAt.set(target.file.key, Date.now());
       const wait = Number(e?.seconds) > 0 ? Number(e.seconds) * 1000 + 5000 : backoff;
       pausedUntil = Date.now() + wait;
       backoff = Math.min(backoff * 2, 30 * 60_000);

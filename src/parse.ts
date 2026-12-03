@@ -10,13 +10,25 @@ export interface Parsed {
 }
 
 const QUALITY =
-  /\b(2160p|1080p|1080i|720p|576p|480p|4k|uhd|hdr10\+?|hdr|dv|dolby ?vision|x26[45]|h\.?26[45]|hevc|avc|av1|xvid|divx|10bit|8bit|web[- .]?dl|web[- .]?rip|webrip|web|bluray|blu[- .]?ray|bdrip|brrip|dvdrip|dvd|hdtv|hdrip|remux|proper|repack|extended|unrated|imax|aac(?:2\.0)?|ac3|eac3|dd[p+]?5\.1|ddp|dts(?:-hd)?|truehd|atmos|flac|opus|5\.1|7\.1|2\.0|multi|dual[- .]?audio|subbed|dubbed|esub|nf|amzn|dsnp|hmax|atvp)\b/i;
+  /\b(2160p|1080p|1080i|720p|576p|480p|4k|uhd|hdr10\+?|hdr|dv|dolby ?vision|x26[45]|h\.?26[45]|hevc|avc|av1|xvid|divx|10bit|8bit|web[- .]?dl|web[- .]?rip|webrip|web|bluray|blu[- .]?ray|bdrip|brrip|dvdrip|dvd|hdtv|hdrip|remux|proper|repack|extended|unrated|imax|remastered|aac(?:2\.0)?|ac3|eac3|dd[p+]?5\.1|ddp|dts(?:-hd)?|truehd|atmos|flac|opus|5\.1|7\.1|2\.0|multi|dual[- .]?audio|subbed|dubbed|esub|nf|amzn|dsnp|hmax|atvp)\b/i;
 
 const VIDEO_EXT = /\.(mkv|mp4|m4v|webm|mov|avi|wmv|flv|ts|m2ts|mpg|mpeg|3gp)$/i;
 
 export const isVideoName = (n: string) => VIDEO_EXT.test(n);
-/** Release tags (1080p, WEB-DL, x265…) or a leading [Group]: the name came from a release. */
-export const hasReleaseTags = (n: string) => QUALITY.test(n.replace(/[._]+/g, " ")) || /^\s*\[[^\]]+\]/.test(n);
+/** Picture tokens a phone, camera or screen recorder can put in a name too ("Trip 2023 1080p", "4K", "HDR"). */
+const PICTURE_ONLY = /^(2160p|1080p|1080i|720p|576p|480p|4k|uhd|hdr10\+?|hdr|dv|dolby ?vision|10bit|8bit)$/i;
+/** Release sites and groups that put their name in brackets at the end: "Film (2014) [1080p] [YTS.MX]". */
+const KNOWN_SOURCE = /\b(yts|yify|rarbg|eztv|ettv|tgx|galaxyrg|galaxytv|psa|pahe|qxr|tigole|megusta)\b/i;
+/**
+ * The name came from a release: a source, codec or audio tag (WEB-DL, BluRay, x265, DDP5.1…), a
+ * leading [Group] or a known release site. A resolution alone ("1080p", "4K") doesn't count.
+ */
+export const hasReleaseTags = (n: string) => {
+  const s = n.replace(/[._]+/g, " ");
+  if (/^\s*\[[^\]]+\]/.test(n) || KNOWN_SOURCE.test(s)) return true;
+  for (const m of s.matchAll(new RegExp(QUALITY.source, "gi"))) if (!PICTURE_ONLY.test(m[0])) return true;
+  return false;
+};
 /** A season-and-episode marker: S01E02, 1x02, "Season 1 Episode 2". */
 export const hasSeasonEpisode = (n: string) => /\bS\d{1,2}\s?E\d{1,3}\b|\b\d{1,2}x\d{2,3}\b|\bSeason\s?\d{1,2}\s?Episode\s?\d{1,3}\b/i.test(n.replace(/[._]+/g, " "));
 
