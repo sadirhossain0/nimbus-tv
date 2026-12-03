@@ -16,6 +16,8 @@ export interface Guess {
   kind: "movie" | "show";
   cat: SortCat;
   title: string;
+  /** The title as the file name has it (TMDB's can differ: "Frieren" / "Frieren: Beyond Journey's End"). */
+  named?: string;
   year?: number;
   season?: number;
   episode?: number;
@@ -33,6 +35,18 @@ export interface Guess {
 
 export type Search = (query: string, kind: "movie" | "tv", year?: number) => Promise<SearchResult[]>;
 
+const HOME_VIDEO = "Could be a home video: no release details (1080p, WEB-DL…) in the name";
+
+/**
+ * TMDB's entry has the name in the file, not just a similar one: "The Office" for "The.Office.US",
+ * "Frieren: Beyond Journey's End" for "Frieren", but not "Kids' Choice Awards" for "Kids".
+ */
+export function sameName(parsed: string, r: SearchResult) {
+  const k = (s: string) => tmNorm(s).replace(/ (us|uk|au|nz|ca)$/, "");
+  const a = k(parsed);
+  return !!a && [r.title, r.name, r.original_title, r.original_name].some((n) => !!n && (k(n) === a || k(n.split(":")[0]) === a));
+}
+
 const isAnime = (r: SearchResult) => (r.genre_ids || []).includes(ANIMATION) && (r.original_language === "ja" || (r.origin_country || []).includes("JP"));
 
 /**
@@ -42,30 +56,33 @@ const isAnime = (r: SearchResult) => (r.genre_ids || []).includes(ANIMATION) && 
 export async function identify(fileName: string, search?: Search): Promise<Guess | null> {
   const p: Parsed = parseName(fileName);
   if (!p.title || p.title.length < 2) return null;
+  // Release details (1080p, WEB-DL, [Group]…): the file came from a release, not a phone or a
+  // camera. Never filed without them: "Family S01E01.mp4" or "Holiday 2019.mp4" could be anyone's.
   const tags = hasReleaseTags(fileName);
   if (p.episode !== undefined) {
-    // A show. "S01E02" is strong; "Title - 05" needs a release tag or [Group] too.
+    // A show: "S01E02" (or "Title - 05" from an anime release group).
     const strong = hasSeasonEpisode(fileName);
     const animeStyle = !strong;
-    const good = strong || tags;
-    const base = { kind: "show" as const, title: p.title, year: p.year, season: p.season ?? 1, episode: p.episode, episodeName: p.episodeName };
+    const base = { kind: "show" as const, title: p.title, named: p.title, year: p.year, season: p.season ?? 1, episode: p.episode, episodeName: p.episodeName };
     if (!search) {
-      return { ...base, cat: animeStyle ? "anime" : "series", sure: strong, why: strong ? undefined : "Turn on TMDB (Settings) to check names like this one" };
+      // (A show that isn't in the library yet still asks: TV series or anime? See settle().)
+      return { ...base, cat: animeStyle ? "anime" : "series", sure: strong && tags, why: !strong ? "Turn on TMDB (Settings) to check names like this one" : !tags ? HOME_VIDEO : undefined };
     }
     const res = await search(cleanQuery(p.title), "tv", p.year);
     const pick = pickMatch(res, { name: cleanQuery(p.title), year: p.year, anime: animeStyle });
     if (!pick) return { ...base, cat: animeStyle ? "anime" : "series", sure: false, why: "Not found on TMDB" };
     const r = pick.result;
     const year = Number((r.first_air_date || "").slice(0, 4)) || p.year;
+    const same = sameName(cleanQuery(p.title), r);
     return {
       ...base, title: r.name || r.title || p.title, year, tm: r.id, poster: r.poster_path,
       cat: isAnime(r) ? "anime" : "series",
-      sure: pick.confident && good,
-      why: !pick.confident ? "TMDB isn't sure which show this is" : !good ? "The name doesn't say clearly it's an episode" : undefined,
+      sure: pick.confident && same && tags,
+      why: !pick.confident ? "TMDB isn't sure which show this is" : !same ? "TMDB only has a show with a similar name" : !tags ? HOME_VIDEO : undefined,
     };
   }
   // A film: its year in the name.
-  const base = { kind: "movie" as const, cat: "movies" as const, title: p.title, year: p.year };
+  const base = { kind: "movie" as const, cat: "movies" as const, title: p.title, named: p.title, year: p.year };
   if (!p.year) {
     // No year: only worth a guess if TMDB knows a film by that name (never filed without asking).
     if (!search) return null;
@@ -76,16 +93,16 @@ export async function identify(fileName: string, search?: Search): Promise<Guess
     if (!pick?.confident || ![r!.title, r!.original_title, r!.name].some((n) => n && tmNorm(n) === tmNorm(p.title))) return null;
     return { ...base, title: r!.title || r!.name || p.title, year: Number((r!.release_date || "").slice(0, 4)) || undefined, tm: r!.id, poster: r!.poster_path, sure: false, why: "No year in the name" };
   }
-  if (!search) return { ...base, sure: tags, why: tags ? undefined : "Turn on TMDB (Settings) to check names like this one" };
+  if (!search) return { ...base, sure: tags, why: tags ? undefined : HOME_VIDEO };
   const res = await search(cleanQuery(p.title), "movie", p.year);
   const pick = pickMatch(res, { name: cleanQuery(p.title), year: p.year });
   if (!pick) return { ...base, sure: false, why: "Not found on TMDB" };
   const r = pick.result;
+  const same = sameName(cleanQuery(p.title), r);
   return {
     ...base, title: r.title || r.name || p.title, year: Number((r.release_date || "").slice(0, 4)) || p.year, tm: r.id, poster: r.poster_path,
-    // A film's name and year alone could be a home video ("Holiday 2019"): release details too.
-    sure: pick.confident && tags,
-    why: !pick.confident ? "TMDB isn't sure which film this is" : !tags ? "Could be a home video: no release details (1080p, WEB-DL…) in the name" : undefined,
+    sure: pick.confident && same && tags,
+    why: !pick.confident ? "TMDB isn't sure which film this is" : !same ? "TMDB only has a film with a similar name" : !tags ? HOME_VIDEO : undefined,
   };
 }
 
@@ -93,15 +110,35 @@ const catFolder = (c: SortCat) => CATS.find((x) => x.key === c)!.folder;
 const clean = (s: string) => s.replace(/[\\/]/g, "-").replace(/\s+/g, " ").trim() || "Untitled";
 const tmOf = (t: Title) => t.videos.map((v) => v.file.parts[0]?.meta?.md?.tm).find(Boolean);
 
-/** The title already in the library that a guess belongs to: same TMDB entry, else same name. */
+/**
+ * The title already in the library that a guess belongs to: the same TMDB entry, else the same name,
+ * TMDB's or the file's ("Frieren" joins a "Frieren" folder whose TMDB match hasn't loaded yet),
+ * unless that title is known to be a different TMDB entry ("The Office" UK vs US).
+ */
 export function existingTitle(g: Guess, titles: Title[], tmdbMatches: Record<string, { id: number } | null> = {}) {
   const sorted = titles.filter((t) => t.cat !== "unsorted" && t.kind === g.kind);
+  const idOf = (t: Title) => tmOf(t) || tmdbMatches[t.id]?.id;
   if (g.tm) {
-    const byId = sorted.find((t) => tmOf(t) === g.tm || tmdbMatches[t.id]?.id === g.tm);
+    const byId = sorted.find((t) => idOf(t) === g.tm);
     if (byId) return byId;
   }
-  const n = norm(g.title);
-  return sorted.find((t) => norm(t.name) === n && (g.kind === "show" || !g.year || !t.year || t.year === g.year));
+  const names = [g.title, g.named].filter(Boolean).map((s) => norm(s!));
+  return sorted.find((t) => {
+    if (!names.includes(norm(t.name))) return false;
+    const id = idOf(t);
+    if (g.tm && id && id !== g.tm) return false;
+    return g.kind === "show" || !g.year || !t.year || t.year === g.year;
+  });
+}
+
+/**
+ * Whether a guess can be filed without asking, given what's in the library now. Without TMDB a show
+ * that isn't in the library yet could be a TV series or anime: it waits for a tap (its next
+ * episodes then join it by themselves).
+ */
+export function settle(g: Guess, titles: Title[], tmdbMatches?: Record<string, { id: number } | null>): Guess {
+  if (!g.sure || g.checked || g.kind !== "show" || existingTitle(g, titles, tmdbMatches)) return g;
+  return { ...g, sure: false, why: "A new show: TV series or anime? (With TMDB on, this is worked out by itself)" };
 }
 
 /** The folder and details a video gets. Shows join an existing show (its folder and name). */

@@ -3,25 +3,25 @@
  * where the downloader bot puts them) are identified from their names (and TMDB, when it's on) and
  * filed into Movies, TV Series or Anime, next to what's already there.
  *
- * Only on strong evidence, since a wrong filing is worse than none: a show needs an episode
- * marker in the name, a film its year and release details (1080p, WEB-DL…: "Holiday 2019" could
- * be a home video), and TMDB has to agree (without TMDB: only S01E02-style episodes and films with
- * release details). Everything else waits in
+ * Only on strong evidence, since a wrong filing is worse than none: release details in the name
+ * (1080p, WEB-DL, [Group]…: "Holiday 2019" or "Dad birthday S01E01" could be home videos), an
+ * episode marker for a show, the year for a film, and TMDB having that very name. Without TMDB, a
+ * show that isn't in the library yet asks (TV series or anime?). Everything else waits in
  * "Sort downloads" with its best guess. What was sorted remembers where it came from (md.of, on
  * the file itself, so every device knows): Undo moves it back and leaves it alone from then on.
  */
 import { NS } from "@config";
 import { moveFiles, moveWithDetails, useLibrary } from "@core/library";
-import type { MediaDetails } from "@core/types";
+import type { CloudFile, MediaDetails, RawItem } from "@core/types";
 import { useEffect, useRef } from "react";
 import { create } from "zustand";
 import { useAdder } from "./adder";
 import type { Title, Video } from "./model";
 import { useNav } from "./nav";
-import { identify, isInbox, placeFor, type Guess, type Search } from "./sortGuess";
+import { identify, isInbox, placeFor, settle, type Guess, type Search } from "./sortGuess";
 import { searchTmdb, tmdbOn, useTmdb } from "./tmdb";
 
-export { identify, isInbox, type Guess };
+export { identify, isInbox, settle, type Guess };
 export type { SortCat } from "./sortGuess";
 
 // ---- doing it ------------------------------------------------------------------------------
@@ -50,10 +50,23 @@ export const useGuesses = create<{ guesses: Record<string, Guess | null>; busy: 
 /** Files that move with a video: its subtitles. */
 const companions = (v: Video) => v.sidecars.map((s) => s.file);
 
+const keyOf = (i: RawItem) => `${i.src}:${i.id}`;
+/**
+ * The file as the library has it right now: its details may have changed since the list was made
+ * (skip markers found in the background, say), and the edit rewrites them all.
+ */
+function current(file: CloudFile): CloudFile {
+  const items = useLibrary.getState().items;
+  const now = (p: RawItem) => items.find((x) => keyOf(x) === keyOf(p)) || p;
+  return { ...file, parts: file.parts.map(now), extraParts: file.extraParts?.map(now) };
+}
+const mdOf = (f: CloudFile) => ({ ...((f.parts[0]?.meta?.md || {}) as MediaDetails) });
+
 /** File one video (and its subtitles) where the guess says. */
 export async function fileVideo(v: Video, g: Guess, titles: Title[], tmdbMatches?: Record<string, { id: number } | null>) {
-  const { folder, md } = placeFor(g, v.file, titles, tmdbMatches);
-  await moveWithDetails(v.file, folder, md);
+  const file = current(v.file);
+  const { folder, md } = placeFor(g, file, titles, tmdbMatches);
+  await moveWithDetails(file, folder, md);
   const subs = companions(v);
   if (subs.length) await moveFiles(subs, folder).catch(() => {});
   useGuesses.setState((s) => {
@@ -66,19 +79,20 @@ export async function fileVideo(v: Video, g: Guess, titles: Title[], tmdbMatches
 
 /** Put a sorted video back where it came from and leave it there. */
 export async function undoSort(v: Video) {
-  const md = { ...((v.file.parts[0]?.meta?.md || {}) as MediaDetails) };
+  const file = current(v.file);
+  const md = mdOf(file);
   const back = md.of || "/";
   for (const k of ["of", "t", "y", "s", "e", "en", "tm"] as const) delete md[k];
   md.ks = 1;
-  await moveWithDetails(v.file, back, md);
+  await moveWithDetails(file, back, md);
   const subs = companions(v);
   if (subs.length) await moveFiles(subs, back).catch(() => {});
 }
 
 /** Leave an unsorted video where it is (no more guessing). */
 export async function leaveIt(v: Video) {
-  const md = { ...((v.file.parts[0]?.meta?.md || {}) as MediaDetails), ks: 1 as const };
-  await moveWithDetails(v.file, v.file.folder || "/", md);
+  const file = current(v.file);
+  await moveWithDetails(file, file.folder || "/", { ...mdOf(file), ks: 1 });
   useGuesses.setState((s) => {
     const guesses = { ...s.guesses };
     delete guesses[v.file.key];
@@ -132,17 +146,25 @@ const quiet = () =>
 
 const failedAt = new Map<string, number>();
 let working = false;
+/** Telegram or TMDB unreachable, or Telegram asking to slow down: everything waits. */
+let pausedUntil = 0;
+let backoff = 60_000;
+
+/** Errors about this one file (the others can still be filed); anything else pauses sorting. */
+const fileProblem = (m: string) => /caption|vault|MESSAGE_(ID_INVALID|EDIT_TIME_EXPIRED|AUTHOR_REQUIRED)|MEDIA_CAPTION_TOO_LONG/i.test(m);
 
 /** One video per step: work out what it is; file it if sure (and sorting is on). */
 export async function sortStep(titles: Title[]) {
-  if (working || !quiet()) return;
+  if (working || !quiet() || Date.now() < pausedUntil) return;
   const list = waiting(titles);
   const { guesses } = useGuesses.getState();
+  const matches = useTmdb.getState().matches;
   const withTmdb = tmdbOn() && useTmdb.getState().status !== "badkey";
   const auto = useSortPref.getState().on;
   const fresh = (v: Video) => (failedAt.get(v.file.key) || 0) < Date.now() - 10 * 60_000;
+  const ready = (v: Video) => { const g = guesses[v.file.key]; return !!g && settle(g, titles, matches).sure; };
   const target =
-    (auto && list.find((v) => guesses[v.file.key]?.sure && fresh(v))) ||
+    (auto && list.find((v) => fresh(v) && ready(v))) ||
     list.find((v) => fresh(v) && (!(v.file.key in guesses) || (withTmdb && guesses[v.file.key] && !guesses[v.file.key]!.checked)));
   if (!target) return;
   working = true;
@@ -154,13 +176,22 @@ export async function sortStep(titles: Title[]) {
       if (g && withTmdb) g.checked = true;
       useGuesses.setState((s) => ({ guesses: { ...s.guesses, [target.file.key]: g ?? null } }));
     }
-    if (g?.sure && auto) await fileVideo(target, g, titles, useTmdb.getState().matches);
+    if (g && auto && settle(g, titles, matches).sure) await fileVideo(target, g, titles, matches);
+    backoff = 60_000;
   } catch (e: any) {
+    const m = String(e?.errorMessage || e?.message || e);
     console.warn("[sort]", target.file.name, e);
-    failedAt.set(target.file.key, Date.now());
-    const had = useGuesses.getState().guesses[target.file.key];
-    // Couldn't file it (a caption too long, say): it waits for a look instead.
-    if (had?.sure) useGuesses.setState((s) => ({ guesses: { ...s.guesses, [target.file.key]: { ...had, sure: false, why: `Couldn't file it: ${String(e?.message || e)}` } } }));
+    if (fileProblem(m)) {
+      failedAt.set(target.file.key, Date.now());
+      const had = useGuesses.getState().guesses[target.file.key];
+      // Couldn't file it (a caption too long, say): it waits for a look instead.
+      if (had?.sure) useGuesses.setState((s) => ({ guesses: { ...s.guesses, [target.file.key]: { ...had, sure: false, why: `Couldn't file it: ${m}` } } }));
+    } else {
+      // Not this file's fault: try again later (as long as Telegram asks, if it says).
+      const wait = Number(e?.seconds) > 0 ? Number(e.seconds) * 1000 + 5000 : backoff;
+      pausedUntil = Date.now() + wait;
+      backoff = Math.min(backoff * 2, 30 * 60_000);
+    }
   } finally {
     working = false;
     useGuesses.setState({ busy: false });

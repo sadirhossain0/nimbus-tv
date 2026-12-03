@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTitles } from "./data";
 import { CATS, type Title, type Video } from "./model";
 import { go } from "./nav";
-import { fileVideo, guessNow, leaveIt, setSortPref, sortedAutomatically, undoSort, useGuesses, useSortPref, waiting, type Guess, type SortCat } from "./organize";
+import { fileVideo, guessNow, leaveIt, setSortPref, settle, sortedAutomatically, undoSort, useGuesses, useSortPref, waiting, type Guess, type SortCat } from "./organize";
 import { parseName } from "./parse";
 import { img, useTmdb } from "./tmdb";
 import { GUTTER } from "./ui";
@@ -143,10 +143,17 @@ function SortedRow({ t, v }: { t: Title; v: Video }) {
 
 export function SortDownloads() {
   const titles = useTitles();
-  const guesses = useGuesses((s) => s.guesses);
+  const raw = useGuesses((s) => s.guesses);
+  const matches = useTmdb((s) => s.matches);
   const auto = useSortPref((s) => s.on);
   const list = useMemo(() => waiting(titles), [titles]);
   const sorted = useMemo(() => sortedAutomatically(titles).slice(0, 60), [titles]);
+  // Sure or not, given what's in the library now (a new show, without TMDB, asks).
+  const guesses = useMemo(() => {
+    const out: Record<string, Guess | null> = {};
+    for (const [k, g] of Object.entries(raw)) out[k] = g && settle(g, titles, matches);
+    return out;
+  }, [raw, titles, matches]);
   const ready = list.filter((v) => guesses[v.file.key]?.sure);
   // The remote starts on the first row with a guess (else the first row).
   const focusKey = (list.find((v) => guesses[v.file.key]) || list[0])?.file.key;
@@ -167,7 +174,7 @@ export function SortDownloads() {
         {!auto && ready.length > 1 && (
           <Button data-nav data-testid="sort-all" variant="outlined" disabled={filing} onClick={async () => {
             setFiling(true);
-            for (const v of ready) await fileVideo(v, guesses[v.file.key]!, titles, useTmdb.getState().matches).catch(() => {});
+            for (const v of ready) await fileVideo(v, guesses[v.file.key]!, titles, matches).catch(() => {});
             setFiling(false);
           }}>{filing ? "Filing…" : `File the ${ready.length} sure ones`}</Button>
         )}

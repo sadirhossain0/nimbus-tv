@@ -110,12 +110,15 @@ and can't be copied this way; add those from the file.
 
 Videos that arrive another way (the downloader bot's `/Downloads`, or the channel's top folder) are
 **sorted automatically** into Movies, TV Series or Anime when the name says clearly what they are:
-an episode needs `S01E02`-style numbering (or `[Group] Show - 05` plus TMDB), a film its year
-*and* release details like `1080p` or `WEB-DL` (so “Holiday 2019.mp4” isn't taken for a film), and
-with TMDB on, TMDB has to agree. New episodes join the show already in the library, whatever its
-spelling. Everything else waits in **Sort downloads** (Home, or Settings → Sorting downloads) with
-its best guess: File it, Something else…, or Leave it here. Sorted ones can be undone there (the
-video goes back and is left alone). Folders you made yourself are never touched. In Settings → Downloader bot, Nimbus TV shows the channel ID for the bot's
+release details like `1080p`, `WEB-DL` or a leading `[Group]` (so “Holiday 2019.mp4” or
+“Dad birthday S01E01.mp4” are never taken for a film or a show), plus `S01E02`-style numbering for
+an episode (or `[Group] Show - 05` with TMDB) and the year for a film. With TMDB on, TMDB must have
+that very name (“Kids” isn't “Kids' Choice Awards”). Without TMDB, only episodes of a show you
+already have are filed (a new show could be a TV series or anime, so it asks once). New episodes
+join the show already in the library, whatever its spelling (“The Office US” stays “The Office US”).
+Everything else waits in **Sort downloads** (Home, or Settings → Sorting downloads) with its best
+guess: File it, Something else…, or Leave it here. Sorted ones can be undone there (the video goes
+back and is left alone). Folders you made yourself are never touched. In Settings → Downloader bot, Nimbus TV shows the channel ID for the bot's
 `LEECH_CHAT_ID` (with `NIMBUS_FOLDER=Movies`, `TV Series` or `Anime`).
 
 ## What plays where
