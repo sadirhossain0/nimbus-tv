@@ -15,7 +15,7 @@ export type Route =
   | { name: "downloads" }
   | { name: "sort" }
   | { name: "add"; cat?: Cat }
-  | { name: "player"; titleId: string; key: string; fromStart?: boolean };
+  | { name: "player"; titleId: string; key: string; fromStart?: boolean; auto?: boolean };
 
 export const useNav = create<{ stack: Route[] }>(() => ({ stack: [{ name: "home" }] }));
 const S = () => useNav.getState().stack;

@@ -14,6 +14,7 @@ import { downloadedOf } from "./downloads";
 import { infoLine } from "./info";
 import { CATS, type Title, type Video, continueWatching, episodeLabel, fmtDuration, isFinished, nextUp } from "./model";
 import { go } from "./nav";
+import { openTitle as peekOrOpen } from "./Peek";
 import { playTitle, playVideo } from "./screens";
 import { ACCENT } from "./theme";
 import { img, useInfo, useTmdb } from "./tmdb";
@@ -40,6 +41,8 @@ export function setLayout(layout: Layout) {
 }
 
 const openTitle = (t: Title) => go({ name: "title", id: t.id });
+// Posters: on a phone or tablet the gist sheet first (see Peek.tsx); "More info" buttons open the page.
+const pickTitle = peekOrOpen;
 const timeLeft = (v: Video) => (v.progress?.d ? `${fmtDuration(Math.max(60, v.progress.d - v.progress.t))} left` : "");
 
 /** What the next play does, in words ("Resume · 48 min left", "Next: S1:E3 · The Bus"). */
@@ -128,7 +131,7 @@ export function SpotlightHome({ titles }: { titles: Title[] }) {
         <Box data-row data-testid="spot-strip" sx={{ display: "flex", gap: { xs: 1.25, md: 1.75 }, overflowX: "auto", px: GUTTER, py: 1.5, scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}>
           {list.map((t) => (
             <StripItem key={t.id} onSelect={() => setSelId(t.id)} selected={t.id === sel.id}>
-              <Card title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} progress={progressOf(nextUp(t).video)}
+              <Card title={t} onClick={() => pickTitle(t)} sub={titleMeta(t)} progress={progressOf(nextUp(t).video)}
                 width={{ xs: "42vw", sm: "28vw", md: "clamp(200px, 15vw, 300px)" }} />
             </StripItem>
           ))}
@@ -189,7 +192,7 @@ function Poster({ t, selected, onSelect }: { t: Title; selected: boolean; onSele
   const done = t.videos.every((x) => x.progress && isFinished(x.progress));
   const hover = useHoverIntent(onSelect);
   return (
-    <ButtonBase data-nav data-testid="lib-poster" aria-label={t.name} aria-pressed={selected} onClick={() => openTitle(t)} onFocus={onSelect} {...hover}
+    <ButtonBase data-nav data-testid="lib-poster" aria-label={t.name} aria-pressed={selected} onClick={() => pickTitle(t)} onFocus={onSelect} {...hover}
       sx={{ display: "block", textAlign: "left", borderRadius: 2, "&:hover .pic, &:focus-visible .pic": { boxShadow: "0 0 0 3px #fff, 0 16px 34px rgba(0,0,0,0.6)" } }}>
       <Box className="pic" sx={{ position: "relative", aspectRatio: "2 / 3", borderRadius: 2, overflow: "hidden", bgcolor: "#1d1a27", boxShadow: selected ? "0 0 0 3px #fff" : "none", transition: "box-shadow .15s" }}>
         <Img url={info?.poster ? img(info.poster, "w300") : own} fallback={own} name={t.name} />
@@ -391,7 +394,7 @@ export function TonightHome({ titles }: { titles: Title[] }) {
           <Section title="New in your library" testid="tonight-new">
             {fresh.map((t) => (
               <Box key={t.id} sx={{ width: "100%" }}>
-                <Card title={t} onClick={() => openTitle(t)} sub={`Added ${new Date(t.added).toLocaleDateString()} · ${titleMeta(t)}`} width="100%" />
+                <Card title={t} onClick={() => pickTitle(t)} sub={`Added ${new Date(t.added).toLocaleDateString()} · ${titleMeta(t)}`} width="100%" />
               </Box>
             )).slice(0, wide ? 3 : 2)}
           </Section>

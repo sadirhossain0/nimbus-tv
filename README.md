@@ -26,6 +26,13 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
 - **Player:** ±10 s, preview pictures while seeking, subtitles (separate `.srt`/`.vtt` files, and
   text subtitles inside MKV files), audio-track choice, **speed** (0.5×–2×), **subtitle size, colour
   and background** and **picture in picture** (web and desktop).
+- **Each show keeps its languages:** the audio and subtitles you pick for a show (Japanese audio
+  with English subtitles for an anime, say) are used for its other episodes on this device; other
+  titles start with the last subtitle language you used.
+- **Sleep timer** (player panel): 15 minutes to 1½ hours, or the end of the episode or movie. It
+  pauses and dims the screen, and carries on into the next episode until it runs out.
+- **"Are you still watching?"** after 3 episodes in a row with no one touching the remote, before
+  the next one plays by itself. Off in Settings → Skip intro & credits.
 - **Skip intro and Skip credits, found by themselves:** from the file's chapters ("Opening",
   "Ending"), by comparing the picture of a show's episodes (the way Plex finds intros), and credits
   on a dark screen for films. The next episode is offered when the credits start, with a 10-second
@@ -226,6 +233,7 @@ src/
   skips.ts       finding intros and credits: chapters, picture fingerprints, comparing episodes
   autoskips.ts   background fingerprinting and detection
   Player.tsx     player: seek previews, subtitles, audio tracks, next episode
+  watchPrefs.ts  languages per show, sleep timer, "Are you still watching?"
   nativeMedia.ts bridge to the Android ExoPlayer player
   model.ts       library model: movies, shows, seasons, episodes, continue watching
   parse.ts       names → title, year, season, episode (check: npm run check:names)

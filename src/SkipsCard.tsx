@@ -4,6 +4,7 @@ import { Box, Button, Typography } from "@mui/material";
 import { useMemo } from "react";
 import { useTitles } from "./data";
 import { setSkipPref, useSkipPrefs } from "./skips";
+import { STILL_AFTER } from "./watchPrefs";
 
 function Toggle({ on, label, sub, testid, onClick }: { on: boolean; label: string; sub: string; testid: string; onClick: () => void }) {
   return (
@@ -51,6 +52,8 @@ export function SkipsCard() {
       </Typography>
       <Toggle testid="pref-autoplay" on={prefs.autoplay} onClick={() => setSkipPref("autoplay", !prefs.autoplay)}
         label="Play the next episode automatically" sub="A 10-second countdown when the credits start (or near the end)." />
+      <Toggle testid="pref-still-watching" on={prefs.ask} onClick={() => setSkipPref("ask", !prefs.ask)}
+        label="Ask “Are you still watching?”" sub={`After ${STILL_AFTER} episodes in a row with no one touching the remote, ask before playing the next one (so it doesn't play all night).`} />
       <Toggle testid="pref-auto-skip" on={prefs.autoSkip} onClick={() => setSkipPref("autoSkip", !prefs.autoSkip)}
         label="Skip intros without asking" sub="Jumps over the intro once per episode; seek back to watch it." />
       <Toggle testid="pref-find-skips" on={prefs.find} onClick={() => setSkipPref("find", !prefs.find)}

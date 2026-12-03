@@ -28,7 +28,7 @@ export const SKIP_VERSION = 1;
 
 // ---- settings ------------------------------------------------------------------------------
 
-const PREF = { autoplay: "autoplay", autoSkip: "auto-skip", find: "find-skips" } as const;
+const PREF = { autoplay: "autoplay", autoSkip: "auto-skip", find: "find-skips", ask: "still-watching" } as const;
 type PrefName = keyof typeof PREF;
 function readPref(k: PrefName, def: boolean) {
   try {
@@ -38,11 +38,12 @@ function readPref(k: PrefName, def: boolean) {
     return def;
   }
 }
-/** Play the next episode by itself; skip intros without asking; look for intros and credits. */
+/** Play the next episode by itself; skip intros without asking; look for intros and credits; ask "Are you still watching?". */
 export const useSkipPrefs = create<Record<PrefName, boolean>>(() => ({
   autoplay: readPref("autoplay", true),
   autoSkip: readPref("autoSkip", false),
   find: readPref("find", true),
+  ask: readPref("ask", true),
 }));
 export function setSkipPref(k: PrefName, on: boolean) {
   try {

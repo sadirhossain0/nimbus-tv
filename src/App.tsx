@@ -163,7 +163,7 @@ function Shell() {
       <Box component="main" sx={{ display: player ? "none" : "block" }}>
         <Screen route={below} />
       </Box>
-      {player && <Player titleId={player.titleId} fileKey={player.key} fromStart={player.fromStart} />}
+      {player && <Player titleId={player.titleId} fileKey={player.key} fromStart={player.fromStart} auto={player.auto} />}
       <PeekSheet />
     </Box>
   );

@@ -57,9 +57,12 @@ export function closePeek(then?: () => void) {
 export const peekTitle = (title: Title) => open({ title });
 export const peekCredit = (credit: Credit, person?: string) => open({ credit, person });
 
-/** A library title was picked: phones and tablets show the gist first; TVs and computers open its page. */
+/**
+ * A library title was picked: phones and tablets show the gist first; TVs and computers open its
+ * page (so do unsorted videos, whose page is where they get sorted).
+ */
 export function openTitle(t: Title) {
-  if (matchMedia("(min-width: 900px)").matches) go({ name: "title", id: t.id });
+  if (t.cat === "unsorted" || matchMedia("(min-width: 900px)").matches) go({ name: "title", id: t.id });
   else peekTitle(t);
 }
 
