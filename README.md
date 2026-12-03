@@ -33,6 +33,12 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
   pauses and dims the screen, and carries on into the next episode until it runs out.
 - **"Are you still watching?"** after 3 episodes in a row with no one touching the remote, before
   the next one plays by itself. Off in Settings → Skip intro & credits.
+- **Subtitles out of sync?** In the player's panel, Earlier and Later move every line by a quarter
+  of a second (up to two minutes either way). The fix is remembered for that subtitle file on this
+  device; Reset puts it back.
+- **Sound** (player panel): **Night mode** makes loud scenes quieter and quiet voices louder, so you
+  can keep the volume low; **Clear voices** lifts dialogue over music and effects. Remembered on
+  this device. In browsers and the Windows/Mac apps; in the Android app on Android 9 or newer.
 - **Skip intro and Skip credits, found by themselves:** from the file's chapters ("Opening",
   "Ending"), by comparing the picture of a show's episodes (the way Plex finds intros), and credits
   on a dark screen for films. The next episode is offered when the credits start, with a 10-second
@@ -51,7 +57,7 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
   how much space it takes.
 - **Add from Nimbus:** videos already in Nimbus are copied into Nimbus TV by Telegram, without
   uploading them again, and filed into Movies, TV Series or Anime.
-- **Backup & restore** (Settings): your settings, TMDB key, subtitle style and player choice go
+- **Backup & restore** (Settings): your settings, TMDB key, subtitle style, sound and player choice go
   into your Telegram (a small hidden message; the newest 10 are kept) or into a file, and come
   back on a new TV or after reinstalling. Movies, shows and watch progress are already in Telegram.
 - **Home layouts** (Settings → Appearance): **Classic** rows; **Spotlight**, a big picture of one
@@ -234,6 +240,8 @@ src/
   autoskips.ts   background fingerprinting and detection
   Player.tsx     player: seek previews, subtitles, audio tracks, next episode
   watchPrefs.ts  languages per show, sleep timer, "Are you still watching?"
+  subTiming.ts   subtitles out of sync: moving the lines, remembered per subtitle file
+  sound.ts       night mode and clear voices (Web Audio; Android's audio effect in the app)
   nativeMedia.ts bridge to the Android ExoPlayer player
   model.ts       library model: movies, shows, seasons, episodes, continue watching
   parse.ts       names → title, year, season, episode (check: npm run check:names)

@@ -6,7 +6,7 @@
  * watching?" after a few episodes in a row untouched (watchPrefs.ts). Remote: ←/→ seek 10 s, OK
  * play/pause, ↑/↓ controls, Back closes.
  */
-import { isBackKey, keyOf } from "./remote";
+import { isBackKey, isWebOS, keyOf } from "./remote";
 import {
   ArrowBackRounded, CheckRounded, Forward10Rounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded,
   PlayArrowRounded, Replay10Rounded, SkipNextRounded, SubtitlesRounded, FastForwardRounded, BedtimeRounded,
@@ -25,6 +25,8 @@ import { episodeLabel, fmtTime, isStarted, type Asset, type Title, type Video } 
 import { back, replace } from "./nav";
 import { NativeMedia, nativePlayerAvailable } from "./nativeMedia";
 import { saveLocalProgress } from "./progress";
+import { SOUNDS, applySound, releaseSound, setSound, soundCode, useSound, wakeSound } from "./sound";
+import { OFFSET_STEP, clampOffset, offsetLabel, saveSubOffset, shiftVtt, subOffset } from "./subTiming";
 import { creditsSure, skipsFor, useSkipPrefs } from "./skips";
 import { ACCENT } from "./theme";
 import {
@@ -176,6 +178,9 @@ function PlayerInner({ t, v, fromStart, auto }: { t: Title; v: Video; fromStart?
   });
   const audioPicked = useRef(false);
   const [subUrl, setSubUrl] = useState<string | null>(null);
+  // The subtitle file as WebVTT, and how far its lines are moved (out of sync: earlier or later).
+  const [subVtt, setSubVtt] = useState<string | null>(null);
+  const [subOff, setSubOff] = useState(0);
   const [fs, setFs] = useState(!!document.fullscreenElement);
   const [focusZone, setFocusZone] = useState<"bar" | "buttons">("bar");
   const hideTimer = useRef<any>();
@@ -391,26 +396,77 @@ function PlayerInner({ t, v, fromStart, auto }: { t: Title; v: Video; fromStart?
   // ---- subtitles -------------------------------------------------------------------------
   useEffect(() => {
     let live = true;
-    let url: string | null = null;
-    setSubUrl(null);
-    setCues([]);
+    setSubVtt(null);
     const opt = subs.find((s) => s.id === sub);
+    setSubOff(opt ? subOffset(opt.file.key) : 0);
     if (opt) {
       readAll(opt.file)
         .then((b) => b.text())
-        .then((text) => {
-          if (!live) return;
-          url = URL.createObjectURL(new Blob([srtToVtt(text)], { type: "text/vtt" }));
-          setSubUrl(url);
-          setCues(native ? parseVtt(srtToVtt(text)) : []);
-        })
+        .then((text) => live && setSubVtt(srtToVtt(text)))
         .catch(() => setToast("Couldn't load the subtitles"));
     }
     return () => {
       live = false;
-      if (url) URL.revokeObjectURL(url);
     };
   }, [sub]);
+  // The lines (moved earlier or later), for the browser's player or drawn over Android's.
+  useEffect(() => {
+    if (subVtt === null) {
+      setSubUrl(null);
+      setCues([]);
+      return;
+    }
+    const vtt = shiftVtt(subVtt, subOff);
+    const url = URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }));
+    setSubUrl(url);
+    setCues(native ? parseVtt(vtt) : []);
+    return () => URL.revokeObjectURL(url);
+  }, [subVtt, subOff]);
+  /** Earlier / Later (seconds), or null for back in sync; remembered for this subtitle file. */
+  const moveSubs = (by: number | null) => {
+    const opt = subs.find((s) => s.id === sub);
+    if (!opt) return;
+    const n = by === null ? 0 : clampOffset(subOff + by);
+    setSubOff(n);
+    saveSubOffset(opt.file.key, n);
+  };
+
+  // ---- sound: night mode, clear voices -------------------------------------------------------
+  const { sound } = useSound();
+  // Not on LG TVs: their browser plays video outside the page, where sound processing gets silence.
+  const soundOk = useMemo(() => (native ? NativeMedia.soundAvailable() : !isWebOS && !!(window.AudioContext || (window as any).webkitAudioContext)), [native]);
+  // The browser wouldn't run sound processing yet (nothing pressed on the page): try again on the next press.
+  const soundWait = useRef(false);
+  useEffect(() => {
+    if (!soundOk) return;
+    if (native) {
+      native.setSound(soundCode(sound));
+      return;
+    }
+    const el = video.current;
+    if (!el) return;
+    let live = true;
+    applySound(el, sound).then((ok) => {
+      if (live) soundWait.current = !ok;
+    });
+    return () => {
+      live = false;
+    };
+  }, [sound, soundOk]);
+  useEffect(() => {
+    const el = video.current;
+    return () => {
+      if (el) releaseSound(el);
+    };
+  }, []);
+  const retrySound = () => {
+    wakeSound();
+    if (!soundWait.current || native || !video.current) return;
+    soundWait.current = false;
+    applySound(video.current, useSound.getState().sound).then((ok) => {
+      soundWait.current = !ok;
+    });
+  };
   useEffect(() => {
     const tr = media()?.textTracks?.[0];
     if (tr) tr.mode = subUrl ? "showing" : "disabled";
@@ -621,6 +677,7 @@ function PlayerInner({ t, v, fromStart, auto }: { t: Title; v: Video; fromStart?
   const onKey = (e: React.KeyboardEvent) => {
     const k = keyOf(e);
     noteInteraction();
+    retrySound();
     if (isBackKey(k) || k === "Backspace" || k === "MediaStop") {
       e.preventDefault();
       e.stopPropagation();
@@ -688,7 +745,7 @@ function PlayerInner({ t, v, fromStart, auto }: { t: Title; v: Video; fromStart?
   };
 
   return (
-    <Box ref={root} tabIndex={-1} data-nav-keys data-nav-layer data-testid="player" onKeyDown={onKey} onMouseMove={poke} onPointerDown={noteInteraction}
+    <Box ref={root} tabIndex={-1} data-nav-keys data-nav-layer data-testid="player" onKeyDown={onKey} onMouseMove={poke} onPointerDown={() => { noteInteraction(); retrySound(); }}
       sx={{ position: "fixed", inset: 0, bgcolor: native ? "transparent" : "#000", zIndex: 2000, outline: "none", cursor: ui ? "default" : "none", overflow: "hidden" }}>
       {native ? (
         <>
@@ -709,7 +766,7 @@ function PlayerInner({ t, v, fromStart, auto }: { t: Title; v: Video; fromStart?
         <Box component="video" ref={video} src={src} playsInline onClick={toggle}
           sx={{ width: "100%", height: "100%", objectFit: "contain", display: "block",
             "&::cue": { ...subLook(style), fontFamily: "inherit" } }}>
-          {subUrl && <track kind="subtitles" src={subUrl} default label="Subtitles" />}
+          {subUrl && <track key={subUrl} kind="subtitles" src={subUrl} default label="Subtitles" />}
         </Box>
       )}
 
@@ -890,6 +947,18 @@ function PlayerInner({ t, v, fromStart, auto }: { t: Title; v: Video; fromStart?
                 <Typography variant="h6" sx={{ mb: 1 }}>Subtitles</Typography>
                 <TrackOption label="Off" on={!sub} autoFocus={audio.length <= 1} onClick={() => chooseSub(null)} />
                 {subs.map((s) => <TrackOption key={s.id} label={s.label} on={sub === s.id} onClick={() => chooseSub(s.id)} />)}
+                {sub && (
+                  <Box data-testid="sub-timing" sx={{ mt: 1.5 }}>
+                    <Typography variant="body2" color="text.secondary" sx={{ px: 0.5, mb: 0.5 }}>
+                      Out of sync? Timing: <Box component="span" data-testid="sub-offset" sx={{ color: "text.primary", fontWeight: 700 }}>{offsetLabel(subOff)}</Box>
+                    </Typography>
+                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                      <Pill on={false} onClick={() => moveSubs(-OFFSET_STEP)} label="Earlier" />
+                      <Pill on={false} onClick={() => moveSubs(OFFSET_STEP)} label="Later" />
+                      <Pill on={false} onClick={() => moveSubs(null)} label="Reset" />
+                    </Box>
+                  </Box>
+                )}
               </Box>
             )}
             {subs.length > 0 && (
@@ -912,6 +981,15 @@ function PlayerInner({ t, v, fromStart, auto }: { t: Title; v: Video; fromStart?
                 {SPEEDS.map((r) => <Pill key={r} on={speed === r} onClick={() => setSpeed(r)} label={r === 1 ? "Normal" : `${r}×`} autoFocus={audio.length <= 1 && !subs.length && r === 1} />)}
               </Box>
             </Box>
+            {soundOk && (
+              <Box data-testid="sound-options">
+                <Typography variant="h6" sx={{ mb: 1 }}>Sound</Typography>
+                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                  {SOUNDS.map((o) => <Pill key={o.key} on={sound === o.key} onClick={() => setSound(o.key)} label={o.label} />)}
+                </Box>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75, px: 0.5 }} data-testid="sound-note">{SOUNDS.find((o) => o.key === sound)!.sub}</Typography>
+              </Box>
+            )}
             <Box data-testid="sleep-options">
               <Typography variant="h6" sx={{ mb: 1 }}>Sleep timer</Typography>
               <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>

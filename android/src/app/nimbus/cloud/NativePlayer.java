@@ -33,6 +33,7 @@ import androidx.media3.datasource.DataSourceException;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 
@@ -80,6 +81,8 @@ public class NativePlayer implements HostListener {
     private volatile String state = "{\"open\":false}";
     private volatile String error = null;
     private volatile int session = 0;
+    private volatile int soundMode = 0;
+    private Object soundFx; // android.media.audiofx.DynamicsProcessing (Android 9+)
 
     private static class Pending {
         final CountDownLatch done = new CountDownLatch(1);
@@ -168,6 +171,25 @@ public class NativePlayer implements HostListener {
         });
     }
 
+    /** Night mode and Clear voices need Android 9 (the audio effect they use). */
+    @JavascriptInterface
+    public boolean soundAvailable() {
+        return android.os.Build.VERSION.SDK_INT >= 28;
+    }
+
+    /** 0 normal, 1 night mode (loud parts quieter, quiet ones louder), 2 clear voices. Kept for the next video. */
+    @JavascriptInterface
+    public boolean setSound(final int mode) {
+        if (!soundAvailable()) return false;
+        soundMode = mode;
+        main.post(new Runnable() {
+            public void run() {
+                applySound();
+            }
+        });
+        return true;
+    }
+
     @JavascriptInterface
     public void close() {
         main.post(new Runnable() {
@@ -235,6 +257,13 @@ public class NativePlayer implements HostListener {
         player.setMediaSource(new ProgressiveMediaSource.Factory(factory)
                 .createMediaSource(MediaItem.fromUri(Uri.parse("nimbus-stream://file/" + Uri.encode(key)))));
         player.setVideoSurfaceView(surface);
+        applySound();
+        player.addAnalyticsListener(new AnalyticsListener() {
+            @Override
+            public void onAudioSessionIdChanged(AnalyticsListener.EventTime t, int id) {
+                applySound(); // the effect belongs to one audio session
+            }
+        });
         player.addListener(new Player.Listener() {
             @Override
             public void onPlayerError(PlaybackException e) {
@@ -363,6 +392,7 @@ public class NativePlayer implements HostListener {
 
     private void release() {
         session++;
+        releaseSound();
         if (player != null) {
             player.release();
             player = null;
@@ -381,6 +411,61 @@ public class NativePlayer implements HostListener {
         }
         pending.clear();
         state = "{\"open\":false}";
+    }
+
+    // ---- sound -----------------------------------------------------------------------------
+
+    private void applySound() {
+        releaseSound();
+        if (player == null || soundMode == 0 || android.os.Build.VERSION.SDK_INT < 28) return;
+        int id = player.getAudioSessionId();
+        if (id == C.AUDIO_SESSION_ID_UNSET) return; // none yet (0 would be the whole device's sound)
+        try {
+            soundFx = SoundFx.create(id, soundMode);
+        } catch (Throwable t) {
+            soundFx = null; // the device refused it: the sound stays as it is
+        }
+    }
+
+    private void releaseSound() {
+        if (soundFx != null && android.os.Build.VERSION.SDK_INT >= 28) {
+            try {
+                ((android.media.audiofx.AudioEffect) soundFx).release();
+            } catch (Throwable ignored) {
+            }
+        }
+        soundFx = null;
+    }
+
+    /** Android 9+: a compressor over the player's sound (night mode), with the voice range lifted (clear voices). */
+    private static final class SoundFx {
+        static Object create(int sessionId, int mode) {
+            boolean voices = mode == 2;
+            android.media.audiofx.DynamicsProcessing.Config cfg = new android.media.audiofx.DynamicsProcessing.Config.Builder(
+                    android.media.audiofx.DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2,
+                    voices, voices ? 4 : 0, // pre-EQ: rumble down, voices up
+                    true, 1,                // one compressor band over everything
+                    false, 0,
+                    true)                   // limiter, so nothing clips
+                    .build();
+            if (voices) {
+                float[][] eq = { { 200f, -6f }, { 1000f, 0f }, { 4000f, 6f }, { 20000f, 0f } };
+                for (int i = 0; i < eq.length; i++) {
+                    cfg.setPreEqBandAllChannelsTo(i, new android.media.audiofx.DynamicsProcessing.EqBand(true, eq[i][0], eq[i][1]));
+                }
+            }
+            // inUse, cutoff Hz, attack ms, release ms, ratio, threshold dB, knee dB, noise gate dB, expander ratio, pre-gain, post-gain dB.
+            // No automatic make-up gain here, so post-gain is set for the same result as the web version:
+            // a quiet part at -41 dB comes up about 13 dB (night) or 8 dB (voices); a loud one at -13 dB stays put.
+            cfg.setMbcBandAllChannelsTo(0, voices
+                    ? new android.media.audiofx.DynamicsProcessing.MbcBand(true, 20000f, 5f, 250f, 3f, -27f, 12f, -90f, 1f, 0f, 8f)
+                    : new android.media.audiofx.DynamicsProcessing.MbcBand(true, 20000f, 3f, 250f, 8f, -31f, 12f, -90f, 1f, 0f, 13f));
+            // inUse, enabled, link group, attack ms, release ms, ratio, threshold dB, post-gain dB
+            cfg.setLimiterAllChannelsTo(new android.media.audiofx.DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -2f, 0f));
+            android.media.audiofx.DynamicsProcessing fx = new android.media.audiofx.DynamicsProcessing(0, sessionId, cfg);
+            fx.setEnabled(true);
+            return fx;
+        }
     }
 
     @Override

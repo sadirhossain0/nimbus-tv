@@ -195,6 +195,15 @@ export class NativeMedia extends EventTarget {
     const p = np() as any;
     if (typeof p.setSpeed === "function") p.setSpeed(r);
   }
+  /** Night mode / Clear voices (0 normal, 1 night, 2 voices); Android 9+, apps built before 1.5 don't have it. */
+  static soundAvailable() {
+    const p = np() as any;
+    return typeof p?.setSound === "function" && !!p.soundAvailable?.();
+  }
+  setSound(code: number) {
+    const p = np() as any;
+    if (typeof p?.setSound === "function") p.setSound(code);
+  }
   get error() {
     return this.s.error ? { code: 4, message: this.s.error } : null;
   }
