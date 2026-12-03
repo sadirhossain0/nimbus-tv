@@ -1,7 +1,8 @@
 /**
  * The player: streams from Telegram through the service worker. Resumes where you left off,
  * shows preview frames while seeking, switches audio tracks and subtitles, and rolls on to the
- * next episode. Remote: ←/→ seek 10 s, OK play/pause, ↑/↓ controls, Back closes.
+ * next episode (from the credits on, when they're known). Skip intro and Skip credits come from
+ * skips.ts. Remote: ←/→ seek 10 s, OK play/pause, ↑/↓ controls, Back closes.
  */
 import { isBackKey, keyOf } from "./remote";
 import {
@@ -22,6 +23,7 @@ import { episodeLabel, fmtTime, isStarted, type Asset, type Title, type Video } 
 import { back, replace } from "./nav";
 import { NativeMedia, nativePlayerAvailable } from "./nativeMedia";
 import { saveLocalProgress } from "./progress";
+import { skipsFor, useSkipPrefs } from "./skips";
 import { ACCENT } from "./theme";
 
 const SUB_PREF = `${NS}-sub-lang`;
@@ -50,6 +52,8 @@ function subLook(st: SubStyle) {
 type Intro = [number, number];
 const introOf = (v: Video) => (v.file.parts[0]?.meta?.md as any)?.ii as Intro | undefined;
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+/** How an intro or credits was found, for the player's panel. */
+const HOW = { you: "marked by you", ch: "from the file's chapters", ep: "found by comparing episodes", look: "found automatically", other: "marked on another episode" } as const;
 
 /** Cues of a WebVTT file, for drawing subtitles over the native player. */
 function parseVtt(text: string) {
@@ -174,8 +178,26 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
   const idx = t.videos.indexOf(v);
   const next = t.kind === "show" && idx >= 0 ? t.videos[idx + 1] : undefined;
   const remaining = dur ? dur - time : Infinity;
-  const showNext = !!next && dur > 0 && remaining <= Math.max(8, Math.min(40, dur * 0.05)) && !error;
+  const prefs = useSkipPrefs();
+  // Intro and credits: marked by hand, found automatically, or marked on another episode.
+  const skips = useMemo(() => skipsFor(t, v, dur), [t, v, dur]);
+  const intro = skips.intro?.at;
+  const credits = skips.credits?.at;
+  const creditsToEnd = !!credits && dur > 0 && credits[1] >= dur - 2;
+  const inIntro = !!intro && time >= intro[0] && time < intro[1] - 1 && !error;
+  const inCredits = !!credits && dur > 0 && time >= credits[0] && time < credits[1] - 1 && !error;
+  const [watchCredits, setWatchCredits] = useState(false);
+  // The next episode is offered when the credits start, or (credits unknown) near the end.
+  const showNext = !!next && dur > 0 && !error &&
+    (creditsToEnd && !watchCredits ? time >= credits![0] : remaining <= (watchCredits ? 8 : Math.max(8, Math.min(40, dur * 0.05))));
   const [nextIn, setNextIn] = useState(10);
+  // Leaving during the end credits counts as watched (so Continue watching moves on).
+  const finishedFrom = useRef<number | null>(null);
+  finishedFrom.current = creditsToEnd ? credits![0] : null;
+  const positionToSave = (el: { currentTime: number; duration: number }) =>
+    finishedFrom.current !== null && el.currentTime >= finishedFrom.current ? el.duration : el.currentTime;
+  const autoplayRef = useRef(prefs.autoplay);
+  autoplayRef.current = prefs.autoplay && nextIn !== 9999;
   const [style, setStyleState] = useState<SubStyle>(loadStyle);
   const setStyle = (p: Partial<SubStyle>) => setStyleState((s) => {
     const n = { ...s, ...p };
@@ -188,12 +210,6 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     if (el) el.playbackRate = r;
     setSpeedState(r);
   };
-  // This episode's intro mark, or one marked on another episode of the show (same season first).
-  const intro = useMemo<Intro | undefined>(() => {
-    if (t.kind !== "show") return undefined;
-    return introOf(v) || t.videos.filter((x) => x.season === v.season).map(introOf).find(Boolean) || t.videos.map(introOf).find(Boolean);
-  }, [t, v]);
-  const inIntro = !!intro && time >= intro[0] && time < intro[1] - 1 && !error;
   const skipRef = useRef<HTMLButtonElement>(null);
   const [markStart, setMarkStart] = useState<number | null>(null);
   const [pip, setPip] = useState(false);
@@ -212,7 +228,7 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     if (!el || !el.duration || !isFinite(el.duration)) return;
     if (!force && Date.now() - lastRemote.current < 120_000) return;
     lastRemote.current = Date.now();
-    saveWatchProgress(v.file, [Math.round(el.currentTime), Math.round(el.duration), Date.now()]).catch(() => {});
+    saveWatchProgress(v.file, [Math.round(positionToSave(el)), Math.round(el.duration), Date.now()]).catch(() => {});
   };
 
   useEffect(() => {
@@ -241,7 +257,7 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
       if (el.buffered.length) setBuffered(el.buffered.end(el.buffered.length - 1));
       if (Date.now() - lastLocal > 4000 && el.duration) {
         lastLocal = Date.now();
-        saveLocalProgress(v.file.key, el.currentTime, el.duration);
+        saveLocalProgress(v.file.key, positionToSave(el), el.duration);
         saveRemote();
       }
     };
@@ -249,14 +265,15 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     const onPause = () => {
       setPlaying(false);
       setUi(true);
-      if (el.duration) saveLocalProgress(v.file.key, el.currentTime, el.duration);
+      if (el.duration) saveLocalProgress(v.file.key, positionToSave(el), el.duration);
       saveRemote(true);
     };
     const onEnded = () => {
       saveLocalProgress(v.file.key, el.duration, el.duration);
       saveRemote(true);
-      if (next) replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true });
-      else back();
+      if (next && autoplayRef.current) replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true });
+      else if (!next) back();
+      // Autoplay off: stay on the last picture with "Play next episode" showing.
     };
     const onErr = () =>
       setError(isNetworkOff() && !isOffline(v.file.key)
@@ -283,7 +300,7 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     native?.open(resumeAt);
     return () => {
       if (el.duration && el.currentTime > 1) {
-        saveLocalProgress(v.file.key, el.currentTime, el.duration);
+        saveLocalProgress(v.file.key, positionToSave(el), el.duration);
         saveRemote(true);
       }
       el.removeEventListener("loadedmetadata", onMeta);
@@ -348,6 +365,46 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     hadPanel.current = panel;
   }, [panel]);
 
+  // Skip intros automatically (Settings): once per playback, when playing into the intro.
+  const autoSkipped = useRef(false);
+  useEffect(() => {
+    if (!prefs.autoSkip || !intro || autoSkipped.current || !inIntro || !playing) return;
+    if (time - intro[0] > 3) return; // started (or resumed) in the middle of it: leave it
+    autoSkipped.current = true;
+    seekTo(intro[1]);
+    setToast("Skipped the intro");
+    setTimeout(() => setToast(""), 3000);
+  }, [inIntro, playing, prefs.autoSkip]);
+
+  // Leave the credits: to what follows them, or (at the end) finish the video.
+  const skipCredits = () => {
+    const el = media();
+    if (!credits || !el) return;
+    if (!creditsToEnd) {
+      seekTo(credits[1]);
+      root.current?.focus();
+      return;
+    }
+    saveLocalProgress(v.file.key, el.duration, el.duration);
+    saveRemote(true);
+    if (next) replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true });
+    else back();
+  };
+
+  const saveCredits = async (secondsBeforeEnd: number | null) => {
+    const file = useLibrary.getState().files.find((f) => f.key === v.file.key) || v.file;
+    const md: any = { ...(file.parts[0]?.meta?.md || {}) };
+    if (secondsBeforeEnd) md.oc = secondsBeforeEnd;
+    else delete md.oc;
+    try {
+      await setMediaDetails(file, md);
+      setToast(secondsBeforeEnd ? `Credits marked: the last ${fmtTime(secondsBeforeEnd)}.${t.kind === "show" ? " Used for the show's other episodes too." : ""}` : "Credits mark removed");
+    } catch (e: any) {
+      setToast(`Couldn't save: ${e?.message || e}`);
+    }
+    setTimeout(() => setToast(""), 5000);
+  };
+
   const saveIntro = async (mark: Intro | null) => {
     const file = useLibrary.getState().files.find((f) => f.key === v.file.key) || v.file;
     const md: any = { ...(file.parts[0]?.meta?.md || {}) };
@@ -388,15 +445,15 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
 
   // ---- next episode countdown ----------------------------------------------------------
   useEffect(() => {
-    if (!showNext) {
+    if (!showNext || !prefs.autoplay) {
       setNextIn(10);
       return;
     }
     const id = setInterval(() => setNextIn((n) => n - 1), 1000);
     return () => clearInterval(id);
-  }, [showNext]);
+  }, [showNext, prefs.autoplay]);
   useEffect(() => {
-    if (showNext && nextIn <= 0 && next) replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true });
+    if (showNext && prefs.autoplay && nextIn <= 0 && next) replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true });
   }, [nextIn]);
 
   useEffect(() => {
@@ -626,14 +683,26 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
         </Button>
       )}
 
+      {inCredits && !showNext && (
+        <Button data-pbtn data-testid="skip-credits" onClick={skipCredits} startIcon={<FastForwardRounded />}
+          sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 130, md: 160 }, bgcolor: "rgba(20,18,28,0.85)", color: "#fff", border: "2px solid rgba(255,255,255,0.8)", px: 2.5, py: 1.25, fontSize: 18, fontWeight: 800,
+            "&:hover, &:focus-visible": { bgcolor: "#fff", color: "#000" } }}>
+          Skip credits
+        </Button>
+      )}
+
       {/* next episode card */}
       {showNext && next && (
         <Box data-testid="next-card" sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 140, md: 170 }, width: { xs: 260, md: 360 }, bgcolor: "rgba(20,18,28,0.94)", borderRadius: 3, p: 2, boxShadow: "0 20px 50px rgba(0,0,0,0.6)" }}>
-          <Typography variant="body2" color="text.secondary">Next episode in {Math.max(0, nextIn)}</Typography>
+          <Typography variant="body2" color="text.secondary" data-testid="next-label">{prefs.autoplay && nextIn !== 9999 ? `Next episode in ${Math.max(0, nextIn)}` : "Next episode"}</Typography>
           <Typography sx={{ fontWeight: 800, mt: 0.5 }} noWrap>{episodeLabel(next)} · {next.name}</Typography>
           <Box sx={{ display: "flex", gap: 1, mt: 1.5 }}>
             <Button data-pbtn variant="contained" onClick={() => replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true })} sx={{ bgcolor: "#fff", color: "#000", "&:hover": { bgcolor: "#ddd" } }} startIcon={<PlayArrowRounded />}>Play now</Button>
-            <Button data-pbtn onClick={() => setNextIn(9999)} sx={{ color: "#fff" }}>Cancel</Button>
+            {inCredits ? (
+              <Button data-pbtn data-testid="watch-credits" onClick={() => { setWatchCredits(true); setNextIn(9999); root.current?.focus(); }} sx={{ color: "#fff" }}>Watch credits</Button>
+            ) : (
+              prefs.autoplay && nextIn !== 9999 && <Button data-pbtn onClick={() => setNextIn(9999)} sx={{ color: "#fff" }}>Cancel</Button>
+            )}
           </Box>
         </Box>
       )}
@@ -683,18 +752,23 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
                 {SPEEDS.map((r) => <Pill key={r} on={speed === r} onClick={() => setSpeed(r)} label={r === 1 ? "Normal" : `${r}×`} autoFocus={audio.length <= 1 && !subs.length && r === 1} />)}
               </Box>
             </Box>
-            {t.kind === "show" && (
-              <Box data-testid="intro-options">
-                <Typography variant="h6" sx={{ mb: 0.5 }}>Skip intro</Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 1, px: 0.5 }}>
-                  {intro ? `Intro: ${fmtTime(intro[0])}–${fmtTime(intro[1])}${introOf(v) ? "" : " (marked on another episode)"}. ` : ""}Mark where the intro starts and ends; “Skip intro” then shows in every episode.
-                </Typography>
-                <TrackOption label={`Intro starts here · ${fmtTime(time)}`} on={markStart !== null} onClick={() => setMarkStart(Math.floor(time))} />
-                <TrackOption label={markStart !== null ? `Intro ends here · ${fmtTime(time)}` : "Intro ends here (mark the start first)"} on={false}
-                  onClick={() => { if (markStart !== null && time > markStart + 3) { saveIntro([markStart, Math.ceil(time)]); setMarkStart(null); } }} />
-                {introOf(v) && <TrackOption label="Remove this episode's intro mark" on={false} onClick={() => saveIntro(null)} />}
-              </Box>
-            )}
+            <Box data-testid="intro-options">
+              <Typography variant="h6" sx={{ mb: 0.5 }}>{t.kind === "show" ? "Skip intro & credits" : "Skip credits"}</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1, px: 0.5 }} data-testid="skip-status">
+                {t.kind === "show" && <>Intro: {intro ? `${fmtTime(intro[0])}–${fmtTime(intro[1])} · ${HOW[skips.intro!.by]}` : "not found yet"}.<br /></>}
+                Credits: {credits ? `from ${fmtTime(credits[0])} · ${HOW[skips.credits!.by]}` : "not found yet"}.
+              </Typography>
+              {t.kind === "show" && (
+                <>
+                  <TrackOption label={`Intro starts here · ${fmtTime(time)}`} on={markStart !== null} onClick={() => setMarkStart(Math.floor(time))} />
+                  <TrackOption label={markStart !== null ? `Intro ends here · ${fmtTime(time)}` : "Intro ends here (mark the start first)"} on={false}
+                    onClick={() => { if (markStart !== null && time > markStart + 3) { saveIntro([markStart, Math.ceil(time)]); setMarkStart(null); } }} />
+                  {introOf(v) && <TrackOption label="Remove this episode's intro mark" on={false} onClick={() => saveIntro(null)} />}
+                </>
+              )}
+              <TrackOption label={`Credits start here · ${fmtTime(time)}`} on={false} onClick={() => dur > time + 5 && saveCredits(Math.round(dur - time))} />
+              {(v.file.parts[0]?.meta?.md as any)?.oc && <TrackOption label="Remove this video's credits mark" on={false} onClick={() => saveCredits(null)} />}
+            </Box>
           </Box>
         </Box>
       )}

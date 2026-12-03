@@ -7,7 +7,7 @@ import { InfoOutlined, PlayArrowRounded } from "@mui/icons-material";
 import { Box, Button, ButtonBase, Typography } from "@mui/material";
 import { NS } from "@config";
 import { useOffline } from "@core/offline";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { titleVideo, useVideoPicture } from "./art";
 import { downloadedOf } from "./downloads";
@@ -127,10 +127,10 @@ export function SpotlightHome({ titles }: { titles: Title[] }) {
         <Box sx={{ px: GUTTER, mb: 1 }}><Chips items={chips} value={filter} onChange={(k) => setFilter(k as SpotFilter)} testid="spot-filter" /></Box>
         <Box data-row data-testid="spot-strip" sx={{ display: "flex", gap: { xs: 1.25, md: 1.75 }, overflowX: "auto", px: GUTTER, py: 1.5, scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}>
           {list.map((t) => (
-            <Box key={t.id} onFocus={() => setSelId(t.id)} onMouseEnter={() => setSelId(t.id)} data-selected={t.id === sel.id || undefined}>
+            <StripItem key={t.id} onSelect={() => setSelId(t.id)} selected={t.id === sel.id}>
               <Card title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} progress={progressOf(nextUp(t).video)}
                 width={{ xs: "42vw", sm: "28vw", md: "clamp(200px, 15vw, 300px)" }} />
-            </Box>
+            </StripItem>
           ))}
           {!list.length && <Typography color="text.secondary" sx={{ py: 3 }}>Nothing here yet.</Typography>}
         </Box>
@@ -160,14 +160,36 @@ function useGenres(titles: Title[]) {
   }, [titles, matches, info]);
 }
 
+/**
+ * Select on hover only once the pointer rests (a quarter second), so moving the mouse across other
+ * posters on the way to the details pane doesn't change what's shown.
+ */
+function useHoverIntent(fn: () => void, ms = 250) {
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return {
+    onMouseEnter: () => {
+      clearTimeout(timer.current);
+      timer.current = setTimeout(fn, ms);
+    },
+    onMouseLeave: () => clearTimeout(timer.current),
+  };
+}
+
+function StripItem({ onSelect, selected, children }: { onSelect: () => void; selected: boolean; children: ReactNode }) {
+  const hover = useHoverIntent(onSelect, 150);
+  return <Box onFocus={onSelect} {...hover} data-selected={selected || undefined}>{children}</Box>;
+}
+
 function Poster({ t, selected, onSelect }: { t: Title; selected: boolean; onSelect: () => void }) {
   const v = titleVideo(t);
   const own = useVideoPicture(v, false);
   const info = useInfo(t);
   const p = progressOf(nextUp(t).video);
   const done = t.videos.every((x) => x.progress && isFinished(x.progress));
+  const hover = useHoverIntent(onSelect);
   return (
-    <ButtonBase data-nav data-testid="lib-poster" aria-label={t.name} aria-pressed={selected} onClick={() => openTitle(t)} onFocus={onSelect} onMouseEnter={onSelect}
+    <ButtonBase data-nav data-testid="lib-poster" aria-label={t.name} aria-pressed={selected} onClick={() => openTitle(t)} onFocus={onSelect} {...hover}
       sx={{ display: "block", textAlign: "left", borderRadius: 2, "&:hover .pic, &:focus-visible .pic": { boxShadow: "0 0 0 3px #fff, 0 16px 34px rgba(0,0,0,0.6)" } }}>
       <Box className="pic" sx={{ position: "relative", aspectRatio: "2 / 3", borderRadius: 2, overflow: "hidden", bgcolor: "#1d1a27", boxShadow: selected ? "0 0 0 3px #fff" : "none", transition: "box-shadow .15s" }}>
         <Img url={info?.poster ? img(info.poster, "w300") : own} fallback={own} name={t.name} />
@@ -241,7 +263,7 @@ export function LibraryHome({ titles }: { titles: Title[] }) {
   const sortChips = [{ key: "added" as const, label: "Recently added" }, { key: "az" as const, label: "A–Z" }, { key: "year" as const, label: "Year" }];
 
   const side = (
-    <Box component="nav" aria-label="Lists" data-testid="lib-lists" sx={{ width: 230, flex: "0 0 auto", display: "flex", flexDirection: "column", gap: 0.25, pr: 1.5, borderRight: "1px solid rgba(255,255,255,0.08)", maxHeight: "calc(100vh - 120px)", overflowY: "auto", position: "sticky", top: 24 }}>
+    <Box component="nav" aria-label="Lists" data-testid="lib-lists" data-nav-right="[data-testid=lib-poster]" sx={{ width: 230, flex: "0 0 auto", display: "flex", flexDirection: "column", gap: 0.25, pr: 1.5, borderRight: "1px solid rgba(255,255,255,0.08)", maxHeight: "calc(100vh - 120px)", overflowY: "auto", position: "sticky", top: 24 }}>
       {lists.map((l, i) => (
         <Box key={l.key}>
           {(i === 1 + lists.filter((x) => CATS.some((c) => c.key === x.key) || x.key === "unsorted").length || (l.key.startsWith("g:") && !lists[i - 1].key.startsWith("g:"))) && <Box sx={{ height: 14 }} />}

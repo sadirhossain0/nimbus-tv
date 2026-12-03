@@ -1,4 +1,6 @@
 **Nimbus TV 1.5.0** (not released yet)
+- **Skip intro and Skip credits, found by themselves:** from the file's chapters, by comparing a show's episodes (like Plex), and credits on a dark screen. The next episode is offered when the credits start. New in Settings → Skip intro & credits: autoplay on/off, skip intros without asking, look for intros and credits. Mark missed ones by hand in the player (credits too, now).
+- **Leaving during the end credits counts as watched**, so Continue watching moves on to the next episode.
 - **Home layouts** (Settings → Appearance): Classic, Spotlight, Library and Tonight.
 - **Add from a Telegram group, channel or chat:** pick videos from any chat on your account and copy them into Nimbus TV.
 - **Two-step verification works with the QR code sign-in too**, and a wrong password asks again.

@@ -34,6 +34,8 @@ export interface Art {
   backdrop?: CloudFile;
   trick: Asset[];
   subs: Asset[];
+  /** Picture fingerprint of the start and end, for finding intros and credits (skips.ts). */
+  fp?: CloudFile;
 }
 
 export interface Video {
@@ -145,6 +147,7 @@ export function buildLibrary(files: CloudFile[], localProgress: Record<string, P
       else if (a.info.k === "backdrop") art.backdrop = a.file;
       else if (a.info.k === "trick") art.trick.push(a);
       else if (a.info.k === "sub") art.subs.push(a);
+      else if (a.info.k === "fp") art.fp = a.file;
     }
     art.trick.sort((a, b) => (a.info.i || 0) - (b.info.i || 0));
 

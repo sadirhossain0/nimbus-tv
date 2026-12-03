@@ -16,6 +16,7 @@ import { CastRow, FindInfo, GenreRows, Overview, TmdbCard } from "./info";
 import { download, downloadedOf, removeDownloads, useDownloads } from "./downloads";
 import { useOffline } from "@core/offline";
 import { BackupCard } from "./BackupCard";
+import { SkipsCard } from "./SkipsCard";
 import { AppearanceCard, LibraryHome, SpotlightHome, TonightHome, useLayout } from "./layouts";
 import { type Episode, img, loadSeason, resolveAll, tmdbOn, useInfo } from "./tmdb";
 import { useVideoPicture } from "./art";
@@ -432,6 +433,7 @@ export function SettingsPage() {
         <Button data-nav color="error" variant="outlined" startIcon={<LogoutRounded />} onClick={() => logout()}>{demo ? "Leave demo" : "Log out"}</Button>
       </Box>
       <PlayerCard />
+      <SkipsCard />
       <TmdbCard />
       <AppearanceCard />
       <BackupCard />

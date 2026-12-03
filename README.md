@@ -23,10 +23,18 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
 - **Movie and show info from TMDB:** posters, backdrops, overview, rating, genres, cast, and
   episode names and pictures. Matches are found automatically; **Find info** on a title fixes a
   wrong one (saved for all your devices). Settings → Movie & show info takes your own TMDB key or turns it off.
-- **Player:** ±10 s, preview pictures while seeking, next-episode countdown, subtitles (separate
-  `.srt`/`.vtt` files, and text subtitles inside MKV files), audio-track choice, **speed**
-  (0.5×–2×), **subtitle size, colour and background**, **Skip intro** (mark it once in one episode,
-  it shows in every episode of the show) and **picture in picture** (web and desktop).
+- **Player:** ±10 s, preview pictures while seeking, subtitles (separate `.srt`/`.vtt` files, and
+  text subtitles inside MKV files), audio-track choice, **speed** (0.5×–2×), **subtitle size, colour
+  and background** and **picture in picture** (web and desktop).
+- **Skip intro and Skip credits, found by themselves:** from the file's chapters ("Opening",
+  "Ending"), by comparing the picture of a show's episodes (the way Plex finds intros), and credits
+  on a dark screen for films. The next episode is offered when the credits start, with a 10-second
+  countdown. Settings → Skip intro & credits: play the next episode automatically (on), skip intros
+  without asking (off), look for intros and credits (on). Missed one? Mark it in the player's
+  panel; a mark made on one episode is used for the whole show. Videos added in Nimbus TV are
+  checked from the file while they upload; others (downloader bot, Nimbus, chats) stream their
+  first ~10 and last ~8 minutes once, in the background. Many TV releases have no chapters; those
+  rely on comparing episodes, so a show's first episode gets its intro once a second one is in.
 - **Downloads:** keep movies, episodes or whole seasons on the device with their subtitles and
   artwork, and watch without internet (a flight, a trip). The Downloads page shows what's kept and
   how much space it takes.
@@ -185,12 +193,14 @@ src/
   App.tsx        boot, navigation rail / tabs, background poster and preview work
   screens.tsx    Home, Browse, title page, Search, Settings
   layouts.tsx    Home layouts: Spotlight, Library, Tonight, and the Appearance setting
+  skips.ts       finding intros and credits: chapters, picture fingerprints, comparing episodes
+  autoskips.ts   background fingerprinting and detection
   Player.tsx     player: seek previews, subtitles, audio tracks, next episode
   nativeMedia.ts bridge to the Android ExoPlayer player
   model.ts       library model: movies, shows, seasons, episodes, continue watching
   parse.ts       names → title, year, season, episode
   engine.ts      posters, backdrops and seek-preview sheets from video frames
-  mkv.ts         MKV reader: subtitles and tracks
+  mkv.ts         MKV reader: subtitles, tracks and chapters
   SignIn.tsx     Continue as / QR code / phone sign-in
   spatial.ts     TV remote (arrow key) navigation
 android/

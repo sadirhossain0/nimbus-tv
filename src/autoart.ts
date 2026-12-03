@@ -30,6 +30,7 @@ function markTried(key: string) {
 
 let busy = false;
 let abort: AbortController | null = null;
+export const artBusy = () => busy;
 
 const quiet = () =>
   document.visibilityState === "visible" &&
