@@ -3,6 +3,7 @@
  * shows preview frames while seeking, switches audio tracks and subtitles, and rolls on to the
  * next episode. Remote: ←/→ seek 10 s, OK play/pause, ↑/↓ controls, Back closes.
  */
+import { isBackKey, keyOf } from "./remote";
 import {
   ArrowBackRounded, CheckRounded, Forward10Rounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded,
   PlayArrowRounded, Replay10Rounded, SkipNextRounded, SubtitlesRounded, FastForwardRounded,
@@ -164,6 +165,11 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
   const hideTimer = useRef<any>();
   const lastRemote = useRef(0);
   const pendingSeek = useRef<{ to: number; timer: any } | null>(null);
+  useEffect(() => {
+    return () => {
+      if (pendingSeek.current) clearTimeout(pendingSeek.current.timer);
+    };
+  }, []);
   const trick = useTrick(v.art.trick);
   const idx = t.videos.indexOf(v);
   const next = t.kind === "show" && idx >= 0 ? t.videos[idx + 1] : undefined;
@@ -410,14 +416,16 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     poke();
   };
   const seekTo = (s: number) => {
-    const el = media()!;
+    const el = media();
+    if (!el) return; // the player already closed
     el.currentTime = Math.max(0, Math.min(s, (el.duration || s) - 0.25));
     setTime(el.currentTime);
     poke();
   };
   /** Remote-style seeking: each press moves the preview 10 s; the video jumps when you stop. */
   const nudge = (delta: number) => {
-    const el = media()!;
+    const el = media();
+    if (!el) return;
     const from = pendingSeek.current ? pendingSeek.current.to : el.currentTime;
     const to = Math.max(0, Math.min(from + delta, (el.duration || from) - 0.25));
     if (pendingSeek.current) clearTimeout(pendingSeek.current.timer);
@@ -451,8 +459,8 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
   };
 
   const onKey = (e: React.KeyboardEvent) => {
-    const k = e.key;
-    if (k === "Escape" || k === "GoBack" || k === "BrowserBack" || k === "Backspace") {
+    const k = keyOf(e);
+    if (isBackKey(k) || k === "Backspace" || k === "MediaStop") {
       e.preventDefault();
       e.stopPropagation();
       if (panel) setPanel(false);
@@ -479,6 +487,14 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
       e.preventDefault();
     } else if ((k === "Enter" || k === " " || k === "MediaPlayPause") && !onButton) {
       toggle();
+      e.preventDefault();
+    } else if (k === "MediaPlay" || k === "MediaPause") {
+      // The remote's own Play and Pause buttons.
+      const el = media();
+      if (el && (k === "MediaPlay") === el.paused) toggle();
+      e.preventDefault();
+    } else if (k === "MediaFastForward" || k === "MediaRewind") {
+      nudge(k === "MediaRewind" ? -10 : 30);
       e.preventDefault();
     } else if (k === "f" && !native) fullscreen();
   };

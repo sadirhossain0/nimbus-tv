@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CastRow, FindInfo, GenreRows, Overview, TmdbCard } from "./info";
 import { download, downloadedOf, removeDownloads, useDownloads } from "./downloads";
 import { useOffline } from "@core/offline";
+import { BackupCard } from "./BackupCard";
 import { type Episode, img, loadSeason, resolveAll, tmdbOn, useInfo } from "./tmdb";
 import { useVideoPicture } from "./art";
 import { useTitle, useTitles } from "./data";
@@ -427,6 +428,7 @@ export function SettingsPage() {
       </Box>
       <PlayerCard />
       <TmdbCard />
+      <BackupCard />
       <UpdateCard />
       <BotCard />
       <Typography variant="body2" color="text.secondary" sx={{ mt: 4 }}>
