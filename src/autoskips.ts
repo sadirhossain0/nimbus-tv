@@ -1,15 +1,16 @@
 /**
  * In the background, while the app is open and nothing plays: works out intros and credits for
  * videos that have fingerprints, and fingerprints videos that came in another way (downloader
- * bot, Nimbus, a Telegram chat, another device), shows being watched first. Streaming a video's
- * start and end costs data once per video; Settings → Skip intro & credits turns it off.
+ * bot, Nimbus, a Telegram chat, another device), only around where you are in the shows you
+ * watch (see wanted). Streaming a video's start and end costs data once per video; Settings →
+ * Skip intro & credits turns it off.
  */
 import { NS } from "@config";
 import { useLibrary } from "@core/library";
 import { useEffect, useRef } from "react";
 import { useAdder } from "./adder";
 import { artBusy } from "./autoart";
-import type { Title, Video } from "./model";
+import { nextUp, type Title, type Video } from "./model";
 import { useNav } from "./nav";
 import { detectAndSave, hasFingerprint, needsDetect, saveFingerprint, scanVideo, useSkipPrefs } from "./skips";
 
@@ -48,6 +49,34 @@ export const skipsBusy = () => busy;
 /** Titles being watched first, then the newest. */
 const order = (titles: Title[]) => [...titles].sort((a, b) => b.lastWatched - a.lastWatched || b.added - a.added);
 
+const NEW_FOR = 14 * 24 * 3600 * 1000;
+/**
+ * The videos worth streaming a fingerprint for: streaming costs data (about the first 10 and last
+ * 8 minutes of an episode), so not the whole library. For a show being watched: the episode up
+ * next, the two after it and the one before it (to compare with). For a show added in the last
+ * two weeks and not started: its first two episodes. For a film being watched: that film (its
+ * credits). Videos added through this app are fingerprinted from the file while uploading.
+ */
+export function wanted(titles: Title[], now = Date.now()) {
+  const out: { t: Title; v: Video }[] = [];
+  for (const t of order(titles)) {
+    if (t.lastWatched) {
+      const up = nextUp(t);
+      if (up.how === "done") continue;
+      if (t.kind === "movie") {
+        if (up.how === "resume") out.push({ t, v: up.video });
+        continue;
+      }
+      const i = Math.max(0, t.videos.indexOf(up.video));
+      const near = [i, i + 1, i + 2, i - 1, i + 3].filter((k) => k >= 0 && k < t.videos.length).slice(0, 4);
+      for (const k of near) out.push({ t, v: t.videos[k] });
+    } else if (t.kind === "show" && now - t.added < NEW_FOR) {
+      for (const v of t.videos.slice(0, 2)) out.push({ t, v });
+    }
+  }
+  return out;
+}
+
 async function work(titles: Title[]) {
   if (busy || !quiet()) return;
   // 1. Work out intros and credits where fingerprints are ready (cheap: a few KB each).
@@ -71,10 +100,10 @@ async function work(titles: Title[]) {
   if (!useSkipPrefs.getState().find) return;
   const t0 = tried();
   let todo: { t: Title; v: Video } | null = null;
-  for (const t of order(titles)) {
-    const v = t.videos.find((x) => !hasFingerprint(x) && !x.file.missing.length && !(t0[x.file.key] && Date.now() - t0[x.file.key] < RETRY_AFTER));
-    if (v) {
-      todo = { t, v };
+  for (const c of wanted(titles)) {
+    const x = c.v;
+    if (!hasFingerprint(x) && !x.file.missing.length && !(t0[x.file.key] && Date.now() - t0[x.file.key] < RETRY_AFTER)) {
+      todo = c;
       break;
     }
   }

@@ -17,6 +17,7 @@ import { download, downloadedOf, removeDownloads, useDownloads } from "./downloa
 import { useOffline } from "@core/offline";
 import { BackupCard } from "./BackupCard";
 import { SkipsCard } from "./SkipsCard";
+import { SortBanner, SortCard } from "./SortScreen";
 import { AppearanceCard, LibraryHome, SpotlightHome, TonightHome, useLayout } from "./layouts";
 import { type Episode, img, loadSeason, resolveAll, tmdbOn, useInfo } from "./tmdb";
 import { useVideoPicture } from "./art";
@@ -48,9 +49,11 @@ export function Home() {
   const downloaded = useMemo(() => downloadedOf(titles, keys), [titles, keys]);
   const layout = useLayout((s) => s.layout);
   if (!titles.length) return syncing ? <Loading text="Loading your library…" /> : <Welcome />;
-  if (layout === "spotlight") return <SpotlightHome titles={titles} />;
-  if (layout === "library") return <LibraryHome titles={titles} />;
-  if (layout === "tonight") return <TonightHome titles={titles} />;
+  // (The other layouts: downloads waiting to be sorted show above them.)
+  const banner = <Box sx={{ "&:not(:empty)": { pt: 2 } }}><SortBanner /></Box>;
+  if (layout === "spotlight") return <>{banner}<SpotlightHome titles={titles} /></>;
+  if (layout === "library") return <>{banner}<LibraryHome titles={titles} /></>;
+  if (layout === "tonight") return <>{banner}<TonightHome titles={titles} /></>;
   const featured = cont[0]?.title || titles[0];
   const byCat = (c: Cat) => titles.filter((t) => t.cat === c);
   const unsorted = byCat("unsorted");
@@ -70,6 +73,7 @@ export function Home() {
             )))}
           </Row>
         )}
+        <SortBanner />
         {cont.length > 0 && (
           <Row title="Continue watching" testid="row-continue">
             {cont.map(({ title, up }) => (
@@ -148,6 +152,7 @@ export function Browse({ cat }: { cat: Cat }) {
         ))}
         {cat !== "unsorted" && <Button data-nav startIcon={<AddRounded />} onClick={() => go({ name: "add", cat })}>Add</Button>}
       </Box>
+      {cat === "unsorted" && <Box sx={{ mx: { xs: -2, md: "-4vw" } }}><SortBanner /></Box>}
       {list.length ? (
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(3, 1fr)", md: "repeat(auto-fill, minmax(260px, 1fr))" }, gap: { xs: 1.5, md: 2.5 } }}>
           {list.map((t, i) => <Card key={t.id} title={t} width="100%" autofocus={i === 0} onClick={() => go({ name: "title", id: t.id })} sub={titleMeta(t)} />)}
@@ -244,6 +249,7 @@ export function TitlePage({ id }: { id: string }) {
         <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", mb: 3 }}>
           {up.how === "resume" && <Button data-nav startIcon={<ReplayRounded />} onClick={() => playVideo(t, up.video, true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Start over</Button>}
           {t.cat === "unsorted" && <Button data-nav data-testid="sort-title" startIcon={<DriveFileMoveRounded />} onClick={() => setMoving(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Move to Movies / Series / Anime</Button>}
+          {t.cat === "unsorted" && <Button data-nav data-testid="sort-open" onClick={() => go({ name: "sort" })} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Sort downloads</Button>}
           <Button data-nav startIcon={<DeleteOutlineRounded />} onClick={() => setConfirm(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Remove</Button>
           <DownloadButton title={t} videos={t.kind === "movie" ? t.videos : eps} label={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all episodes") : undefined} />
           {tmdbOn() && t.cat !== "unsorted" && <Button data-nav data-testid="find-info-button" startIcon={<SearchRounded />} onClick={() => setFinding(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>{info ? "Wrong info?" : "Find info"}</Button>}
@@ -434,6 +440,7 @@ export function SettingsPage() {
       </Box>
       <PlayerCard />
       <SkipsCard />
+      <SortCard />
       <TmdbCard />
       <AppearanceCard />
       <BackupCard />

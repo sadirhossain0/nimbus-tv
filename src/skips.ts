@@ -404,6 +404,8 @@ export function lookForCredits(w: Win, d: number): [number, number] | null {
 const INTRO_WORDS = /\b(op|op\d+|opening|intro|introduction|main titles?|title sequence|theme song|opening credits)\b/i;
 const NOT_INTRO = /\b(scene|prologue|cold open|recap|previously|avant)\b/i;
 const CREDIT_WORDS = /\b(ed|ed\d+|ending|end credits|credits|outro|closing|end titles?|ending theme)\b/i;
+/** In films, "Ending" or "Closing" is as likely a scene as the credits: only clear names count. */
+const FILM_CREDIT_WORDS = /\b(ed|ed\d+|end credits|credits|end titles?|ending theme|ending credits|closing credits)\b/i;
 const NOT_CREDITS = /\b(scene|post|mid|stinger|preview|next)\b/i;
 
 /** Intro and credits named in the file's chapters, if they look right. */
@@ -415,7 +417,7 @@ export function fromChapters(ch: Chapter[] | undefined, d: number, kind: Title["
     const len = end - c.start;
     const t = c.title.replace(/[_.]/g, " ");
     if (!out.i && kind === "show" && INTRO_WORDS.test(t) && !NOT_INTRO.test(t) && c.start < d * 0.4 && len >= 5 && len <= 300) out.i = [c.start, end];
-    if (!out.c && CREDIT_WORDS.test(t) && !NOT_CREDITS.test(t) && c.start > d * (kind === "show" ? 0.6 : 0.7) && len >= 10 && len <= 900) {
+    if (!out.c && (kind === "show" ? CREDIT_WORDS : FILM_CREDIT_WORDS).test(t) && !NOT_CREDITS.test(t) && c.start > d * (kind === "show" ? 0.6 : 0.7) && len >= 10 && len <= 900) {
       out.c = [c.start, end >= d - 2 ? d : end];
     }
   });
@@ -511,6 +513,13 @@ export function skipsFor(t: Title, v: Video, d: number) {
   }
   return { intro, credits };
 }
+
+/**
+ * Credits found from a dark screen with small bright marks could be a night or space scene:
+ * those only get a Skip credits button. Everything else (marked by hand, chapters, other
+ * episodes) also brings the next episode up early and counts leaving there as watched.
+ */
+export const creditsSure = (by?: string) => !!by && by !== "look";
 
 // ---- in the background ---------------------------------------------------------------------
 

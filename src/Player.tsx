@@ -23,7 +23,7 @@ import { episodeLabel, fmtTime, isStarted, type Asset, type Title, type Video } 
 import { back, replace } from "./nav";
 import { NativeMedia, nativePlayerAvailable } from "./nativeMedia";
 import { saveLocalProgress } from "./progress";
-import { skipsFor, useSkipPrefs } from "./skips";
+import { creditsSure, skipsFor, useSkipPrefs } from "./skips";
 import { ACCENT } from "./theme";
 
 const SUB_PREF = `${NS}-sub-lang`;
@@ -184,18 +184,22 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
   const intro = skips.intro?.at;
   const credits = skips.credits?.at;
   const creditsToEnd = !!credits && dur > 0 && credits[1] >= dur - 2;
+  // Sure credits that run to the end: next episode from their start, and leaving there = watched.
+  const endCredits = creditsToEnd && creditsSure(skips.credits?.by);
   const inIntro = !!intro && time >= intro[0] && time < intro[1] - 1 && !error;
   const inCredits = !!credits && dur > 0 && time >= credits[0] && time < credits[1] - 1 && !error;
   const [watchCredits, setWatchCredits] = useState(false);
   // The next episode is offered when the credits start, or (credits unknown) near the end.
   const showNext = !!next && dur > 0 && !error &&
-    (creditsToEnd && !watchCredits ? time >= credits![0] : remaining <= (watchCredits ? 8 : Math.max(8, Math.min(40, dur * 0.05))));
+    (endCredits && !watchCredits ? time >= credits![0] : remaining <= (watchCredits ? 8 : Math.max(8, Math.min(40, dur * 0.05))));
   const [nextIn, setNextIn] = useState(10);
   // Leaving during the end credits counts as watched (so Continue watching moves on).
   const finishedFrom = useRef<number | null>(null);
-  finishedFrom.current = creditsToEnd ? credits![0] : null;
+  finishedFrom.current = endCredits ? credits![0] : null;
+  // Skip credits at the end finishes the video (whatever the player saves while closing).
+  const skippedToEnd = useRef(false);
   const positionToSave = (el: { currentTime: number; duration: number }) =>
-    finishedFrom.current !== null && el.currentTime >= finishedFrom.current ? el.duration : el.currentTime;
+    skippedToEnd.current || (finishedFrom.current !== null && el.currentTime >= finishedFrom.current) ? el.duration : el.currentTime;
   const autoplayRef = useRef(prefs.autoplay);
   autoplayRef.current = prefs.autoplay && nextIn !== 9999;
   const [style, setStyleState] = useState<SubStyle>(loadStyle);
@@ -211,6 +215,7 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     setSpeedState(r);
   };
   const skipRef = useRef<HTMLButtonElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
   const [markStart, setMarkStart] = useState<number | null>(null);
   const [pip, setPip] = useState(false);
 
@@ -352,12 +357,14 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     if (tr) tr.mode = subUrl ? "showing" : "disabled";
   }, [subUrl]);
 
+  // Skip intro, Skip credits and the next-episode card take the remote's focus when they come up,
+  // so OK presses them (as on Netflix). When one goes away while it has the focus (pressed, or its
+  // time is over), the focus goes back to the player, or Back and OK would go nowhere.
+  const overlay = showNext && next ? "next" : inIntro ? "intro" : inCredits && !watchCredits ? "credits" : null;
   useEffect(() => {
-    if (inIntro && !panel) skipRef.current?.focus();
-    // The button goes away (skipped, or the intro ended) while it has the focus: give the focus
-    // back to the player, or the remote's Back and OK would go nowhere.
-    else if (!inIntro && (!document.activeElement || document.activeElement === document.body)) root.current?.focus();
-  }, [inIntro]);
+    if (overlay && !panel) (overlay === "next" ? nextRef : skipRef).current?.focus();
+    else if (!overlay && (!document.activeElement || document.activeElement === document.body)) root.current?.focus();
+  }, [overlay]);
   // When the panel closes, the remote's keys (Back, OK, arrows) go to the player again.
   const hadPanel = useRef(false);
   useEffect(() => {
@@ -385,6 +392,7 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
       root.current?.focus();
       return;
     }
+    skippedToEnd.current = true;
     saveLocalProgress(v.file.key, el.duration, el.duration);
     saveRemote(true);
     if (next) replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true });
@@ -527,16 +535,24 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     if (panel) return; // the panel's own buttons take the keys
     poke();
     const onButton = (e.target as HTMLElement).closest?.("[data-pbtn]");
+    // Skip intro / Skip credits / the next-episode card: ← → move between its buttons.
+    const box = (e.target as HTMLElement).closest?.("[data-overlay]");
+    const barButtons = () => Array.from(root.current!.querySelectorAll<HTMLElement>("[data-pbtn]")).filter((b) => !b.closest("[data-overlay]"));
     if (k === "ArrowLeft" || k === "ArrowRight") {
-      if (onButton && focusZone === "buttons") {
-        const btns = Array.from(root.current!.querySelectorAll<HTMLElement>("[data-pbtn]"));
+      const btns = !onButton ? [] : box ? Array.from(box.querySelectorAll<HTMLElement>("[data-pbtn]")) : focusZone === "buttons" ? barButtons() : [];
+      if (btns.length > 1) {
         const i = btns.indexOf(onButton as HTMLElement);
         btns[Math.max(0, Math.min(btns.length - 1, i + (k === "ArrowLeft" ? -1 : 1)))]?.focus();
-      } else nudge(k === "ArrowLeft" ? -10 : 10);
+      } else nudge(k === "ArrowLeft" ? -10 : 10); // (on Skip intro, ← → still seek)
       e.preventDefault();
     } else if (k === "ArrowDown") {
-      setFocusZone("buttons");
-      root.current!.querySelector<HTMLElement>("[data-pbtn]")?.focus();
+      // From the picture, ↓ goes to the skip button or next-episode card first, then the buttons.
+      const ov = overlay && !box && focusZone === "bar" ? (overlay === "next" ? nextRef : skipRef).current : null;
+      if (ov) ov.focus();
+      else {
+        setFocusZone("buttons");
+        barButtons()[0]?.focus();
+      }
       e.preventDefault();
     } else if (k === "ArrowUp") {
       setFocusZone("bar");
@@ -676,15 +692,15 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
       </Box>
 
       {inIntro && !showNext && (
-        <Button ref={skipRef} data-pbtn data-testid="skip-intro" onClick={() => { seekTo(intro![1]); setToast(""); root.current?.focus(); }} startIcon={<FastForwardRounded />}
+        <Button ref={skipRef} data-pbtn data-overlay data-testid="skip-intro" onClick={() => { seekTo(intro![1]); setToast(""); root.current?.focus(); }} startIcon={<FastForwardRounded />}
           sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 130, md: 160 }, bgcolor: "rgba(20,18,28,0.85)", color: "#fff", border: "2px solid rgba(255,255,255,0.8)", px: 2.5, py: 1.25, fontSize: 18, fontWeight: 800,
             "&:hover, &:focus-visible": { bgcolor: "#fff", color: "#000" } }}>
           Skip intro
         </Button>
       )}
 
-      {inCredits && !showNext && (
-        <Button data-pbtn data-testid="skip-credits" onClick={skipCredits} startIcon={<FastForwardRounded />}
+      {inCredits && !showNext && !watchCredits && (
+        <Button ref={skipRef} data-pbtn data-overlay data-testid="skip-credits" onClick={skipCredits} startIcon={<FastForwardRounded />}
           sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 130, md: 160 }, bgcolor: "rgba(20,18,28,0.85)", color: "#fff", border: "2px solid rgba(255,255,255,0.8)", px: 2.5, py: 1.25, fontSize: 18, fontWeight: 800,
             "&:hover, &:focus-visible": { bgcolor: "#fff", color: "#000" } }}>
           Skip credits
@@ -693,11 +709,12 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
 
       {/* next episode card */}
       {showNext && next && (
-        <Box data-testid="next-card" sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 140, md: 170 }, width: { xs: 260, md: 360 }, bgcolor: "rgba(20,18,28,0.94)", borderRadius: 3, p: 2, boxShadow: "0 20px 50px rgba(0,0,0,0.6)" }}>
+        <Box data-overlay data-testid="next-card" sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 140, md: 170 }, width: { xs: 260, md: 360 }, bgcolor: "rgba(20,18,28,0.94)", borderRadius: 3, p: 2, boxShadow: "0 20px 50px rgba(0,0,0,0.6)" }}>
           <Typography variant="body2" color="text.secondary" data-testid="next-label">{prefs.autoplay && nextIn !== 9999 ? `Next episode in ${Math.max(0, nextIn)}` : "Next episode"}</Typography>
           <Typography sx={{ fontWeight: 800, mt: 0.5 }} noWrap>{episodeLabel(next)} · {next.name}</Typography>
           <Box sx={{ display: "flex", gap: 1, mt: 1.5 }}>
-            <Button data-pbtn variant="contained" onClick={() => replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true })} sx={{ bgcolor: "#fff", color: "#000", "&:hover": { bgcolor: "#ddd" } }} startIcon={<PlayArrowRounded />}>Play now</Button>
+            <Button ref={nextRef} data-pbtn data-testid="play-next" variant="contained" onClick={() => replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true })}
+              sx={{ bgcolor: "#fff", color: "#000", "&:hover": { bgcolor: "#ddd" }, "&:focus-visible": { outline: "3px solid #fff", outlineOffset: 3 } }} startIcon={<PlayArrowRounded />}>Play now</Button>
             {inCredits ? (
               <Button data-pbtn data-testid="watch-credits" onClick={() => { setWatchCredits(true); setNextIn(9999); root.current?.focus(); }} sx={{ color: "#fff" }}>Watch credits</Button>
             ) : (

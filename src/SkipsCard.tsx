@@ -55,7 +55,7 @@ export function SkipsCard() {
         label="Skip intros without asking" sub="Jumps over the intro once per episode; seek back to watch it." />
       <Toggle testid="pref-find-skips" on={prefs.find} onClick={() => setSkipPref("find", !prefs.find)}
         label="Look for intros and credits"
-        sub="Videos added here are checked while they upload. Others (downloader bot, Nimbus, chats) stream their first and last few minutes once, while the app is idle." />
+        sub="Videos added here are checked while they upload, at no cost. Others (downloader bot, Nimbus, chats) are checked only for the next few episodes of shows you're watching and the first two of new shows: about the first 10 and last 8 minutes of each are streamed once, while the app is idle." />
     </Box>
   );
 }

@@ -12,6 +12,7 @@ export type Route =
   | { name: "search" }
   | { name: "settings" }
   | { name: "downloads" }
+  | { name: "sort" }
   | { name: "add"; cat?: Cat }
   | { name: "player"; titleId: string; key: string; fromStart?: boolean };
 
