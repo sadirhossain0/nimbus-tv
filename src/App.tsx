@@ -31,6 +31,8 @@ import { useWide } from "./ui";
 import { useAutoArt } from "./autoart";
 import { useAutoSkips } from "./autoskips";
 import { useAutoSort } from "./organize";
+import { onUploadSaved, watchUploadBot } from "@core/uploadBot";
+import { showUploadNotice, UploadNotice } from "./UploadLinksCard";
 import { SortDownloads } from "./SortScreen";
 import { installNativeBridge } from "./nativeMedia";
 import { useTitles } from "./data";
@@ -161,6 +163,11 @@ function Shell() {
   // Trakt: synced when the app opens (once TMDB has matched some titles).
   const tmdbVersion = useTmdb((s) => s.version);
   useEffect(() => autoSyncTrakt(titles), [titles, tmdbVersion]);
+  // Upload links: answer the bot while the app is open, and say when videos arrive.
+  useEffect(() => {
+    onUploadSaved((n, folder, from) => showUploadNotice(`${n === 1 ? "A file" : `${n} files`} from ${from} arrived in ${folder}`));
+    watchUploadBot();
+  }, []);
   const route = stack[stack.length - 1];
   const wide = useWide();
   const player = route.name === "player" ? route : null;
@@ -183,6 +190,7 @@ function Shell() {
       </Box>
       {player && <Player titleId={player.titleId} fileKey={player.key} fromStart={player.fromStart} auto={player.auto} />}
       <PeekSheet />
+      <UploadNotice />
     </Box>
   );
 }

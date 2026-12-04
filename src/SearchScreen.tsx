@@ -5,6 +5,7 @@
  */
 import {
   LayersRounded,
+  LinkRounded,
   SyncAltRounded,
   AddRounded, AnimationRounded, AutoFixHighRounded, BackupRounded, CloudSyncRounded, CollectionsBookmarkRounded, DownloadDoneRounded, EventRounded, InfoOutlined, LiveTvRounded,
   LogoutRounded, MovieRounded, PaletteRounded, PlayCircleRounded, SearchRounded, SkipNextRounded, SmartToyRounded, SyncRounded,
@@ -23,13 +24,14 @@ import { openTitle } from "./Peek";
 import { libraryGenres, searchEpisodes, searchTitles, type SearchInfo } from "./search";
 import { type Person, tmdbOn, useTmdb } from "./tmdb";
 import { traktAvailable } from "./trakt";
+import { linksAvailable } from "./UploadLinksCard";
 import { PersonChip } from "./info";
 import { Card, GUTTER, progressOf, titleMeta } from "./ui";
 
 // ---- settings and actions -------------------------------------------------------------------
 
 /** Settings cards: id `tv-setting-<key>` on the Settings page. */
-export type SettingKey = "account" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "appearance" | "backup" | "updates" | "bot";
+export type SettingKey = "account" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "appearance" | "backup" | "updates" | "links" | "bot";
 export const settingDomId = (k: SettingKey) => `tv-setting-${k}`;
 
 interface Item extends Entry {
@@ -57,6 +59,7 @@ const SETTINGS: Item[] = [
   setting("appearance", "Appearance", ["layout", "home style", "spotlight", "library", "tonight", "classic", "theme"], <PaletteRounded />),
   setting("backup", "Backup & restore", ["export settings", "import settings", "back up", "restore"], <BackupRounded />),
   setting("updates", "App updates", ["new version", "update", "upgrade", "version"], <SystemUpdateRounded />),
+  setting("links", "Upload links", ["upload link", "send me files", "share", "friends", "upload bot"], <LinkRounded />, linksAvailable),
   setting("bot", "Downloader bot", ["leech", "bot", "telegram bot"], <SmartToyRounded />, realAccount),
 ];
 
