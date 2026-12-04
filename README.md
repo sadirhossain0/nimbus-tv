@@ -97,7 +97,9 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
   its picture, what it's about, who's in it, Play and More info; Back closes it. Titles on a
   person's page that aren't in your library show the same on every screen.
 - **Remote control:** everything works with a TV remote's arrows, OK and Back.
-- **Updates:** checks this repository's releases and offers the new version (Settings → App updates).
+- **Updates:** checks this repository's releases and offers the new version (Settings → App updates),
+  with what's new in every version since yours, so you can update now, later, or skip one. After
+  updating, *What's new* shows once; Settings shows it again any time.
 
 ## Install
 
@@ -213,8 +215,8 @@ a **Check for updates** button. Android downloads the APK and opens the installe
 download the new installer; the web app reloads into the newest version.
 
 **Publishing a new version:**
-1. Raise `"version"` in `package.json`, write what's new in `RELEASE_NOTES.md` (the app shows it in
-   the update prompt) and commit.
+1. Raise `"version"` in `package.json`, write what's new under a `**Nimbus TV <version>**` heading in
+   `RELEASE_NOTES.md` (the release text and the app's *What's new* come from it) and commit.
 2. Push (or merge into `main`).
 3. The **Release** workflow builds the Windows and Mac installers and, if the Android signing
    secrets are set, the APK, and publishes them as release `v<version>`.

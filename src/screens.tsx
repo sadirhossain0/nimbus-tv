@@ -9,7 +9,8 @@ import { APP_NAME, APP_VERSION } from "@config";
 import { deleteForever, moveFiles, sync, useLibrary } from "@core/library";
 import { logout } from "@core/session";
 import { useSettings } from "@core/settings";
-import { checkForUpdates, installUpdate, platformName, useUpdates } from "@core/updates";
+import { checkForUpdates, dismissUpdate, installUpdate, platformName, useUpdates } from "@core/updates";
+import { showWhatsNew } from "@core/whatsNew";
 import { NATIVE_PREF, nativePlayerExists } from "./nativeMedia";
 import { useEffect, useMemo, useState } from "react";
 import { CastRow, FindInfo, GenreRows, Overview, TmdbCard } from "./info";
@@ -497,7 +498,7 @@ function BotCard() {
 }
 
 function UpdateCard() {
-  const { checking, latest, available, error } = useUpdates();
+  const { checking, latest, available, error, dismissed } = useUpdates();
   const auto = useSettings((s) => s.autoUpdate);
   const [msg, setMsg] = useState("");
   return (
@@ -509,9 +510,16 @@ function UpdateCard() {
       {error && <Typography color="warning.main" sx={{ mt: 1 }}>{error}</Typography>}
       <Box sx={{ display: "flex", gap: 1.5, mt: 2 }}>
         {available && latest ? (
-          <Button data-nav variant="contained" onClick={async () => setMsg(await installUpdate(latest))}>Update</Button>
+          <>
+            <Button data-nav variant="contained" onClick={async () => setMsg(await installUpdate(latest))}>Update</Button>
+            <Button data-nav data-testid="update-whats-new" variant="outlined" onClick={() => showWhatsNew("update")}>What's new</Button>
+            {dismissed !== latest.version && <Button data-nav data-testid="settings-skip-version" color="inherit" onClick={() => dismissUpdate(latest.version)}>Skip this version</Button>}
+          </>
         ) : (
-          <Button data-nav variant="outlined" disabled={checking} onClick={() => checkForUpdates()}>Check for updates</Button>
+          <>
+            <Button data-nav variant="outlined" disabled={checking} onClick={() => checkForUpdates()}>Check for updates</Button>
+            <Button data-nav data-testid="whats-new-this" variant="outlined" onClick={() => showWhatsNew("this")}>What's new in {APP_VERSION}</Button>
+          </>
         )}
       </Box>
       {msg && <Typography sx={{ mt: 1 }}>{msg}</Typography>}

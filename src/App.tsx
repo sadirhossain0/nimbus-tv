@@ -8,6 +8,7 @@ import { restore } from "@core/session";
 import { initServiceWorker } from "@core/stream";
 import { loadTransferState } from "@core/transfers";
 import { autoCheck, useUpdates } from "@core/updates";
+import { WhatsNewDialog } from "./WhatsNew";
 import { SignIn } from "./SignIn";
 import { useEffect, useState } from "react";
 import { AddMedia } from "./AddMedia";
@@ -176,6 +177,7 @@ function Shell() {
   return (
     <Box sx={{ minHeight: "100dvh", pl: wide ? "88px" : 0, pb: wide ? 0 : "72px" }}>
       {!player && (wide ? <Rail route={below} /> : <Tabs route={below} />)}
+      <WhatsNewDialog />
       <Box component="main" sx={{ display: player ? "none" : "block" }}>
         <Screen route={below} />
       </Box>

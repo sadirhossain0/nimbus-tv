@@ -1,4 +1,5 @@
-**Nimbus TV 1.5.0** (not released yet)
+**Nimbus TV 1.5.0**
+- **What's new, before and after updating:** when an update is offered, see what's new in every version since yours and update now, later, or skip that version. After updating, what's new shows once; Settings → What's new any time. GitHub releases now list just that version's changes.
 - **Search everything:** find titles by name, year, genre or actor ("comedy 2019", "cillian murphy"), episodes by number or name ("office s2e3", "2x03", "ozymandias") that play straight away, and settings and shortcuts ("skip intro", "sign out", "sort downloads"). With the remote, Down from the search field goes to the results. With nothing typed, Search offers your library's genres.
 - **Cast & crew:** title pages list the director and writers (a show's creators) before the cast, with each actor's role. Pick someone to open their page: who they are, what of theirs is in your library, and what else they're known for. People come up in Search too ("dicaprio"), and genres match across films and shows ("science fiction" finds shows filed under "Sci-Fi & Fantasy").
 - **Collections:** a movie from a series shows the whole collection on its page, in release order, with the ones you have marked (the others show what they're about). Movies → Collections lists them, with a row on Home.
@@ -18,6 +19,7 @@
 - **Leaving during the end credits counts as watched**, so Continue watching moves on to the next episode.
 - **Home layouts** (Settings → Appearance): Classic, Spotlight, Library and Tonight.
 - **Add from a Telegram group, channel or chat:** pick videos from any chat on your account and copy them into Nimbus TV.
+- Built on Nimbus 1.5.0's engine.
 
 **Nimbus TV 1.4.1**
 - **Backup & restore** (Settings): save your settings, TMDB key, subtitle style and player choice to your Telegram or to a file, and restore them on a new TV or after reinstalling.
