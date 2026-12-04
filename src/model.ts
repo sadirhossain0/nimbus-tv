@@ -85,6 +85,8 @@ export interface LibraryOpts {
   /** Downloaded to this device, and offline now (then a downloaded copy plays). */
   downloaded?: Set<string>;
   offline?: boolean;
+  /** Whose progress: the first profile's is `wp`, others' are under `wpp`. */
+  profile?: string;
 }
 
 /** Where this file itself was left (not the newest of its copies). */
@@ -113,9 +115,10 @@ function catOf(folder: string): Cat {
 export const norm = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
 
 /** Merge the position saved on this device with the one synced through Telegram (newest wins). */
-function progressOf(file: CloudFile, localAll: Record<string, Progress>): Position | undefined {
+function progressOf(file: CloudFile, localAll: Record<string, Progress>, profile = "main"): Position | undefined {
   const local = localAll[file.key];
-  const wp = file.parts[0]?.meta?.wp;
+  const meta = file.parts[0]?.meta;
+  const wp = profile === "main" ? meta?.wp : meta?.wpp?.[profile];
   const remote = wp ? { t: wp[0], d: wp[1], at: wp[2] } : undefined;
   if (!local) return remote;
   if (!remote) return local;
@@ -210,7 +213,7 @@ export function buildLibrary(files: CloudFile[], localProgress: Record<string, P
       })
       .map((s) => ({ file: s, ...subtitleLanguage(s.name) }));
 
-    const progress = progressOf(f, localProgress);
+    const progress = progressOf(f, localProgress, opts.profile);
     if (hasWatched(progress)) t.lastWatched = Math.max(t.lastWatched, progress.at);
     t.videos.push({
       file: f, ref, season: kind === "show" ? season ?? 1 : undefined, episode: kind === "show" ? episode : undefined,
