@@ -156,7 +156,8 @@ export async function loadInfo(m: Match): Promise<Info> {
   try {
     d = await api(`/${m.type}/${m.id}`, { append_to_response: "credits" });
   } catch (e) {
-    if (hit) return hit;
+    // Unreachable: the older copy. A refused key isn't hidden behind it (Settings says so).
+    if (hit && !(e instanceof TmdbKeyError)) return hit;
     throw e;
   }
   const bc = d.belongs_to_collection;
@@ -187,7 +188,8 @@ export async function loadCollection(id: number): Promise<CollectionInfo> {
   try {
     d = await api(`/collection/${id}`);
   } catch (e) {
-    if (hit) return hit;
+    // Unreachable: the older copy. A refused key isn't hidden behind it (Settings says so).
+    if (hit && !(e instanceof TmdbKeyError)) return hit;
     throw e;
   }
   const parts = (d.parts || [])
