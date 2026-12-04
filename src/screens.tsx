@@ -40,6 +40,7 @@ import { SubsOnlineCard } from "./SubsOnlineCard";
 import { KidsButton, ProfilesCard } from "./ProfilesUI";
 import { MyListButton } from "./MyListUI";
 import { useMyList } from "./mylist";
+import { useBecauseYouWatched, useMoreLikeThis } from "./recommend";
 import { useKid } from "./kids";
 import { disconnectTrakt } from "./trakt";
 
@@ -102,6 +103,7 @@ export function Home() {
         <MyListRow titles={titles} />
         <UpcomingRow titles={titles} />
         <WatchlistRow />
+        <BecauseRows titles={titles} />
         <Row title="Recently added" testid="row-recent">
           {titles.slice(0, 20).map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
         </Row>
@@ -133,6 +135,34 @@ function MyListRow({ titles }: { titles: Title[] }) {
     <Row title="My List" testid="row-mylist">
       {list.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} progress={progressOf(nextUp(t).video)} />)}
     </Row>
+  );
+}
+
+/** Home: "Because you watched X", from what this profile watched last. */
+function BecauseRows({ titles }: { titles: Title[] }) {
+  const rows = useBecauseYouWatched(titles);
+  return (
+    <>
+      {rows.map(({ seed, list }) => (
+        <Row key={seed.id} title={`Because you watched ${seed.name}`} testid="row-because">
+          {list.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
+        </Row>
+      ))}
+    </>
+  );
+}
+
+/** A title's page: other titles in the library like it. */
+function MoreLikeThisRow({ title }: { title: Title }) {
+  const list = useMoreLikeThis(title);
+  if (!list.length) return null;
+  return (
+    <Box sx={{ mt: 4 }} data-testid="row-morelike" data-row>
+      <Typography variant="h6" sx={{ mb: 1 }}>More like this</Typography>
+      <Box sx={{ display: "flex", gap: 1.5, overflowX: "auto", py: 1, px: 0.5, mx: -0.5, scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}>
+        {list.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} progress={progressOf(nextUp(t).video)} />)}
+      </Box>
+    </Box>
   );
 }
 
@@ -318,6 +348,7 @@ export function TitlePage({ id }: { id: string }) {
         <VersionsSection t={t} />
         {t.kind === "movie" && <CollectionRow title={t} />}
         {!kid && <CastRow title={t} />}
+        <MoreLikeThisRow title={t} />
       </Box>
       <FindInfo title={t} open={finding} onClose={() => setFinding(false)} />
 
