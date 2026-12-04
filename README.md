@@ -87,6 +87,12 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
   page (the confirmation names the file); Settings → Versions lists them all and removes files
   uploaded twice in one go. Parts (CD1/CD2), samples, extras and cuts of a different length are
   never taken for versions, and neither are films you matched to different TMDB entries.
+- **Trakt:** Settings → Trakt connects your trakt.tv account with a short code (or the QR code), so
+  no password is typed on the TV. What you watch shows on Trakt as it plays (scrobbling); watched
+  marks go both ways (watched on Trakt → ticked here, finished here → added to your Trakt history);
+  your Trakt watchlist is a row on Home, and each title's page has a Watchlist button. Sync and the
+  watchlist go by TMDB info, so they need TMDB on; scrobbling works without it. Scrobbling and
+  history sync can each be switched off, and Disconnect signs the app out of Trakt.
 - **The gist first, like Netflix:** on a phone or tablet, tapping a poster slides up a sheet with
   its picture, what it's about, who's in it, Play and More info; Back closes it. Titles on a
   person's page that aren't in your library show the same on every screen.
@@ -224,6 +230,10 @@ download the new installer; the web app reloads into the newest version.
     built into the APK and installers so movie info works without setup. Not built into the web
     app; there, Settings → Movie & show info takes a key. Like the Telegram values, it can be read out of
     the installer.
+  - Optional `TRAKT_CLIENT_ID`: the Client ID of a Trakt app (trakt.tv → Settings → Your API
+    Apps → New application, Redirect URI `urn:ietf:wg:oauth:2.0:oob`). Built into the APK, the
+    installers and the web app; without it Settings → Trakt isn't shown. No client secret is
+    needed or used. A new Trakt app is limited to a few users until Trakt approves it for wider use.
 - **Pages** (Settings → Pages → Source: “GitHub Actions”) for the web app.
 
 ## For developers

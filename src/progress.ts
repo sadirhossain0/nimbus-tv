@@ -22,8 +22,13 @@ function load(): Record<string, Progress> {
 export const useProgress = create<{ all: Record<string, Progress> }>(() => ({ all: load() }));
 
 export function saveLocalProgress(key: string, t: number, d: number) {
-  const all = { ...useProgress.getState().all, [key]: { t, d, at: Date.now() } };
-  const kept = Object.fromEntries(Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 500));
+  saveManyLocalProgress({ [key]: { t, d, at: Date.now() } });
+}
+
+/** Several at once (watched marks from Trakt), each with its own time. The newest 3000 are kept. */
+export function saveManyLocalProgress(entries: Record<string, Progress>) {
+  const all = { ...useProgress.getState().all, ...entries };
+  const kept = Object.fromEntries(Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 3000));
   try {
     localStorage.setItem(KEY, JSON.stringify(kept));
   } catch {

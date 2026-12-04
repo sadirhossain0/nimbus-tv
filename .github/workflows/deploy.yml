@@ -30,6 +30,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+        env:
+          # Trakt's Client ID identifies the app and isn't secret (it's in every request).
+          VITE_TRAKT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

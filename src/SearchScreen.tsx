@@ -5,6 +5,7 @@
  */
 import {
   LayersRounded,
+  SyncAltRounded,
   AddRounded, AnimationRounded, AutoFixHighRounded, BackupRounded, CloudSyncRounded, CollectionsBookmarkRounded, DownloadDoneRounded, EventRounded, InfoOutlined, LiveTvRounded,
   LogoutRounded, MovieRounded, PaletteRounded, PlayCircleRounded, SearchRounded, SkipNextRounded, SmartToyRounded, SyncRounded,
   SystemUpdateRounded,
@@ -21,13 +22,14 @@ import { go, section } from "./nav";
 import { openTitle } from "./Peek";
 import { libraryGenres, searchEpisodes, searchTitles, type SearchInfo } from "./search";
 import { type Person, tmdbOn, useTmdb } from "./tmdb";
+import { traktAvailable } from "./trakt";
 import { PersonChip } from "./info";
 import { Card, GUTTER, progressOf, titleMeta } from "./ui";
 
 // ---- settings and actions -------------------------------------------------------------------
 
 /** Settings cards: id `tv-setting-<key>` on the Settings page. */
-export type SettingKey = "account" | "player" | "skips" | "sort" | "versions" | "tmdb" | "appearance" | "backup" | "updates" | "bot";
+export type SettingKey = "account" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "appearance" | "backup" | "updates" | "bot";
 export const settingDomId = (k: SettingKey) => `tv-setting-${k}`;
 
 interface Item extends Entry {
@@ -50,6 +52,7 @@ const SETTINGS: Item[] = [
   setting("player", "Video player", ["device player", "web player", "hevc", "mkv", "audio tracks"], <PlayCircleRounded />, nativePlayerExists),
   setting("skips", "Skip intro & credits", ["skip intro", "skip credits", "autoplay", "next episode", "play next"], <SkipNextRounded />),
   setting("sort", "Sorting downloads", ["auto sort", "organize", "unsorted", "file downloads"], <AutoFixHighRounded />),
+  setting("trakt", "Trakt", ["trakt", "scrobble", "watched history", "sync watched", "watchlist", "trakt.tv"], <SyncAltRounded />, traktAvailable),
   setting("tmdb", "Movie & show info", ["tmdb", "posters", "artwork", "api key", "metadata", "cast", "ratings"], <InfoOutlined />),
   setting("appearance", "Appearance", ["layout", "home style", "spotlight", "library", "tonight", "classic", "theme"], <PaletteRounded />),
   setting("backup", "Backup & restore", ["export settings", "import settings", "back up", "restore"], <BackupRounded />),

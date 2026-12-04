@@ -21,7 +21,7 @@ import type { CloudFile } from "@core/types";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { imageUrl } from "./art";
 import { useTitle } from "./data";
-import { copiesOf, episodeLabel, findVideo, fmtTime, isStarted, versionKey, type Asset, type Title, type Video } from "./model";
+import { copiesOf, episodeLabel, findVideo, fmtTime, isFinished, isStarted, versionKey, type Asset, type Title, type Video } from "./model";
 import { back, replace } from "./nav";
 import { NativeMedia, nativePlayerAvailable } from "./nativeMedia";
 import { saveLocalProgress } from "./progress";
@@ -30,6 +30,7 @@ import { OFFSET_STEP, clampOffset, offsetLabel, saveSubOffset, shiftVtt, subOffs
 import { creditsSure, skipsFor, useSkipPrefs } from "./skips";
 import { ACCENT } from "./theme";
 import { canHevc, chooseVersion } from "./versionChoice";
+import { scrobbler } from "./trakt";
 import { pickVersion, versionInfo } from "./versions";
 import {
   SLEEP_CHOICES, audioKey, noteAutoplay, noteInteraction, notePlayerOpened, pickAudio, saveShowLang, setSleep, shouldAsk, showLang, sleepLabel, useSleep,
@@ -287,6 +288,9 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   };
 
   // ---- progress: on this device every few seconds, in Telegram now and then ------------
+  // Trakt: start / pause / stop for this playback (when connected and scrobbling is on).
+  const scrobble = useMemo(() => scrobbler(t, v), [v.file.key]);
+  const pctOf = (el: any) => (el?.duration ? (positionToSave(el) / el.duration) * 100 : 0);
   const saveRemote = (force = false) => {
     const el = media();
     if (!el || !el.duration || !isFinite(el.duration)) return;
@@ -342,16 +346,19 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       }
       setPlaying(true);
       poke();
+      scrobble.playing(pctOf(el));
     };
     const onPause = () => {
       setPlaying(false);
       setUi(true);
       if (el.duration) saveLocalProgress(v.file.key, positionToSave(el), el.duration);
       saveRemote(true);
+      if (!el.ended) scrobble.paused(pctOf(el));
     };
     const onEnded = () => {
       saveLocalProgress(v.file.key, el.duration, el.duration);
       saveRemote(true);
+      scrobble.stopped(100);
       if (useSleep.getState().end) {
         // The sleep timer was set for the end of this episode (or movie).
         setSleep(null);
@@ -389,6 +396,10 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
         saveLocalProgress(v.file.key, positionToSave(el), el.duration);
         saveRemote(true);
       }
+      // Trakt counts a stop from 80% as watched: say "stop" only when it's finished here too, so a
+      // film left at 85% (no credits found) keeps its place on both sides.
+      if (el.duration && isFinished({ t: positionToSave(el), d: el.duration, at: 0 })) scrobble.stopped(pctOf(el));
+      else scrobble.paused(pctOf(el));
       el.removeEventListener("loadedmetadata", onMeta);
       el.removeEventListener("timeupdate", onTime);
       el.removeEventListener("play", onPlay);

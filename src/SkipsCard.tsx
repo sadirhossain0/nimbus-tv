@@ -6,7 +6,7 @@ import { useTitles } from "./data";
 import { setSkipPref, useSkipPrefs } from "./skips";
 import { STILL_AFTER } from "./watchPrefs";
 
-function Toggle({ on, label, sub, testid, onClick }: { on: boolean; label: string; sub: string; testid: string; onClick: () => void }) {
+export function Toggle({ on, label, sub, testid, onClick }: { on: boolean; label: string; sub: string; testid: string; onClick: () => void }) {
   return (
     <Button data-nav data-testid={testid} aria-pressed={on} onClick={onClick} startIcon={on ? <CheckBoxRounded /> : <CheckBoxOutlineBlankRounded />}
       sx={{ display: "flex", justifyContent: "flex-start", alignItems: "flex-start", textAlign: "left", width: "100%", color: "text.primary", py: 1.25, px: 1.5, borderRadius: 2,

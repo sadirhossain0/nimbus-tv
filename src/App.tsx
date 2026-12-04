@@ -18,6 +18,8 @@ import { Search } from "./SearchScreen";
 import { PersonPage } from "./PersonScreen";
 import { CollectionPage, CollectionsPage } from "./Collections";
 import { VersionsPage } from "./VersionScreens";
+import { autoSyncTrakt } from "./trakt";
+import { useTmdb } from "./tmdb";
 import { UpcomingPage } from "./Upcoming";
 import { PeekSheet } from "./Peek";
 import { focusFirst, installSpatialNav } from "./spatial";
@@ -155,6 +157,9 @@ function Shell() {
   useAutoArt(titles, true);
   useAutoSkips(titles, true);
   useAutoSort(titles);
+  // Trakt: synced when the app opens (once TMDB has matched some titles).
+  const tmdbVersion = useTmdb((s) => s.version);
+  useEffect(() => autoSyncTrakt(titles), [titles, tmdbVersion]);
   const route = stack[stack.length - 1];
   const wide = useWide();
   const player = route.name === "player" ? route : null;

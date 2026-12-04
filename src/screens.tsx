@@ -32,6 +32,8 @@ import { openTitle } from "./Peek";
 import { CollectionRow, CollectionsRow } from "./Collections";
 import { AiringLine, UpcomingRow } from "./Upcoming";
 import { EpisodeVersions, VersionsCard, VersionsSection } from "./VersionScreens";
+import { TraktCard, WatchlistButton, WatchlistRow } from "./TraktCard";
+import { disconnectTrakt } from "./trakt";
 
 export function playTitle(t: Title, fromStart = false) {
   const up = nextUp(t);
@@ -90,6 +92,7 @@ export function Home() {
           </Row>
         )}
         <UpcomingRow titles={titles} />
+        <WatchlistRow />
         <Row title="Recently added" testid="row-recent">
           {titles.slice(0, 20).map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
         </Row>
@@ -263,6 +266,7 @@ export function TitlePage({ id }: { id: string }) {
           {t.cat === "unsorted" && <Button data-nav data-testid="sort-open" onClick={() => go({ name: "sort" })} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Sort downloads</Button>}
           <Button data-nav startIcon={<DeleteOutlineRounded />} onClick={() => setConfirm(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Remove</Button>
           <DownloadButton title={t} videos={t.kind === "movie" ? t.videos : eps} label={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all episodes") : undefined} />
+          <WatchlistButton title={t} />
           {tmdbOn() && t.cat !== "unsorted" && <Button data-nav data-testid="find-info-button" startIcon={<SearchRounded />} onClick={() => setFinding(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>{info ? "Wrong info?" : "Find info"}</Button>}
           {subs && <Chip icon={<SubtitlesRounded />} label="Subtitles" variant="outlined" sx={{ alignSelf: "center" }} />}
         </Box>
@@ -439,13 +443,14 @@ export function SettingsPage({ focus }: { focus?: string }) {
       ))}
       <Box id={settingDomId("account")} sx={{ display: "flex", gap: 1.5, mt: 3, flexWrap: "wrap" }}>
         <Button data-nav data-nav-autofocus variant="outlined" onClick={() => sync()} disabled={syncing}>{syncing ? "Syncing…" : "Sync now"}</Button>
-        <Button data-nav color="error" variant="outlined" startIcon={<LogoutRounded />} onClick={() => logout()}>{demo ? "Leave demo" : "Log out"}</Button>
+        <Button data-nav color="error" variant="outlined" startIcon={<LogoutRounded />} onClick={() => { disconnectTrakt(); logout(); }}>{demo ? "Leave demo" : "Log out"}</Button>
       </Box>
       <Box id={settingDomId("player")}><PlayerCard /></Box>
       <Box id={settingDomId("skips")}><SkipsCard /></Box>
       <Box id={settingDomId("sort")}><SortCard /></Box>
       <Box id={settingDomId("versions")}><VersionsCard /></Box>
       <Box id={settingDomId("tmdb")}><TmdbCard /></Box>
+      <Box id={settingDomId("trakt")}><TraktCard /></Box>
       <Box id={settingDomId("appearance")}><AppearanceCard /></Box>
       <Box id={settingDomId("backup")}><BackupCard /></Box>
       <Box id={settingDomId("updates")}><UpdateCard /></Box>
