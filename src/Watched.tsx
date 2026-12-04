@@ -15,13 +15,14 @@ import { syncTrakt, traktOn, useTrakt } from "./trakt";
 let queue: Promise<unknown> = Promise.resolve();
 let traktTimer: ReturnType<typeof setTimeout> | undefined;
 /**
- * Marks not in Telegram yet (made offline, or the edit failed), by file: sent when the app is back
- * online, also after a restart. One older than what Telegram already has (another device watched
- * since) is dropped, not sent.
+ * Marks not in Telegram yet, by file: kept on the device (also over a restart) and sent once the
+ * library has been synced with Telegram, so they're compared with what's there now: one older than
+ * Telegram's (another device watched since) is dropped, not sent. A failed edit waits for the next
+ * sync (Sync now, or the next start).
  */
 type Wp = [number, number, number];
 const PENDING_KEY = `${NS}-watch-pending`;
-const pending: Record<string, Wp> = (() => {
+let pending: Record<string, Wp> = (() => {
   try {
     return JSON.parse(localStorage.getItem(PENDING_KEY) || "{}");
   } catch {
@@ -35,6 +36,11 @@ const keep = () => {
     /* storage full: still kept in memory */
   }
 };
+const done = (key: string, wp: Wp) => {
+  if (pending[key] !== wp) return;
+  delete pending[key];
+  keep();
+};
 
 function send(key: string, wp: Wp) {
   pending[key] = wp;
@@ -42,32 +48,31 @@ function send(key: string, wp: Wp) {
   queue = queue
     .then(async () => {
       if (pending[key] !== wp) return; // a newer mark for this video is on its way
-      const { offline, backend, files } = useLibrary.getState();
-      if (offline || !backend) return;
+      const { offline, backend, files, lastSync } = useLibrary.getState();
+      // Not before a sync: until then the list is the one saved on this device, maybe out of date.
+      if (offline || !backend || !lastSync) return;
       const file = files.find((f) => f.key === key);
-      if (!file) return; // not loaded yet (or gone): kept until it is
+      if (!file) return done(key, wp); // deleted since
       // Played here since the mark (and not saved there yet)? Then that is what goes.
       const local = useProgress.getState().all[key];
       const out: Wp = local && local.at > wp[2] ? [local.t, local.d, local.at] : wp;
       const there = file.parts[0]?.meta?.wp;
       if (!there || there[2] < out[2]) await saveWatchProgress(file, out);
-      if (pending[key] === wp) {
-        delete pending[key];
-        keep();
-      }
+      done(key, wp);
     })
     .catch(() => {});
 }
 
-const flush = () => {
-  for (const [key, wp] of Object.entries(pending)) send(key, wp);
-};
 useLibrary.subscribe((s, prev) => {
-  if (!Object.keys(pending).length || !s.backend || s.offline) return;
-  // back online, signed in, or the library just loaded
-  if (prev.offline || !prev.backend || (!prev.files.length && s.files.length)) flush();
+  if (!s.backend && prev.backend) {
+    // signed out: these were for that account's files
+    pending = {};
+    keep();
+    return;
+  }
+  // a sync just finished: the list is what Telegram has now
+  if (s.lastSync > prev.lastSync && s.backend && !s.offline) for (const [key, wp] of Object.entries(pending)) send(key, wp);
 });
-window.addEventListener("online", () => Object.keys(pending).length && flush());
 
 export function setWatched(videos: Video[], on: boolean) {
   // Only what changes: finished ones stay as they were; unwatched clears anything started or finished.
