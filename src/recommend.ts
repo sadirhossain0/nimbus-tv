@@ -123,7 +123,8 @@ export function useMoreLikeThis(t: Title | undefined): Title[] {
 export function useBecauseYouWatched(titles: Title[], rows = 2): { seed: Title; list: Title[] }[] {
   const feats = useFeatures(titles);
   return useMemo(() => {
-    const seeds = titles.filter((t) => t.lastWatched && feats.has(t.id)).sort((a, b) => b.lastWatched - a.lastWatched);
+    // The last few watched (a big library with years of history isn't compared title by title).
+    const seeds = titles.filter((t) => t.lastWatched && feats.has(t.id)).sort((a, b) => b.lastWatched - a.lastWatched).slice(0, 8);
     const out: { seed: Title; list: Title[] }[] = [];
     const used = new Set<string>();
     for (const seed of seeds) {
