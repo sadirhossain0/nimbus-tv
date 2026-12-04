@@ -40,10 +40,14 @@ export function TrackOption({ label, on, onClick, autoFocus, detail, disabled }:
       sx={{ display: "flex", width: "100%", justifyContent: "flex-start", alignItems: detail ? "flex-start" : "center", gap: 1.5, px: 1.5, py: 1.25, borderRadius: 2, fontSize: 18, fontWeight: on ? 800 : 500, textAlign: "left",
         "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.1)", outline: "2px solid #fff" }, "&.Mui-disabled": { opacity: 0.5 } }}>
       <Box sx={{ width: 24, flexShrink: 0, display: "grid", placeItems: "center" }}>{on && <CheckRounded />}</Box>
-      <Box sx={{ minWidth: 0 }}>
-        {label}
-        {detail && <Box sx={{ fontSize: 14, fontWeight: 500, color: "rgba(255,255,255,0.65)", mt: 0.25, overflowWrap: "anywhere" }}>{detail}</Box>}
-      </Box>
+      {detail ? (
+        <Box sx={{ minWidth: 0 }}>
+          {label}
+          <Box sx={{ fontSize: 14, fontWeight: 500, color: "rgba(255,255,255,0.65)", mt: 0.25, overflowWrap: "anywhere" }}>{detail}</Box>
+        </Box>
+      ) : (
+        label
+      )}
     </ButtonBase>
   );
 }
