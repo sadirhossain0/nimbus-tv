@@ -11,7 +11,7 @@ import { openTitle } from "./Peek";
 import { playVideo } from "./screens";
 import { refreshAiring, useInfo, useTmdb } from "./tmdb";
 import { Card, GUTTER, Row } from "./ui";
-import { type AirEntry, airLabel, localToday, upcoming } from "./upcoming";
+import { type AirEntry, airLabel, localToday, upcoming } from "./airing";
 
 export function useUpcoming(titles: Title[]) {
   const matches = useTmdb((s) => s.matches);
