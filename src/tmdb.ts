@@ -35,11 +35,21 @@ export interface Info {
   /** Director and writers (movies), creators (shows). */
   crew?: Person[];
   seasons?: number;
+  /** Movies: the collection it belongs to ("The Dark Knight Collection"). */
+  collection?: { id: number; name: string; poster?: string; backdrop?: string };
+  /** Shows: "Returning Series", "Ended"… and the latest and next episode (TMDB gives one of each). */
+  status?: string;
+  last?: Air;
+  next?: Air;
   at: number;
   /** Format of the cached entry; older ones are fetched again. */
   v?: number;
 }
-const INFO_V = 2;
+/** An episode's air date (YYYY-MM-DD, as TMDB gives it). */
+export interface Air { s: number; e: number; name: string; date: string; still?: string }
+const INFO_V = 3;
+/** Shows still being made: their next episode date can change, so they're looked up again daily. */
+export const AIRING = ["Returning Series", "In Production", "Planned", "Pilot"];
 
 /** Someone's page: who they are and what they're known for. */
 export interface PersonInfo {
@@ -55,6 +65,8 @@ export interface PersonInfo {
   at: number;
 }
 export interface Credit { type: Kind; id: number; title: string; year?: number; poster?: string; backdrop?: string; role?: string; votes: number }
+/** A collection of films (TMDB's "The Dark Knight Collection"), its parts in release order. */
+export interface CollectionInfo { id: number; name: string; overview: string; poster?: string; backdrop?: string; parts: (Credit & { date?: string })[]; at: number }
 export interface Episode { e: number; name: string; overview: string; still?: string; runtime?: number }
 
 export const img = (path: string | null | undefined, size: "w185" | "w300" | "w500" | "w780" | "w1280" | "original") =>
@@ -117,11 +129,37 @@ function savedMatch(t: Title): Match | undefined {
   return undefined;
 }
 
+const airOf = (a: any): Air | undefined =>
+  a?.air_date ? { s: a.season_number, e: a.episode_number, name: a.name || "", date: a.air_date, still: a.still_path || undefined } : undefined;
+
+/** Kept a week; shows still airing a day, or until their next episode's date has come. */
+function fresh(i: Info) {
+  if (i.v !== INFO_V) return false;
+  const age = Date.now() - i.at;
+  if (i.type === "tv" && i.status && AIRING.includes(i.status)) {
+    const today = new Date();
+    const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    return age < DAY && !(i.next && i.next.date <= ymd);
+  }
+  return age < 7 * DAY;
+}
+
+/**
+ * A title's info, from the device when it's fresh enough. When it can't be looked up again
+ * (offline, TMDB down), the older copy is used rather than nothing.
+ */
 export async function loadInfo(m: Match): Promise<Info> {
   const k = `i:${m.type}:${m.id}`;
   const hit = useTmdb.getState().info[`${m.type}:${m.id}`] || ((await get(k, store).catch(() => undefined)) as Info | undefined);
-  if (hit && hit.v === INFO_V && Date.now() - hit.at < 7 * DAY) return hit;
-  const d: any = await api(`/${m.type}/${m.id}`, { append_to_response: "credits" });
+  if (hit && fresh(hit)) return hit;
+  let d: any;
+  try {
+    d = await api(`/${m.type}/${m.id}`, { append_to_response: "credits" });
+  } catch (e) {
+    if (hit) return hit;
+    throw e;
+  }
+  const bc = d.belongs_to_collection;
   const info: Info = {
     type: m.type, id: m.id, title: d.title || d.name, year: Number((d.release_date || d.first_air_date || "").slice(0, 4)) || undefined,
     overview: d.overview || "", rating: d.vote_count > 20 ? Math.round(d.vote_average * 10) / 10 : undefined,
@@ -129,11 +167,40 @@ export async function loadInfo(m: Match): Promise<Info> {
     poster: d.poster_path || undefined, backdrop: d.backdrop_path || undefined, seasons: d.number_of_seasons,
     cast: (d.credits?.cast || []).slice(0, 14).map((c: any) => ({ id: c.id, name: c.name, character: c.character || undefined, photo: c.profile_path || undefined })),
     crew: crewOf(m.type, d),
+    collection: bc?.id ? { id: bc.id, name: bc.name, poster: bc.poster_path || undefined, backdrop: bc.backdrop_path || undefined } : undefined,
+    status: m.type === "tv" ? d.status || undefined : undefined,
+    last: m.type === "tv" ? airOf(d.last_episode_to_air) : undefined,
+    next: m.type === "tv" ? airOf(d.next_episode_to_air) : undefined,
     at: Date.now(),
     v: INFO_V,
   };
   set(k, info, store).catch(() => {});
   return info;
+}
+
+/** A film collection and all its parts (the title page's collection row, the collection page). */
+export async function loadCollection(id: number): Promise<CollectionInfo> {
+  const k = `c:${id}`;
+  const hit = (await get(k, store).catch(() => undefined)) as CollectionInfo | undefined;
+  if (hit && Date.now() - hit.at < 7 * DAY) return hit;
+  let d: any;
+  try {
+    d = await api(`/collection/${id}`);
+  } catch (e) {
+    if (hit) return hit;
+    throw e;
+  }
+  const parts = (d.parts || [])
+    .filter((p: any) => !p.adult)
+    .map((p: any) => ({
+      type: "movie" as const, id: p.id, title: p.title || p.name, date: p.release_date || undefined,
+      year: Number((p.release_date || "").slice(0, 4)) || undefined, poster: p.poster_path || undefined, backdrop: p.backdrop_path || undefined, votes: p.vote_count || 0,
+    }))
+    // In release order; films without a date yet go last.
+    .sort((a: any, b: any) => (a.date || "9999").localeCompare(b.date || "9999"));
+  const c: CollectionInfo = { id, name: d.name, overview: d.overview || "", poster: d.poster_path || undefined, backdrop: d.backdrop_path || undefined, parts, at: Date.now() };
+  set(k, c, store).catch(() => {});
+  return c;
 }
 
 const CREW_JOBS = ["Director", "Screenplay", "Writer", "Novel", "Story"];
@@ -243,6 +310,26 @@ export function useInfo(t: Title | undefined): Info | undefined {
   }, [t?.id, on]);
   // Switched off (or the key was refused): show only the app's own pictures and names.
   return on ? info : undefined;
+}
+
+/**
+ * Shows still airing: look up their latest and next episode again when it's due (the calendar
+ * page opens), even when the app has been open for days.
+ */
+export async function refreshAiring(titles: Title[]) {
+  if (!tmdbOn()) return;
+  const st = useTmdb.getState();
+  await Promise.all(titles.filter((t) => t.kind === "show").map(async (t) => {
+    const m = st.matches[t.id];
+    const old = m ? st.info[`${m.type}:${m.id}`] : undefined;
+    if (!m || m.type !== "tv" || !old || fresh(old)) return;
+    try {
+      const info = await slot(() => loadInfo(m));
+      useTmdb.setState((s) => ({ info: { ...s.info, [`tv:${m.id}`]: info }, version: s.version + 1 }));
+    } catch {
+      /* offline: the older dates stay */
+    }
+  }));
 }
 
 /** Look up every title in the background (Home). */

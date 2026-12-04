@@ -4,7 +4,7 @@
  * the remote: Down from the search field goes to the first result.
  */
 import {
-  AddRounded, AnimationRounded, AutoFixHighRounded, BackupRounded, CloudSyncRounded, DownloadDoneRounded, InfoOutlined, LiveTvRounded,
+  AddRounded, AnimationRounded, AutoFixHighRounded, BackupRounded, CloudSyncRounded, CollectionsBookmarkRounded, DownloadDoneRounded, EventRounded, InfoOutlined, LiveTvRounded,
   LogoutRounded, MovieRounded, PaletteRounded, PlayCircleRounded, SearchRounded, SkipNextRounded, SmartToyRounded, SyncRounded,
   SystemUpdateRounded,
 } from "@mui/icons-material";
@@ -19,7 +19,7 @@ import { nativePlayerExists } from "./nativeMedia";
 import { go, section } from "./nav";
 import { openTitle } from "./Peek";
 import { libraryGenres, searchEpisodes, searchTitles, type SearchInfo } from "./search";
-import { type Person, useTmdb } from "./tmdb";
+import { type Person, tmdbOn, useTmdb } from "./tmdb";
 import { PersonChip } from "./info";
 import { Card, GUTTER, progressOf, titleMeta } from "./ui";
 
@@ -64,6 +64,8 @@ const ACTIONS: Item[] = [
   act("series", "TV Series", ["shows", "all shows", "series"], <LiveTvRounded />, () => section({ name: "browse", cat: "series" })),
   act("anime", "Anime", ["all anime"], <AnimationRounded />, () => section({ name: "browse", cat: "anime" })),
   act("unsorted", "Unsorted videos", ["not sorted", "other videos"], <MovieRounded />, () => go({ name: "browse", cat: "unsorted" })),
+  act("upcoming", "New & coming up", ["new episodes", "coming soon", "calendar", "schedule", "airing", "upcoming", "next episode", "release dates"], <EventRounded />, () => go({ name: "upcoming" }), tmdbOn),
+  act("collections", "Collections", ["movie series", "franchise", "saga", "box set", "film series"], <CollectionsBookmarkRounded />, () => go({ name: "collections" }), tmdbOn),
   act("sort", "Sort downloads", ["file downloads", "organize", "unsorted"], <AutoFixHighRounded />, () => go({ name: "sort" })),
   act("add", "Add movies & shows", ["upload", "add media", "import", "add videos"], <AddRounded />, () => section({ name: "add" })),
   act("downloads", "Downloads", ["offline", "saved on this device", "watch offline"], <DownloadDoneRounded />, () => section({ name: "downloads" })),

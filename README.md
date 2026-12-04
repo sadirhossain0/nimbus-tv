@@ -72,6 +72,14 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
 - **Cast & crew:** a title's director and writers (a show's creators) and its cast, with their
   roles. Pick a person to see what of theirs is in your library and what else they're known for;
   People also come up in Search ("dicaprio").
+- **Collections:** a movie that's part of a series (Batman Begins, The Dark Knight…) shows the
+  whole collection in release order on its page, with the ones you have marked; the others show
+  what they're about. Movies → Collections lists them, and Home has a row when you have two or more.
+- **New & coming up:** when your shows' newest episodes came out and when the next ones air, from
+  TMDB: a row on Home, a page (TV Series → New & coming up, or search "coming up"), and a line on
+  each show's page ("Next episode: S2:E5 · Friday"). An episode out but not in your library yet is
+  pointed out. TMDB gives the latest and the next episode of each show; shows still airing are
+  looked up again every day.
 - **The gist first, like Netflix:** on a phone or tablet, tapping a poster slides up a sheet with
   its picture, what it's about, who's in it, Play and More info; Back closes it. Titles on a
   person's page that aren't in your library show the same on every screen.
@@ -235,6 +243,8 @@ src/
   SearchScreen.tsx, search.ts   Search: titles, episodes, people, settings and shortcuts
   PersonScreen.tsx  a person's page: their titles in your library and what else they're known for
   Peek.tsx       the gist sheet: picture, description, cast, Play
+  Collections.tsx  film collections: the movie page row, collection pages, Home row
+  Upcoming.tsx   New & coming up (page, Home row, a show's next episode); upcoming.ts works out the dates
   layouts.tsx    Home layouts: Spotlight, Library, Tonight, and the Appearance setting
   skips.ts       finding intros and credits: chapters, picture fingerprints, comparing episodes
   autoskips.ts   background fingerprinting and detection

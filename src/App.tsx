@@ -16,6 +16,8 @@ import { Player } from "./Player";
 import { Browse, Downloads, Home, SettingsPage, TitlePage } from "./screens";
 import { Search } from "./SearchScreen";
 import { PersonPage } from "./PersonScreen";
+import { CollectionPage, CollectionsPage } from "./Collections";
+import { UpcomingPage } from "./Upcoming";
 import { PeekSheet } from "./Peek";
 import { focusFirst, installSpatialNav } from "./spatial";
 import { ACCENT, theme } from "./theme";
@@ -125,6 +127,12 @@ function Screen({ route }: { route: Route }) {
       return <Search />;
     case "person":
       return <PersonPage id={route.id} label={route.label} />;
+    case "collection":
+      return <CollectionPage id={route.id} label={route.label} />;
+    case "collections":
+      return <CollectionsPage />;
+    case "upcoming":
+      return <UpcomingPage />;
     case "settings":
       return <SettingsPage focus={route.focus} />;
     case "add":

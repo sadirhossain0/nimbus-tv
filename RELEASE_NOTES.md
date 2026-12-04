@@ -1,6 +1,9 @@
 **Nimbus TV 1.5.0** (not released yet)
 - **Search everything:** find titles by name, year, genre or actor ("comedy 2019", "cillian murphy"), episodes by number or name ("office s2e3", "2x03", "ozymandias") that play straight away, and settings and shortcuts ("skip intro", "sign out", "sort downloads"). With the remote, Down from the search field goes to the results. With nothing typed, Search offers your library's genres.
 - **Cast & crew:** title pages list the director and writers (a show's creators) before the cast, with each actor's role. Pick someone to open their page: who they are, what of theirs is in your library, and what else they're known for. People come up in Search too ("dicaprio"), and genres match across films and shows ("science fiction" finds shows filed under "Sci-Fi & Fantasy").
+- **Collections:** a movie from a series shows the whole collection on its page, in release order, with the ones you have marked (the others show what they're about). Movies → Collections lists them, with a row on Home.
+- **New & coming up:** when your shows' new episodes came out and when the next ones air, on Home, on its own page (TV Series → New & coming up) and on each show's page. An episode that's out but not in your library yet is pointed out.
+- Movie and show info stays when TMDB can't be reached, instead of disappearing until it can.
 - **Each show keeps its languages:** pick Japanese audio and English subtitles for an anime once, and its other episodes start that way (on this device). Other titles start with the last subtitle language you used.
 - **Sleep timer** in the player's panel: 15 minutes to 1½ hours, or the end of the episode or movie. It pauses and dims the screen ("Good night. Your place is saved."), and keeps running into the next episode.
 - **"Are you still watching?"** after 3 episodes in a row with no one touching the remote, so a show doesn't play all night. Switch it off in Settings → Skip intro & credits.

@@ -1,5 +1,5 @@
 import {
-  AddRounded, CheckCircleRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
+  AddRounded, CheckCircleRounded, CollectionsBookmarkRounded, EventRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
   ReplayRounded, SearchRounded, SubtitlesRounded,
 } from "@mui/icons-material";
 import {
@@ -29,6 +29,8 @@ import { ACCENT } from "./theme";
 import { Card, GUTTER, Hero, Img, ProgressLine, Row, progressOf, titleMeta } from "./ui";
 import { type SettingKey, settingDomId } from "./SearchScreen";
 import { openTitle } from "./Peek";
+import { CollectionRow, CollectionsRow } from "./Collections";
+import { AiringLine, UpcomingRow } from "./Upcoming";
 
 export function playTitle(t: Title, fromStart = false) {
   const up = nextUp(t);
@@ -86,6 +88,7 @@ export function Home() {
             ))}
           </Row>
         )}
+        <UpcomingRow titles={titles} />
         <Row title="Recently added" testid="row-recent">
           {titles.slice(0, 20).map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
         </Row>
@@ -97,6 +100,7 @@ export function Home() {
             </Row>
           ) : null;
         })}
+        <CollectionsRow />
         <GenreRows titles={titles.filter((t) => t.cat !== "unsorted")} />
         {unsorted.length > 0 && (
           <Row title="Unsorted · from your downloads" testid="row-unsorted">
@@ -152,6 +156,8 @@ export function Browse({ cat }: { cat: Cat }) {
           <Chip key={s} data-nav clickable label={{ added: "Recently added", name: "A–Z", year: "Year" }[s]} onClick={() => setSort(s)}
             color={sort === s ? "primary" : "default"} variant={sort === s ? "filled" : "outlined"} sx={{ "&:focus-visible": { outline: "3px solid #fff" } }} />
         ))}
+        {tmdbOn() && cat === "movies" && <Button data-nav data-testid="browse-collections" startIcon={<CollectionsBookmarkRounded />} onClick={() => go({ name: "collections" })}>Collections</Button>}
+        {tmdbOn() && (cat === "series" || cat === "anime") && <Button data-nav data-testid="browse-upcoming" startIcon={<EventRounded />} onClick={() => go({ name: "upcoming" })}>New & coming up</Button>}
         {cat !== "unsorted" && <Button data-nav startIcon={<AddRounded />} onClick={() => go({ name: "add", cat })}>Add</Button>}
       </Box>
       {cat === "unsorted" && <Box sx={{ mx: { xs: -2, md: "-4vw" } }}><SortBanner /></Box>}
@@ -257,6 +263,7 @@ export function TitlePage({ id }: { id: string }) {
           {tmdbOn() && t.cat !== "unsorted" && <Button data-nav data-testid="find-info-button" startIcon={<SearchRounded />} onClick={() => setFinding(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>{info ? "Wrong info?" : "Find info"}</Button>}
           {subs && <Chip icon={<SubtitlesRounded />} label="Subtitles" variant="outlined" sx={{ alignSelf: "center" }} />}
         </Box>
+        {t.kind === "show" && <AiringLine title={t} />}
         <Overview title={t} />
 
         {t.kind === "show" && (
@@ -278,6 +285,7 @@ export function TitlePage({ id }: { id: string }) {
             <Typography variant="body2">File: {t.videos[0].file.name}</Typography>
           </Box>
         )}
+        {t.kind === "movie" && <CollectionRow title={t} />}
         <CastRow title={t} />
       </Box>
       <FindInfo title={t} open={finding} onClose={() => setFinding(false)} />
