@@ -13,6 +13,7 @@ import { titleVideo, useVideoPicture } from "./art";
 import { downloadedOf } from "./downloads";
 import { infoLine } from "./info";
 import { allVideos, CATS, copiesOf, type Title, type Video, continueWatching, episodeLabel, fmtDuration, isFinished, nextUp, runtimeOf, titleWatched } from "./model";
+import { useMyList } from "./mylist";
 import { go } from "./nav";
 import { openTitle as peekOrOpen } from "./Peek";
 import { playTitle, playVideo } from "./screens";
@@ -87,24 +88,27 @@ function Chips<K extends string>({ items, value, onChange, testid }: { items: { 
 
 // ---- Spotlight ----------------------------------------------------------------------------------
 
-type SpotFilter = "all" | "continue" | "new" | "movies" | "series" | "anime" | "downloaded";
+type SpotFilter = "all" | "continue" | "mylist" | "new" | "movies" | "series" | "anime" | "downloaded";
 
 export function SpotlightHome({ titles }: { titles: Title[] }) {
   const cont = useMemo(() => continueWatching(titles), [titles]);
   const keys = useOffline((s) => s.keys);
+  const mine = useMyList(titles);
   const [filter, setFilter] = useState<SpotFilter>(cont.length ? "continue" : "all");
   const list = useMemo(() => {
     if (filter === "continue") return cont.map((c) => c.title);
+    if (filter === "mylist") return mine;
     if (filter === "new") return [...titles].sort((a, b) => b.added - a.added).slice(0, 30);
     if (filter === "downloaded") return downloadedOf(titles, keys).map((d) => d.title);
     if (filter === "movies" || filter === "series" || filter === "anime") return titles.filter((t) => t.cat === filter);
     return titles;
-  }, [filter, titles, cont, keys]);
+  }, [filter, titles, cont, keys, mine]);
   const [selId, setSelId] = useState<string>(() => (cont[0]?.title || titles[0]).id);
   const sel = titles.find((t) => t.id === selId) || list[0] || titles[0];
   const { url, fallback, info } = usePicture(sel, nextUp(sel).video, true);
   const chips: { key: SpotFilter; label: string }[] = [
     ...(cont.length ? [{ key: "continue" as const, label: `Continue ${cont.length}` }] : []),
+    ...(mine.length || filter === "mylist" ? [{ key: "mylist" as const, label: `My List ${mine.length}` }] : []),
     { key: "all", label: `All ${titles.length}` },
     { key: "new", label: "New" },
     ...CATS.filter((c) => titles.some((t) => t.cat === c.key)).map((c) => ({ key: c.key as SpotFilter, label: c.label })),
@@ -236,6 +240,7 @@ export function LibraryHome({ titles }: { titles: Title[] }) {
   const keys = useOffline((s) => s.keys);
   const genres = useGenres(titles);
   const cont = useMemo(() => new Set(continueWatching(titles).map((c) => c.title.id)), [titles]);
+  const mine = useMyList(titles);
   const [list, setList] = useState<ListKey>("all");
   const [sort, setSort] = useState<"added" | "az" | "year">("added");
   const lists: { key: ListKey; label: string; n: number }[] = [
@@ -243,6 +248,7 @@ export function LibraryHome({ titles }: { titles: Title[] }) {
     ...CATS.map((c) => ({ key: c.key as ListKey, label: c.label, n: titles.filter((t) => t.cat === c.key).length })).filter((x) => x.n),
     ...(titles.some((t) => t.cat === "unsorted") ? [{ key: "unsorted", label: "Unsorted", n: titles.filter((t) => t.cat === "unsorted").length }] : []),
     { key: "continue", label: "Continue watching", n: cont.size },
+    { key: "mylist", label: "My List", n: mine.length },
     { key: "notstarted", label: "Not started", n: titles.filter((t) => !t.lastWatched).length },
     { key: "downloaded", label: "Downloaded", n: downloadedOf(titles, keys).length },
     ...genres.map(([g, ids]) => ({ key: `g:${g}`, label: g, n: ids.size })),
@@ -250,16 +256,19 @@ export function LibraryHome({ titles }: { titles: Title[] }) {
   const shown = useMemo(() => {
     let l = titles;
     if (list === "continue") l = titles.filter((t) => cont.has(t.id));
+    else if (list === "mylist") l = mine;
     else if (list === "notstarted") l = titles.filter((t) => !t.lastWatched);
     else if (list === "downloaded") l = downloadedOf(titles, keys).map((d) => d.title);
     else if (list.startsWith("g:")) l = titles.filter((t) => genres.find(([g]) => `g:${g}` === list)?.[1].has(t.id));
     else if (list !== "all") l = titles.filter((t) => t.cat === list);
     const s = [...l];
+    // My List keeps its own order (the last added first) unless sorted otherwise.
+    if (list === "mylist" && sort === "added") return s;
     if (sort === "az") s.sort((a, b) => a.name.localeCompare(b.name));
     else if (sort === "year") s.sort((a, b) => (b.year || 0) - (a.year || 0));
     else s.sort((a, b) => b.added - a.added);
     return s;
-  }, [titles, list, sort, cont, keys, genres]);
+  }, [titles, list, sort, cont, keys, genres, mine]);
   const [selId, setSelId] = useState<string>(titles[0].id);
   const sel = shown.find((t) => t.id === selId) || shown[0];
   const label = lists.find((l) => l.key === list)?.label || "";
@@ -353,6 +362,8 @@ export function TonightHome({ titles }: { titles: Title[] }) {
   const down = downloadedOf(titles, keys);
   const downSize = down.reduce((n, d) => n + d.videos.reduce((m, v) => m + v.file.size, 0), 0);
   const queue = cont.slice(1, 7);
+  // From My List: what hasn't been started yet.
+  const listed = useMyList(titles).filter((t) => !t.lastWatched).slice(0, wide ? 4 : 3);
   const how = cont.length ? (up.how === "resume" ? "Continue" : "Up next") : "Start something new";
 
   return (
@@ -388,6 +399,13 @@ export function TonightHome({ titles }: { titles: Title[] }) {
             <Section title="Finish a season" testid="tonight-seasons">
               {seasons.map((x) => (
                 <QueueRow key={x.t.id} t={x.t} v={nextUp(x.t).video} sub={`Season ${x.s} · ${x.left} episode${x.left === 1 ? "" : "s"} left${x.secs ? ` · ${fmtDuration(x.secs)}` : ""}`} />
+              ))}
+            </Section>
+          )}
+          {listed.length > 0 && (
+            <Section title="From My List" testid="tonight-mylist">
+              {listed.map((t) => (
+                <QueueRow key={t.id} t={t} v={nextUp(t).video} sub={titleMeta(t)} />
               ))}
             </Section>
           )}

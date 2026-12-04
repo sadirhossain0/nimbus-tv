@@ -11,6 +11,7 @@ import {
   addProfile, AVATARS, chooseProfile, deleteProfile, MAIN, MAX_PROFILES, pinOk, setForKids, switchProfile, updateProfile, useProfiles, type Profile,
 } from "./profiles";
 import { kidsStatus, useKidsRules } from "./kids";
+import { dropMyList } from "./mylist";
 import type { Title } from "./model";
 import { focusFirst } from "./spatial";
 import { useWide } from "./ui";
@@ -115,6 +116,7 @@ function ProfileEditor({ p, onClose }: { p: Profile | null; onClose: () => void 
     setBusy(true);
     try {
       await deleteProfile(p!.id);
+      await dropMyList(p!.id);
       onClose();
     } catch (e) {
       setErr(errText(e));

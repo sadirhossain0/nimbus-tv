@@ -38,6 +38,8 @@ import { TraktCard, WatchlistButton, WatchlistRow } from "./TraktCard";
 import { UploadLinksCard } from "./UploadLinksCard";
 import { SubsOnlineCard } from "./SubsOnlineCard";
 import { KidsButton, ProfilesCard } from "./ProfilesUI";
+import { MyListButton } from "./MyListUI";
+import { useMyList } from "./mylist";
 import { useKid } from "./kids";
 import { disconnectTrakt } from "./trakt";
 
@@ -97,6 +99,7 @@ export function Home() {
             ))}
           </Row>
         )}
+        <MyListRow titles={titles} />
         <UpcomingRow titles={titles} />
         <WatchlistRow />
         <Row title="Recently added" testid="row-recent">
@@ -119,6 +122,17 @@ export function Home() {
         )}
       </Box>
     </Box>
+  );
+}
+
+/** Home: the watching profile's My List. */
+function MyListRow({ titles }: { titles: Title[] }) {
+  const list = useMyList(titles);
+  if (!list.length) return null;
+  return (
+    <Row title="My List" testid="row-mylist">
+      {list.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} progress={progressOf(nextUp(t).video)} />)}
+    </Row>
   );
 }
 
@@ -268,6 +282,7 @@ export function TitlePage({ id }: { id: string }) {
       <Box sx={{ px: GUTTER, mt: 1 }}>
         <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", mb: 3 }}>
           {up.how === "resume" && <Button data-nav startIcon={<ReplayRounded />} onClick={() => playVideo(t, up.video, true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Start over</Button>}
+          <MyListButton title={t} />
           {!kid && t.cat === "unsorted" && <Button data-nav data-testid="sort-title" startIcon={<DriveFileMoveRounded />} onClick={() => setMoving(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Move to Movies / Series / Anime</Button>}
           {!kid && t.cat === "unsorted" && <Button data-nav data-testid="sort-open" onClick={() => go({ name: "sort" })} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Sort downloads</Button>}
           {!kid && <Button data-nav startIcon={<DeleteOutlineRounded />} onClick={() => setConfirm(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Remove</Button>}
