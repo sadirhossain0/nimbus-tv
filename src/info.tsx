@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { Title } from "./model";
 import { fmtDuration } from "./model";
 import { go } from "./nav";
-import { type Info, img, searchTmdb, setMatch, setTmdbKey, setTmdbOff, testKey, tmdbKey, tmdbOn, useInfo, useTmdb } from "./tmdb";
+import { openTitle } from "./Peek";
+import { type Info, type Person, img, searchTmdb, setMatch, setTmdbKey, setTmdbOff, testKey, tmdbKey, tmdbOn, useInfo, useTmdb } from "./tmdb";
 import type { SearchResult } from "./tmdbMatch";
 import { Card, Row, titleMeta } from "./ui";
 
@@ -40,21 +41,37 @@ export function Overview({ title }: { title: Title }) {
 
 export function CastRow({ title }: { title: Title }) {
   const info = useInfo(title);
-  if (!info?.cast.length) return null;
+  if (!info?.cast.length && !info?.crew?.length) return null;
+  const crew = info.crew || [];
   return (
-    <Box sx={{ mt: 4 }} data-testid="tmdb-cast">
-      <Typography variant="h6" sx={{ mb: 1.5 }}>Cast</Typography>
-      <Box sx={{ display: "flex", gap: 2, overflowX: "auto", pb: 1, scrollbarWidth: "none" }}>
-        {info.cast.map((p) => (
-          <Box key={p.name + p.character} sx={{ width: 120, flexShrink: 0, textAlign: "center" }}>
-            <Box sx={{ width: 96, height: 96, mx: "auto", borderRadius: "50%", overflow: "hidden", bgcolor: "rgba(255,255,255,0.08)", display: "grid", placeItems: "center", fontSize: 30, fontWeight: 800, color: "text.secondary" }}>
-              {p.photo ? <Box component="img" src={img(p.photo, "w185")} alt="" loading="lazy" sx={{ width: "100%", height: "100%", objectFit: "cover" }} /> : p.name[0]}
-            </Box>
-            <Typography sx={{ mt: 1, fontWeight: 700, fontSize: 14 }} noWrap>{p.name}</Typography>
-            {p.character && <Typography sx={{ fontSize: 12.5, color: "text.secondary" }} noWrap>{p.character}</Typography>}
-          </Box>
-        ))}
+    <Box sx={{ mt: 4 }} data-testid="tmdb-cast" data-row>
+      <Typography variant="h6" sx={{ mb: 1.5 }}>Cast & crew</Typography>
+      <Box sx={{ display: "flex", gap: 1.5, overflowX: "auto", py: 1, px: 0.5, mx: -0.5, scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}>
+        {crew.map((p) => <PersonChip key={`c${p.id ?? p.name}`} p={p} sub={p.job} />)}
+        {info.cast.map((p) => <PersonChip key={`a${p.id ?? p.name}${p.character}`} p={p} sub={p.character} />)}
       </Box>
+    </Box>
+  );
+}
+
+/** A face and a name; opens the person's page (their other titles). */
+export function PersonChip({ p, sub }: { p: Person; sub?: string }) {
+  const open = () => p.id && go({ name: "person", id: p.id, label: p.name });
+  return (
+    <ButtonBase data-nav data-testid="person" aria-label={p.name} onClick={open} disabled={!p.id} focusRipple={false}
+      sx={{ width: 128, flexShrink: 0, display: "block", textAlign: "center", borderRadius: 3, p: 1, outline: "none",
+        "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.1)", boxShadow: "0 0 0 2px #fff" } }}>
+      <Face name={p.name} photo={p.photo} size={96} />
+      <Typography sx={{ mt: 1, fontWeight: 700, fontSize: 14 }} noWrap>{p.name}</Typography>
+      {sub && <Typography sx={{ fontSize: 12.5, color: "text.secondary" }} noWrap>{sub}</Typography>}
+    </ButtonBase>
+  );
+}
+
+export function Face({ name, photo, size }: { name: string; photo?: string; size: number }) {
+  return (
+    <Box sx={{ width: size, height: size, mx: "auto", borderRadius: "50%", overflow: "hidden", bgcolor: "rgba(255,255,255,0.08)", display: "grid", placeItems: "center", fontSize: size * 0.32, fontWeight: 800, color: "text.secondary" }}>
+      {photo ? <Box component="img" src={img(photo, size > 150 ? "w300" : "w185")} alt="" loading="lazy" sx={{ width: "100%", height: "100%", objectFit: "cover" }} /> : name[0]}
     </Box>
   );
 }
@@ -146,7 +163,7 @@ export function GenreRows({ titles }: { titles: Title[] }) {
     <>
       {rows.map(([g, list]) => (
         <Row key={g} title={g} testid="row-genre">
-          {list.map((t) => <Card key={t.id} title={t} onClick={() => go({ name: "title", id: t.id })} />)}
+          {list.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} />)}
         </Row>
       ))}
     </>

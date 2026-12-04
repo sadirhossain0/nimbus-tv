@@ -26,6 +26,19 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
 - **Player:** ±10 s, preview pictures while seeking, subtitles (separate `.srt`/`.vtt` files, and
   text subtitles inside MKV files), audio-track choice, **speed** (0.5×–2×), **subtitle size, colour
   and background** and **picture in picture** (web and desktop).
+- **Each show keeps its languages:** the audio and subtitles you pick for a show (Japanese audio
+  with English subtitles for an anime, say) are used for its other episodes on this device; other
+  titles start with the last subtitle language you used.
+- **Sleep timer** (player panel): 15 minutes to 1½ hours, or the end of the episode or movie. It
+  pauses and dims the screen, and carries on into the next episode until it runs out.
+- **"Are you still watching?"** after 3 episodes in a row with no one touching the remote, before
+  the next one plays by itself. Off in Settings → Skip intro & credits.
+- **Subtitles out of sync?** In the player's panel, Earlier and Later move every line by a quarter
+  of a second (up to two minutes either way). The fix is remembered for that subtitle file on this
+  device; Reset puts it back.
+- **Sound** (player panel): **Night mode** makes loud scenes quieter and quiet voices louder, so you
+  can keep the volume low; **Clear voices** lifts dialogue over music and effects. Remembered on
+  this device. In browsers and the Windows/Mac apps; in the Android app on Android 9 or newer.
 - **Skip intro and Skip credits, found by themselves:** from the file's chapters ("Opening",
   "Ending"), by comparing the picture of a show's episodes (the way Plex finds intros), and credits
   on a dark screen for films. The next episode is offered when the credits start, with a 10-second
@@ -44,15 +57,49 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
   how much space it takes.
 - **Add from Nimbus:** videos already in Nimbus are copied into Nimbus TV by Telegram, without
   uploading them again, and filed into Movies, TV Series or Anime.
-- **Backup & restore** (Settings): your settings, TMDB key, subtitle style and player choice go
+- **Backup & restore** (Settings): your settings, TMDB key, subtitle style, sound and player choice go
   into your Telegram (a small hidden message; the newest 10 are kept) or into a file, and come
   back on a new TV or after reinstalling. Movies, shows and watch progress are already in Telegram.
 - **Home layouts** (Settings → Appearance): **Classic** rows; **Spotlight**, a big picture of one
   title with a strip below that follows the remote; **Library**, lists on the left, a poster grid
   and a details pane (sort by added, A–Z or year); and **Tonight**, what to watch next, the rest of
   what you're watching, seasons close to the end and what's new. The choice is part of settings backups.
+- **Search everything:** titles by name, year, genre or actor ("comedy 2019", "cillian murphy";
+  genres and cast come from TMDB info already loaded), episodes by number or name ("office s2e3",
+  "2x03", "ozymandias") that play straight away, and the app itself: settings open on their card
+  ("skip intro", "subtitles", "sign out") and shortcuts go there ("sort downloads", "add videos").
+  With no words typed, Search offers your library's genres.
+- **Cast & crew:** a title's director and writers (a show's creators) and its cast, with their
+  roles. Pick a person to see what of theirs is in your library and what else they're known for;
+  People also come up in Search ("dicaprio").
+- **Collections:** a movie that's part of a series (Batman Begins, The Dark Knight…) shows the
+  whole collection in release order on its page, with the ones you have marked; the others show
+  what they're about. Movies → Collections lists them, and Home has a row when you have two or more.
+- **New & coming up:** when your shows' newest episodes came out and when the next ones air, from
+  TMDB: a row on Home, a page (TV Series → New & coming up, or search "coming up"), and a line on
+  each show's page ("Next episode: S2:E5 · Friday"). An episode out but not in your library yet is
+  pointed out. TMDB gives the latest and the next episode of each show; shows still airing are
+  looked up again every day.
+- **Versions:** the same movie or episode stored more than once (1080p and 4K, a re-upload) shows
+  up once. Each device plays the best copy it can (a TV with the app plays HEVC/4K, a browser the
+  H.264 one), or the one you pick on its page ("Play this one here"). Where you are in it is shared
+  by all copies, and offline a downloaded copy plays. Remove a copy you don't need from the movie's
+  page (the confirmation names the file); Settings → Versions lists them all and removes files
+  uploaded twice in one go. Parts (CD1/CD2), samples, extras and cuts of a different length are
+  never taken for versions, and neither are films you matched to different TMDB entries.
+- **Trakt:** Settings → Trakt connects your trakt.tv account with a short code (or the QR code), so
+  no password is typed on the TV. What you watch shows on Trakt as it plays (scrobbling); watched
+  marks go both ways (watched on Trakt → ticked here, finished here → added to your Trakt history);
+  your Trakt watchlist is a row on Home, and each title's page has a Watchlist button. Sync and the
+  watchlist go by TMDB info, so they need TMDB on; scrobbling works without it. Scrobbling and
+  history sync can each be switched off, and Disconnect signs the app out of Trakt.
+- **The gist first, like Netflix:** on a phone or tablet, tapping a poster slides up a sheet with
+  its picture, what it's about, who's in it, Play and More info; Back closes it. Titles on a
+  person's page that aren't in your library show the same on every screen.
 - **Remote control:** everything works with a TV remote's arrows, OK and Back.
-- **Updates:** checks this repository's releases and offers the new version (Settings → App updates).
+- **Updates:** checks this repository's releases and offers the new version (Settings → App updates),
+  with what's new in every version since yours, so you can update now, later, or skip one. After
+  updating, *What's new* shows once; Settings shows it again any time.
 
 ## Install
 
@@ -168,8 +215,8 @@ a **Check for updates** button. Android downloads the APK and opens the installe
 download the new installer; the web app reloads into the newest version.
 
 **Publishing a new version:**
-1. Raise `"version"` in `package.json`, write what's new in `RELEASE_NOTES.md` (the app shows it in
-   the update prompt) and commit.
+1. Raise `"version"` in `package.json`, write what's new under a `**Nimbus TV <version>**` heading in
+   `RELEASE_NOTES.md` (the release text and the app's *What's new* come from it) and commit.
 2. Push (or merge into `main`).
 3. The **Release** workflow builds the Windows and Mac installers and, if the Android signing
    secrets are set, the APK, and publishes them as release `v<version>`.
@@ -185,6 +232,10 @@ download the new installer; the web app reloads into the newest version.
     built into the APK and installers so movie info works without setup. Not built into the web
     app; there, Settings → Movie & show info takes a key. Like the Telegram values, it can be read out of
     the installer.
+  - Optional `TRAKT_CLIENT_ID`: the Client ID of a Trakt app (trakt.tv → Settings → Your API
+    Apps → New application, Redirect URI `urn:ietf:wg:oauth:2.0:oob`). Built into the APK, the
+    installers and the web app; without it Settings → Trakt isn't shown. No client secret is
+    needed or used. A new Trakt app is limited to a few users until Trakt approves it for wider use.
 - **Pages** (Settings → Pages → Source: “GitHub Actions”) for the web app.
 
 ## For developers
@@ -207,11 +258,19 @@ folder into `android/` (they are git-ignored; never commit them).
 ```
 src/
   App.tsx        boot, navigation rail / tabs, background poster and preview work
-  screens.tsx    Home, Browse, title page, Search, Settings
+  screens.tsx    Home, Browse, title page, Settings
+  SearchScreen.tsx, search.ts   Search: titles, episodes, people, settings and shortcuts
+  PersonScreen.tsx  a person's page: their titles in your library and what else they're known for
+  Peek.tsx       the gist sheet: picture, description, cast, Play
+  Collections.tsx  film collections: the movie page row, collection pages, Home row
+  Upcoming.tsx   New & coming up (page, Home row, a show's next episode); upcoming.ts works out the dates
   layouts.tsx    Home layouts: Spotlight, Library, Tonight, and the Appearance setting
   skips.ts       finding intros and credits: chapters, picture fingerprints, comparing episodes
   autoskips.ts   background fingerprinting and detection
   Player.tsx     player: seek previews, subtitles, audio tracks, next episode
+  watchPrefs.ts  languages per show, sleep timer, "Are you still watching?"
+  subTiming.ts   subtitles out of sync: moving the lines, remembered per subtitle file
+  sound.ts       night mode and clear voices (Web Audio; Android's audio effect in the app)
   nativeMedia.ts bridge to the Android ExoPlayer player
   model.ts       library model: movies, shows, seasons, episodes, continue watching
   parse.ts       names → title, year, season, episode (check: npm run check:names)

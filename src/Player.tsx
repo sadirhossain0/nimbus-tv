@@ -2,12 +2,14 @@
  * The player: streams from Telegram through the service worker. Resumes where you left off,
  * shows preview frames while seeking, switches audio tracks and subtitles, and rolls on to the
  * next episode (from the credits on, when they're known). Skip intro and Skip credits come from
- * skips.ts. Remote: ←/→ seek 10 s, OK play/pause, ↑/↓ controls, Back closes.
+ * skips.ts. Remembers each show's audio and subtitle language; sleep timer; asks "Are you still
+ * watching?" after a few episodes in a row untouched (watchPrefs.ts). Remote: ←/→ seek 10 s, OK
+ * play/pause, ↑/↓ controls, Back closes.
  */
-import { isBackKey, keyOf } from "./remote";
+import { isBackKey, isWebOS, keyOf } from "./remote";
 import {
   ArrowBackRounded, CheckRounded, Forward10Rounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded,
-  PlayArrowRounded, Replay10Rounded, SkipNextRounded, SubtitlesRounded, FastForwardRounded,
+  PlayArrowRounded, Replay10Rounded, SkipNextRounded, SubtitlesRounded, FastForwardRounded, BedtimeRounded,
 } from "@mui/icons-material";
 import { Box, Button, ButtonBase, IconButton, Typography } from "@mui/material";
 import { NS } from "@config";
@@ -16,15 +18,23 @@ import { readAll } from "@core/reader";
 import { isNetworkOff, isOffline } from "@core/offline";
 import { streamUrl } from "@core/stream";
 import type { CloudFile } from "@core/types";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { imageUrl } from "./art";
 import { useTitle } from "./data";
-import { episodeLabel, fmtTime, isStarted, type Asset, type Title, type Video } from "./model";
+import { copiesOf, episodeLabel, findVideo, fmtTime, isFinished, isStarted, versionKey, type Asset, type Title, type Video } from "./model";
 import { back, replace } from "./nav";
 import { NativeMedia, nativePlayerAvailable } from "./nativeMedia";
 import { saveLocalProgress } from "./progress";
+import { SOUNDS, applySound, releaseSound, setSound, soundCode, useSound, wakeSound } from "./sound";
+import { OFFSET_STEP, clampOffset, offsetLabel, saveSubOffset, shiftVtt, subOffset } from "./subTiming";
 import { creditsSure, skipsFor, useSkipPrefs } from "./skips";
 import { ACCENT } from "./theme";
+import { canHevc, chooseVersion } from "./versionChoice";
+import { scrobbler } from "./trakt";
+import { pickVersion, versionInfo } from "./versions";
+import {
+  SLEEP_CHOICES, audioKey, noteAutoplay, noteInteraction, notePlayerOpened, pickAudio, saveShowLang, setSleep, shouldAsk, showLang, sleepLabel, useSleep,
+} from "./watchPrefs";
 
 const SUB_PREF = `${NS}-sub-lang`;
 const STYLE_KEY = `${NS}-sub-style`;
@@ -126,20 +136,27 @@ function TrickFrame({ frame, scale }: { frame: { url?: string; x: number; y: num
   );
 }
 
-export function Player({ titleId, fileKey, fromStart }: { titleId: string; fileKey: string; fromStart?: boolean }) {
+/** Files that failed to play since the app started (not offered again as "the other version"). */
+const failedHere = new Set<string>();
+
+/** `auto`: started by autoplay (not by someone pressing Play). */
+export function Player({ titleId, fileKey, fromStart, auto }: { titleId: string; fileKey: string; fromStart?: boolean; auto?: boolean }) {
   const t = useTitle(titleId);
-  const v = t?.videos.find((x) => x.file.key === fileKey);
-  if (!t || !v) {
+  const found = findVideo(t, fileKey);
+  // Another copy of the movie (or episode) plays with its progress: watching belongs to the movie, not the file.
+  const v = useMemo(() => found && (found.video === found.main ? found.main : { ...found.video, progress: found.main.progress }), [found?.video, found?.main]);
+  if (!t || !found || !v) {
     return (
       <Box sx={{ position: "fixed", inset: 0, bgcolor: "#000", display: "grid", placeItems: "center", zIndex: 2000 }}>
         <Typography>This video isn't in your library any more.</Typography>
       </Box>
     );
   }
-  return <PlayerInner key={v.file.key} t={t} v={v} fromStart={fromStart} />;
+  return <PlayerInner key={v.file.key} t={t} v={v} main={found.main} fromStart={fromStart} auto={auto} />;
 }
 
-function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: boolean }) {
+/** `main`: the movie or episode `v` is a copy of (itself, usually). */
+function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main: Video; fromStart?: boolean; auto?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   // Android / Android TV: ExoPlayer behind the page (all decoders, audio tracks); elsewhere <video>.
   const native = useMemo(() => (nativePlayerAvailable() ? new NativeMedia(v.file.key, v.file.size) : null), [v.file.key]);
@@ -157,13 +174,22 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [waiting, setWaiting] = useState(true);
-  const [audio, setAudio] = useState<{ id: string; label: string; on: boolean; ok: boolean }[]>([]);
+  const [audio, setAudio] = useState<{ id: string; label: string; lang?: string; on: boolean; ok: boolean }[]>([]);
   const subs = useMemo(() => subtitleOptions(v), [v]);
+  // Audio and subtitles: what was picked for this show before, else the last subtitle language used.
+  const mine = useMemo(() => showLang(t.id), []);
   const [sub, setSub] = useState<string | null>(() => {
+    if (mine?.sub === null) return null;
+    const own = mine?.sub ? subs.find((s) => s.lang === mine.sub) : undefined;
+    if (own) return own.id;
     const pref = localStorage.getItem(SUB_PREF);
     return pref ? subs.find((s) => s.lang === pref)?.id || null : null;
   });
+  const audioPicked = useRef(false);
   const [subUrl, setSubUrl] = useState<string | null>(null);
+  // The subtitle file as WebVTT, and how far its lines are moved (out of sync: earlier or later).
+  const [subVtt, setSubVtt] = useState<string | null>(null);
+  const [subOff, setSubOff] = useState(0);
   const [fs, setFs] = useState(!!document.fullscreenElement);
   const [focusZone, setFocusZone] = useState<"bar" | "buttons">("bar");
   const hideTimer = useRef<any>();
@@ -175,9 +201,18 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     };
   }, []);
   const trick = useTrick(v.art.trick);
-  const idx = t.videos.indexOf(v);
+  const idx = t.videos.indexOf(main);
   const next = t.kind === "show" && idx >= 0 ? t.videos[idx + 1] : undefined;
   const remaining = dur ? dur - time : Infinity;
+  // Can't play this file: another copy of the same movie or episode might (the H.264 one, a downloaded one).
+  const other = useMemo(() => {
+    if (error) failedHere.add(v.file.key);
+    const rest = copiesOf(main).filter((c) => c.file.key !== v.file.key && !failedHere.has(c.file.key));
+    if (!rest.length) return undefined;
+    const off = isNetworkOff();
+    const usable = off ? rest.filter((c) => isOffline(c.file.key)) : rest;
+    return usable.length ? pickVersion(usable, { canHevc: canHevc() }) : undefined;
+  }, [main, v.file.key, error]);
   const prefs = useSkipPrefs();
   // Intro and credits: marked by hand, found automatically, or marked on another episode.
   const skips = useMemo(() => skipsFor(t, v, dur), [t, v, dur]);
@@ -200,8 +235,33 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
   const skippedToEnd = useRef(false);
   const positionToSave = (el: { currentTime: number; duration: number }) =>
     skippedToEnd.current || (finishedFrom.current !== null && el.currentTime >= finishedFrom.current) ? el.duration : el.currentTime;
-  const autoplayRef = useRef(prefs.autoplay);
-  autoplayRef.current = prefs.autoplay && nextIn !== 9999;
+  // Before the effects below: opened by hand, the episode count starts again and a sleep timer
+  // that already ran out (or was set for the end of the last video) is dropped.
+  useLayoutEffect(() => notePlayerOpened(!!auto), []);
+  const sleep = useSleep();
+  const [sleeping, setSleeping] = useState<"timer" | "end" | null>(null);
+  const [asking, setAsking] = useState(false);
+  // Nothing starts playing while the sleep screen or a question is up.
+  const holdRef = useRef(false);
+  holdRef.current = !!sleeping || asking;
+  // "Sleep at the end of this episode" turns autoplay off for it.
+  const autoOn = prefs.autoplay && !sleep.end;
+  const autoplayRef = useRef(autoOn);
+  autoplayRef.current = autoOn && nextIn !== 9999;
+  /** The next episode by itself, unless it's time to ask "Are you still watching?". */
+  const autoNext = () => {
+    if (!next || asking || sleeping) return;
+    if (prefs.ask && shouldAsk()) {
+      media()?.pause();
+      setAsking(true);
+      setUi(true);
+      return;
+    }
+    noteAutoplay();
+    replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true, auto: true });
+  };
+  const autoNextRef = useRef(autoNext);
+  autoNextRef.current = autoNext;
   const [style, setStyleState] = useState<SubStyle>(loadStyle);
   const setStyle = (p: Partial<SubStyle>) => setStyleState((s) => {
     const n = { ...s, ...p };
@@ -228,6 +288,9 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
   };
 
   // ---- progress: on this device every few seconds, in Telegram now and then ------------
+  // Trakt: start / pause / stop for this playback (when connected and scrobbling is on).
+  const scrobble = useMemo(() => scrobbler(t, v), [v.file.key]);
+  const pctOf = (el: any) => (el?.duration ? (positionToSave(el) / el.duration) * 100 : 0);
   const saveRemote = (force = false) => {
     const el = media();
     if (!el || !el.duration || !isFinite(el.duration)) return;
@@ -243,7 +306,17 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     const readAudio = () => {
       const at = (el as any).audioTracks;
       if (at && at.length > 1) {
-        setAudio(Array.from({ length: at.length }, (_, i) => ({ id: at[i].id, label: at[i].label || at[i].language || `Track ${i + 1}`, on: at[i].enabled, ok: at[i].supported !== false })));
+        const list = Array.from({ length: at.length }, (_, i) => ({ id: at[i].id, label: at[i].label || at[i].language || `Track ${i + 1}`, lang: at[i].language || undefined, on: at[i].enabled, ok: at[i].supported !== false }));
+        // The language picked for this show before (once, when the tracks are first known).
+        if (!audioPicked.current) {
+          audioPicked.current = true;
+          const want = pickAudio(list.filter((a) => a.ok), mine?.audio);
+          if (want && !want.on) {
+            for (let i = 0; i < at.length; i++) at[i].enabled = at[i].id === want.id;
+            list.forEach((a) => (a.on = a.id === want.id));
+          }
+        }
+        setAudio(list);
       }
     };
     const onMeta = () => {
@@ -254,7 +327,7 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
         setTimeout(() => setToast(""), 4500);
       }
       readAudio();
-      el.play().catch(() => setPlaying(false));
+      if (!holdRef.current) el.play().catch(() => setPlaying(false));
     };
     let lastLocal = 0;
     const onTime = () => {
@@ -266,17 +339,32 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
         saveRemote();
       }
     };
-    const onPlay = () => { setPlaying(true); poke(); };
+    const onPlay = () => {
+      if (holdRef.current) {
+        el.pause();
+        return;
+      }
+      setPlaying(true);
+      poke();
+      scrobble.playing(pctOf(el));
+    };
     const onPause = () => {
       setPlaying(false);
       setUi(true);
       if (el.duration) saveLocalProgress(v.file.key, positionToSave(el), el.duration);
       saveRemote(true);
+      if (!el.ended) scrobble.paused(pctOf(el));
     };
     const onEnded = () => {
       saveLocalProgress(v.file.key, el.duration, el.duration);
       saveRemote(true);
-      if (next && autoplayRef.current) replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true });
+      scrobble.stopped(100);
+      if (useSleep.getState().end) {
+        // The sleep timer was set for the end of this episode (or movie).
+        setSleep(null);
+        setSleeping("end");
+        setUi(true);
+      } else if (next && autoplayRef.current) autoNextRef.current();
       else if (!next) back();
       // Autoplay off: stay on the last picture with "Play next episode" showing.
     };
@@ -308,6 +396,10 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
         saveLocalProgress(v.file.key, positionToSave(el), el.duration);
         saveRemote(true);
       }
+      // Trakt counts a stop from 80% as watched: say "stop" only when it's finished here too, so a
+      // film left at 85% (no credits found) keeps its place on both sides.
+      if (el.duration && isFinished({ t: positionToSave(el), d: el.duration, at: 0 })) scrobble.stopped(pctOf(el));
+      else scrobble.paused(pctOf(el));
       el.removeEventListener("loadedmetadata", onMeta);
       el.removeEventListener("timeupdate", onTime);
       el.removeEventListener("play", onPlay);
@@ -332,26 +424,77 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
   // ---- subtitles -------------------------------------------------------------------------
   useEffect(() => {
     let live = true;
-    let url: string | null = null;
-    setSubUrl(null);
-    setCues([]);
+    setSubVtt(null);
     const opt = subs.find((s) => s.id === sub);
+    setSubOff(opt ? subOffset(opt.file.key) : 0);
     if (opt) {
       readAll(opt.file)
         .then((b) => b.text())
-        .then((text) => {
-          if (!live) return;
-          url = URL.createObjectURL(new Blob([srtToVtt(text)], { type: "text/vtt" }));
-          setSubUrl(url);
-          setCues(native ? parseVtt(srtToVtt(text)) : []);
-        })
+        .then((text) => live && setSubVtt(srtToVtt(text)))
         .catch(() => setToast("Couldn't load the subtitles"));
     }
     return () => {
       live = false;
-      if (url) URL.revokeObjectURL(url);
     };
   }, [sub]);
+  // The lines (moved earlier or later), for the browser's player or drawn over Android's.
+  useEffect(() => {
+    if (subVtt === null) {
+      setSubUrl(null);
+      setCues([]);
+      return;
+    }
+    const vtt = shiftVtt(subVtt, subOff);
+    const url = URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }));
+    setSubUrl(url);
+    setCues(native ? parseVtt(vtt) : []);
+    return () => URL.revokeObjectURL(url);
+  }, [subVtt, subOff]);
+  /** Earlier / Later (seconds), or null for back in sync; remembered for this subtitle file. */
+  const moveSubs = (by: number | null) => {
+    const opt = subs.find((s) => s.id === sub);
+    if (!opt) return;
+    const n = by === null ? 0 : clampOffset(subOff + by);
+    setSubOff(n);
+    saveSubOffset(opt.file.key, n);
+  };
+
+  // ---- sound: night mode, clear voices -------------------------------------------------------
+  const { sound } = useSound();
+  // Not on LG TVs: their browser plays video outside the page, where sound processing gets silence.
+  const soundOk = useMemo(() => (native ? NativeMedia.soundAvailable() : !isWebOS && !!(window.AudioContext || (window as any).webkitAudioContext)), [native]);
+  // The browser wouldn't run sound processing yet (nothing pressed on the page): try again on the next press.
+  const soundWait = useRef(false);
+  useEffect(() => {
+    if (!soundOk) return;
+    if (native) {
+      native.setSound(soundCode(sound));
+      return;
+    }
+    const el = video.current;
+    if (!el) return;
+    let live = true;
+    applySound(el, sound).then((ok) => {
+      if (live) soundWait.current = !ok;
+    });
+    return () => {
+      live = false;
+    };
+  }, [sound, soundOk]);
+  useEffect(() => {
+    const el = video.current;
+    return () => {
+      if (el) releaseSound(el);
+    };
+  }, []);
+  const retrySound = () => {
+    wakeSound();
+    if (!soundWait.current || native || !video.current) return;
+    soundWait.current = false;
+    applySound(video.current, useSound.getState().sound).then((ok) => {
+      soundWait.current = !ok;
+    });
+  };
   useEffect(() => {
     const tr = media()?.textTracks?.[0];
     if (tr) tr.mode = subUrl ? "showing" : "disabled";
@@ -452,17 +595,50 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
   }, []);
 
   // ---- next episode countdown ----------------------------------------------------------
+  // (Stopped while a question or the sleep screen is up.)
+  const onHold = asking || !!sleeping;
   useEffect(() => {
-    if (!showNext || !prefs.autoplay) {
+    if (!showNext || !autoOn || onHold) {
       setNextIn(10);
       return;
     }
     const id = setInterval(() => setNextIn((n) => n - 1), 1000);
     return () => clearInterval(id);
-  }, [showNext, prefs.autoplay]);
+  }, [showNext, autoOn, onHold]);
   useEffect(() => {
-    if (showNext && prefs.autoplay && nextIn <= 0 && next) replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true });
+    if (showNext && autoOn && nextIn <= 0 && next) autoNext();
   }, [nextIn]);
+
+  // ---- sleep timer -----------------------------------------------------------------------
+  useEffect(() => {
+    if (sleep.at === null) return;
+    const tick = () => {
+      // (The store, not this render's copy: a timer that had already run out is dropped on opening.)
+      const at = useSleep.getState().at;
+      if (at === null || Date.now() < at) return;
+      setSleep(null);
+      media()?.pause();
+      setSleeping("timer");
+      setUi(true);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [sleep.at]);
+  /** Keep watching after the sleep timer: go on where it stopped (or with the next episode). */
+  const wake = () => {
+    noteInteraction();
+    const why = sleeping;
+    setSleeping(null);
+    if (why === "end") {
+      if (next) replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true });
+      else back();
+    } else {
+      holdRef.current = false;
+      media()?.play().catch(() => {});
+      root.current?.focus();
+    }
+  };
 
   useEffect(() => {
     const onFs = () => setFs(!!document.fullscreenElement);
@@ -511,6 +687,8 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     if (!at) return;
     for (let i = 0; i < at.length; i++) at[i].enabled = at[i].id === id;
     setAudio((a) => a.map((x) => ({ ...x, on: x.id === id })));
+    const picked = audio.find((x) => x.id === id);
+    if (picked) saveShowLang(t.id, { audio: audioKey(picked, audio) });
     if (audio.find((x) => x.id === id)?.ok === false) {
       setToast("This device can't decode that audio track (often AC3, E-AC3 or DTS), so it may play without sound.");
       setTimeout(() => setToast(""), 6000);
@@ -521,10 +699,13 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     const opt = subs.find((s) => s.id === id);
     if (opt) localStorage.setItem(SUB_PREF, opt.lang);
     else localStorage.removeItem(SUB_PREF);
+    saveShowLang(t.id, { sub: opt ? opt.lang : null });
   };
 
   const onKey = (e: React.KeyboardEvent) => {
     const k = keyOf(e);
+    noteInteraction();
+    retrySound();
     if (isBackKey(k) || k === "Backspace" || k === "MediaStop") {
       e.preventDefault();
       e.stopPropagation();
@@ -535,6 +716,14 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
     if (panel) return; // the panel's own buttons take the keys
     poke();
     const onButton = (e.target as HTMLElement).closest?.("[data-pbtn]");
+    if (sleeping || asking) {
+      // A question on screen: only its buttons (← → between them, OK presses one).
+      const btns = Array.from(root.current!.querySelectorAll<HTMLElement>("[data-ask] [data-pbtn]"));
+      if (!onButton || !(e.target as HTMLElement).closest("[data-ask]")) btns[0]?.focus();
+      else if (k === "ArrowLeft" || k === "ArrowRight") btns[Math.max(0, Math.min(btns.length - 1, btns.indexOf(onButton as HTMLElement) + (k === "ArrowLeft" ? -1 : 1)))]?.focus();
+      if (k !== "Enter" && k !== " " || !onButton) e.preventDefault();
+      return;
+    }
     // Skip intro / Skip credits / the next-episode card: ← → move between its buttons.
     const box = (e.target as HTMLElement).closest?.("[data-overlay]");
     const barButtons = () => Array.from(root.current!.querySelectorAll<HTMLElement>("[data-pbtn]")).filter((b) => !b.closest("[data-overlay]"));
@@ -584,7 +773,7 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
   };
 
   return (
-    <Box ref={root} tabIndex={-1} data-nav-keys data-nav-layer data-testid="player" onKeyDown={onKey} onMouseMove={poke}
+    <Box ref={root} tabIndex={-1} data-nav-keys data-nav-layer data-testid="player" onKeyDown={onKey} onMouseMove={poke} onPointerDown={() => { noteInteraction(); retrySound(); }}
       sx={{ position: "fixed", inset: 0, bgcolor: native ? "transparent" : "#000", zIndex: 2000, outline: "none", cursor: ui ? "default" : "none", overflow: "hidden" }}>
       {native ? (
         <>
@@ -605,7 +794,7 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
         <Box component="video" ref={video} src={src} playsInline onClick={toggle}
           sx={{ width: "100%", height: "100%", objectFit: "contain", display: "block",
             "&::cue": { ...subLook(style), fontFamily: "inherit" } }}>
-          {subUrl && <track kind="subtitles" src={subUrl} default label="Subtitles" />}
+          {subUrl && <track key={subUrl} kind="subtitles" src={subUrl} default label="Subtitles" />}
         </Box>
       )}
 
@@ -621,7 +810,18 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
           <Box sx={{ maxWidth: 560 }}>
             <Typography variant="h5" sx={{ mb: 1 }}>Can't play this video</Typography>
             <Typography color="text.secondary">{error}</Typography>
-            <Button data-pbtn autoFocus variant="contained" sx={{ mt: 3 }} onClick={() => back()}>Back</Button>
+            {other ? (
+              <Box sx={{ mt: 3, display: "flex", gap: 1.5, justifyContent: "center", flexWrap: "wrap" }}>
+                <Button data-pbtn autoFocus data-testid="try-other-version" variant="contained" onClick={() => {
+                  // This file can't be decoded here: this device plays the other copy from now on. (Offline: just this time.)
+                  if (!isNetworkOff()) chooseVersion(versionKey(t, main), other.file.key);
+                  replace({ name: "player", titleId: t.id, key: other.file.key });
+                }}>Play the other version{versionInfo(other.file).label ? ` (${versionInfo(other.file).label})` : ""}</Button>
+                <Button data-pbtn variant="outlined" onClick={() => back()} sx={{ color: "#fff", borderColor: "rgba(255,255,255,0.5)" }}>Back</Button>
+              </Box>
+            ) : (
+              <Button data-pbtn autoFocus variant="contained" sx={{ mt: 3 }} onClick={() => back()}>Back</Button>
+            )}
           </Box>
         </Box>
       )}
@@ -632,7 +832,7 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
         <IconButton data-pbtn onClick={() => back()} aria-label="Back" sx={{ color: "#fff" }}><ArrowBackRounded sx={{ fontSize: 32 }} /></IconButton>
         <Box sx={{ minWidth: 0 }}>
           <Typography noWrap sx={{ fontWeight: 800, fontSize: { xs: 18, md: 26 } }}>{t.name}</Typography>
-          {t.kind === "show" && <Typography noWrap sx={{ color: "rgba(255,255,255,0.75)", fontSize: { xs: 14, md: 18 } }}>{episodeLabel(v)} · {v.name}</Typography>}
+          {t.kind === "show" && <Typography noWrap data-testid="player-episode" sx={{ color: "rgba(255,255,255,0.75)", fontSize: { xs: 14, md: 18 } }}>{episodeLabel(v)} · {v.name}</Typography>}
         </Box>
       </Box>
 
@@ -684,6 +884,12 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
               Next episode
             </Button>
           )}
+          {(sleep.at !== null || sleep.end) && (
+            <Typography data-testid="sleep-label" sx={{ display: "flex", alignItems: "center", gap: 0.5, fontWeight: 700, color: "rgba(255,255,255,0.85)" }}>
+              <BedtimeRounded sx={{ fontSize: 20 }} />
+              {sleep.end ? (t.kind === "show" ? "End of episode" : "End of movie") : sleepLabel(Math.max(1, Math.ceil((sleep.at! - Date.now()) / 60_000)))}
+            </Typography>
+          )}
           {speed !== 1 && <Typography data-testid="speed-label" sx={{ fontWeight: 800, color: "rgba(255,255,255,0.85)" }}>{speed}×</Typography>}
           {canPip && <IconButton data-pbtn onClick={togglePip} aria-label="Picture in picture" aria-pressed={pip} sx={{ color: "#fff" }}><PictureInPictureAltRounded sx={{ fontSize: 30 }} /></IconButton>}
           <IconButton data-pbtn data-testid="tracks-button" onClick={() => setPanel(true)} aria-label="Audio, subtitles and speed" sx={{ color: "#fff" }}><SubtitlesRounded sx={{ fontSize: 32 }} /></IconButton>
@@ -691,7 +897,7 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
         </Box>
       </Box>
 
-      {inIntro && !showNext && (
+      {inIntro && !showNext && !onHold && (
         <Button ref={skipRef} data-pbtn data-overlay data-testid="skip-intro" onClick={() => { seekTo(intro![1]); setToast(""); root.current?.focus(); }} startIcon={<FastForwardRounded />}
           sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 130, md: 160 }, bgcolor: "rgba(20,18,28,0.85)", color: "#fff", border: "2px solid rgba(255,255,255,0.8)", px: 2.5, py: 1.25, fontSize: 18, fontWeight: 800,
             "&:hover, &:focus-visible": { bgcolor: "#fff", color: "#000" } }}>
@@ -699,7 +905,7 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
         </Button>
       )}
 
-      {inCredits && !showNext && !watchCredits && (
+      {inCredits && !showNext && !watchCredits && !onHold && (
         <Button ref={skipRef} data-pbtn data-overlay data-testid="skip-credits" onClick={skipCredits} startIcon={<FastForwardRounded />}
           sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 130, md: 160 }, bgcolor: "rgba(20,18,28,0.85)", color: "#fff", border: "2px solid rgba(255,255,255,0.8)", px: 2.5, py: 1.25, fontSize: 18, fontWeight: 800,
             "&:hover, &:focus-visible": { bgcolor: "#fff", color: "#000" } }}>
@@ -708,9 +914,9 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
       )}
 
       {/* next episode card */}
-      {showNext && next && (
+      {showNext && next && !onHold && (
         <Box data-overlay data-testid="next-card" sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 140, md: 170 }, width: { xs: 260, md: 360 }, bgcolor: "rgba(20,18,28,0.94)", borderRadius: 3, p: 2, boxShadow: "0 20px 50px rgba(0,0,0,0.6)" }}>
-          <Typography variant="body2" color="text.secondary" data-testid="next-label">{prefs.autoplay && nextIn !== 9999 ? `Next episode in ${Math.max(0, nextIn)}` : "Next episode"}</Typography>
+          <Typography variant="body2" color="text.secondary" data-testid="next-label">{autoOn && nextIn !== 9999 ? `Next episode in ${Math.max(0, nextIn)}` : "Next episode"}</Typography>
           <Typography sx={{ fontWeight: 800, mt: 0.5 }} noWrap>{episodeLabel(next)} · {next.name}</Typography>
           <Box sx={{ display: "flex", gap: 1, mt: 1.5 }}>
             <Button ref={nextRef} data-pbtn data-testid="play-next" variant="contained" onClick={() => replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true })}
@@ -718,8 +924,41 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
             {inCredits ? (
               <Button data-pbtn data-testid="watch-credits" onClick={() => { setWatchCredits(true); setNextIn(9999); root.current?.focus(); }} sx={{ color: "#fff" }}>Watch credits</Button>
             ) : (
-              prefs.autoplay && nextIn !== 9999 && <Button data-pbtn onClick={() => setNextIn(9999)} sx={{ color: "#fff" }}>Cancel</Button>
+              autoOn && nextIn !== 9999 && <Button data-pbtn onClick={() => setNextIn(9999)} sx={{ color: "#fff" }}>Cancel</Button>
             )}
+          </Box>
+        </Box>
+      )}
+
+      {/* sleep timer: paused, the screen dimmed */}
+      {sleeping && (
+        <Box data-ask data-testid="sleep-screen" sx={{ position: "absolute", inset: 0, zIndex: 5, bgcolor: "rgba(0,0,0,0.94)", display: "grid", placeItems: "center", textAlign: "center", p: 3 }}>
+          <Box>
+            <BedtimeRounded sx={{ fontSize: 56, color: "#b393ff" }} />
+            <Typography variant="h5" sx={{ mt: 1, fontWeight: 800 }}>{sleeping === "end" ? (t.kind === "show" ? "Stopped at the end of the episode" : "Stopped at the end") : "Paused by the sleep timer"}</Typography>
+            <Typography color="text.secondary" sx={{ mt: 0.75 }}>Good night. Your place is saved.</Typography>
+            <Box sx={{ display: "flex", gap: 1.5, justifyContent: "center", mt: 3, flexWrap: "wrap" }}>
+              <Button data-pbtn autoFocus data-testid="sleep-resume" variant="contained" onClick={wake} sx={{ bgcolor: "#fff", color: "#000", "&:hover, &:focus-visible": { bgcolor: "#ddd", outline: "3px solid #fff", outlineOffset: 3 } }}>
+                {sleeping === "end" && next ? "Play next episode" : sleeping === "end" ? "Close" : "Keep watching"}
+              </Button>
+              {!(sleeping === "end" && !next) && <Button data-pbtn data-testid="sleep-close" onClick={() => back()} sx={{ color: "#fff", "&:focus-visible": { outline: "2px solid #fff" } }}>Close</Button>}
+            </Box>
+          </Box>
+        </Box>
+      )}
+
+      {/* are you still watching? */}
+      {asking && next && (
+        <Box data-ask data-testid="still-watching" sx={{ position: "absolute", inset: 0, zIndex: 5, bgcolor: "rgba(0,0,0,0.86)", display: "grid", placeItems: "center", textAlign: "center", p: 3 }}>
+          <Box sx={{ maxWidth: 640 }}>
+            <Typography variant="h4" sx={{ fontWeight: 900, fontSize: { xs: 26, md: 38 }, letterSpacing: "-0.02em" }}>Are you still watching {t.name}?</Typography>
+            <Typography color="text.secondary" sx={{ mt: 1 }}>Next: {episodeLabel(next)} · {next.name}</Typography>
+            <Box sx={{ display: "flex", gap: 1.5, justifyContent: "center", mt: 3, flexWrap: "wrap" }}>
+              <Button data-pbtn autoFocus data-testid="still-continue" variant="contained" startIcon={<PlayArrowRounded />}
+                onClick={() => { noteInteraction(); replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true }); }}
+                sx={{ bgcolor: "#fff", color: "#000", "&:hover, &:focus-visible": { bgcolor: "#ddd", outline: "3px solid #fff", outlineOffset: 3 } }}>Continue watching</Button>
+              <Button data-pbtn data-testid="still-done" onClick={() => back()} sx={{ color: "#fff", "&:focus-visible": { outline: "2px solid #fff" } }}>I'm done</Button>
+            </Box>
           </Box>
         </Box>
       )}
@@ -747,6 +986,18 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
                 <Typography variant="h6" sx={{ mb: 1 }}>Subtitles</Typography>
                 <TrackOption label="Off" on={!sub} autoFocus={audio.length <= 1} onClick={() => chooseSub(null)} />
                 {subs.map((s) => <TrackOption key={s.id} label={s.label} on={sub === s.id} onClick={() => chooseSub(s.id)} />)}
+                {sub && (
+                  <Box data-testid="sub-timing" sx={{ mt: 1.5 }}>
+                    <Typography variant="body2" color="text.secondary" sx={{ px: 0.5, mb: 0.5 }}>
+                      Out of sync? Timing: <Box component="span" data-testid="sub-offset" sx={{ color: "text.primary", fontWeight: 700 }}>{offsetLabel(subOff)}</Box>
+                    </Typography>
+                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                      <Pill on={false} onClick={() => moveSubs(-OFFSET_STEP)} label="Earlier" />
+                      <Pill on={false} onClick={() => moveSubs(OFFSET_STEP)} label="Later" />
+                      <Pill on={false} onClick={() => moveSubs(null)} label="Reset" />
+                    </Box>
+                  </Box>
+                )}
               </Box>
             )}
             {subs.length > 0 && (
@@ -767,6 +1018,23 @@ function PlayerInner({ t, v, fromStart }: { t: Title; v: Video; fromStart?: bool
               <Typography variant="h6" sx={{ mb: 1 }}>Speed</Typography>
               <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
                 {SPEEDS.map((r) => <Pill key={r} on={speed === r} onClick={() => setSpeed(r)} label={r === 1 ? "Normal" : `${r}×`} autoFocus={audio.length <= 1 && !subs.length && r === 1} />)}
+              </Box>
+            </Box>
+            {soundOk && (
+              <Box data-testid="sound-options">
+                <Typography variant="h6" sx={{ mb: 1 }}>Sound</Typography>
+                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                  {SOUNDS.map((o) => <Pill key={o.key} on={sound === o.key} onClick={() => setSound(o.key)} label={o.label} />)}
+                </Box>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75, px: 0.5 }} data-testid="sound-note">{SOUNDS.find((o) => o.key === sound)!.sub}</Typography>
+              </Box>
+            )}
+            <Box data-testid="sleep-options">
+              <Typography variant="h6" sx={{ mb: 1 }}>Sleep timer</Typography>
+              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                <Pill on={sleep.at === null && !sleep.end} onClick={() => setSleep(null)} label="Off" />
+                {SLEEP_CHOICES.map((m) => <Pill key={m} on={sleep.mins === m && sleep.at !== null} onClick={() => setSleep(m)} label={sleepLabel(m)} />)}
+                <Pill on={sleep.end} onClick={() => setSleep("end")} label={t.kind === "show" ? "End of episode" : "End of movie"} />
               </Box>
             </Box>
             <Box data-testid="intro-options">

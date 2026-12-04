@@ -13,6 +13,8 @@
 #
 # Optional secrets TELEGRAM_API_ID and TELEGRAM_API_HASH are built into the APK and the
 # installers, so a TV shows the sign-in QR code straight away instead of asking for them once.
+# Also optional: TMDB_TOKEN (movie & show info without pasting a key), TRAKT_CLIENT_ID (Trakt
+# sync; the Client ID of a Trakt app, no secret needed) and OPENSUBTITLES_API_KEY (subtitle search).
 name: Release
 
 on:
@@ -63,6 +65,8 @@ jobs:
       VITE_TG_API_ID: ${{ secrets.TELEGRAM_API_ID }}
       VITE_TG_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
       VITE_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+      VITE_TRAKT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+      VITE_OPENSUBTITLES_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
     steps:
       # Fails (red, so it's noticed) but doesn't hold up the Windows/Mac/LG release.
       - name: Signing key missing
@@ -79,6 +83,12 @@ jobs:
         with: { node-version: 22, cache: npm }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
+      # Which optional keys this build gets (on/off only; the values are never printed).
+      - name: Keys built in
+        run: |
+          for k in VITE_TG_API_ID VITE_TMDB_TOKEN VITE_TRAKT_ID VITE_OPENSUBTITLES_KEY; do
+            if [ -n "${!k}" ]; then echo "$k: on"; else echo "$k: off"; fi
+          done
       - name: Build APK
         run: |
           npm ci
@@ -125,6 +135,8 @@ jobs:
           VITE_TG_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           VITE_TG_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           VITE_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          VITE_TRAKT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          VITE_OPENSUBTITLES_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
         run: |
           npm ci
           cd desktop
@@ -157,11 +169,20 @@ jobs:
         with: { sparse-checkout: RELEASE_NOTES.md, sparse-checkout-cone-mode: false }
       - uses: actions/download-artifact@v4
         with: { path: artifacts, merge-multiple: true }
+      # The release text is this version's part of RELEASE_NOTES.md (the apps show it as "What's new").
+      - name: Notes for this version
+        run: |
+          awk -v h="**Nimbus TV ${{ needs.version.outputs.version }}**" \
+            'index($0, h) == 1 { on = 1; next } on && /^\*\*Nimbus TV / { exit } on' RELEASE_NOTES.md > notes.md
+          if [ -z "$(tr -d '[:space:]' < notes.md)" ]; then
+            echo "::warning::RELEASE_NOTES.md has no section for Nimbus TV ${{ needs.version.outputs.version }}"
+            echo "See the [release notes](https://github.com/$GITHUB_REPOSITORY/blob/${{ github.sha }}/RELEASE_NOTES.md)." > notes.md
+          fi
+          cat notes.md
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.version.outputs.version }}
           name: Nimbus TV ${{ needs.version.outputs.version }}
           target_commitish: ${{ github.sha }}
           files: artifacts/Nimbus-TV-*
-          body_path: RELEASE_NOTES.md
-          generate_release_notes: true
+          body_path: notes.md

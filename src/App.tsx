@@ -8,12 +8,21 @@ import { restore } from "@core/session";
 import { initServiceWorker } from "@core/stream";
 import { loadTransferState } from "@core/transfers";
 import { autoCheck, useUpdates } from "@core/updates";
+import { WhatsNewDialog } from "./WhatsNew";
 import { SignIn } from "./SignIn";
 import { useEffect, useState } from "react";
 import { AddMedia } from "./AddMedia";
 import { installHistory, section, useNav, type Route } from "./nav";
 import { Player } from "./Player";
-import { Browse, Downloads, Home, Search, SettingsPage, TitlePage } from "./screens";
+import { Browse, Downloads, Home, SettingsPage, TitlePage } from "./screens";
+import { Search } from "./SearchScreen";
+import { PersonPage } from "./PersonScreen";
+import { CollectionPage, CollectionsPage } from "./Collections";
+import { VersionsPage } from "./VersionScreens";
+import { autoSyncTrakt } from "./trakt";
+import { useTmdb } from "./tmdb";
+import { UpcomingPage } from "./Upcoming";
+import { PeekSheet } from "./Peek";
 import { focusFirst, installSpatialNav } from "./spatial";
 import { ACCENT, theme } from "./theme";
 import { back } from "./nav";
@@ -120,8 +129,18 @@ function Screen({ route }: { route: Route }) {
       return <TitlePage id={route.id} />;
     case "search":
       return <Search />;
+    case "person":
+      return <PersonPage id={route.id} label={route.label} />;
+    case "collection":
+      return <CollectionPage id={route.id} label={route.label} />;
+    case "collections":
+      return <CollectionsPage />;
+    case "upcoming":
+      return <UpcomingPage />;
+    case "versions":
+      return <VersionsPage />;
     case "settings":
-      return <SettingsPage />;
+      return <SettingsPage focus={route.focus} />;
     case "add":
       return <AddMedia cat={route.cat} />;
     case "downloads":
@@ -139,6 +158,9 @@ function Shell() {
   useAutoArt(titles, true);
   useAutoSkips(titles, true);
   useAutoSort(titles);
+  // Trakt: synced when the app opens (once TMDB has matched some titles).
+  const tmdbVersion = useTmdb((s) => s.version);
+  useEffect(() => autoSyncTrakt(titles), [titles, tmdbVersion]);
   const route = stack[stack.length - 1];
   const wide = useWide();
   const player = route.name === "player" ? route : null;
@@ -155,10 +177,12 @@ function Shell() {
   return (
     <Box sx={{ minHeight: "100dvh", pl: wide ? "88px" : 0, pb: wide ? 0 : "72px" }}>
       {!player && (wide ? <Rail route={below} /> : <Tabs route={below} />)}
+      <WhatsNewDialog />
       <Box component="main" sx={{ display: player ? "none" : "block" }}>
         <Screen route={below} />
       </Box>
-      {player && <Player titleId={player.titleId} fileKey={player.key} fromStart={player.fromStart} />}
+      {player && <Player titleId={player.titleId} fileKey={player.key} fromStart={player.fromStart} auto={player.auto} />}
+      <PeekSheet />
     </Box>
   );
 }

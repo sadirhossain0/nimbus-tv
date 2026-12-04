@@ -9,12 +9,17 @@ export type Route =
   | { name: "home" }
   | { name: "browse"; cat: Cat }
   | { name: "title"; id: string }
+  | { name: "person"; id: number; label: string }
+  | { name: "collection"; id: number; label: string }
+  | { name: "collections" }
+  | { name: "upcoming" }
+  | { name: "versions" }
   | { name: "search" }
-  | { name: "settings" }
+  | { name: "settings"; focus?: string }
   | { name: "downloads" }
   | { name: "sort" }
   | { name: "add"; cat?: Cat }
-  | { name: "player"; titleId: string; key: string; fromStart?: boolean };
+  | { name: "player"; titleId: string; key: string; fromStart?: boolean; auto?: boolean };
 
 export const useNav = create<{ stack: Route[] }>(() => ({ stack: [{ name: "home" }] }));
 const S = () => useNav.getState().stack;

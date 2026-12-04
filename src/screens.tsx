@@ -1,5 +1,5 @@
 import {
-  AddRounded, CheckCircleRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
+  AddRounded, CheckCircleRounded, CollectionsBookmarkRounded, EventRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
   ReplayRounded, SearchRounded, SubtitlesRounded,
 } from "@mui/icons-material";
 import {
@@ -9,7 +9,8 @@ import { APP_NAME, APP_VERSION } from "@config";
 import { deleteForever, moveFiles, sync, useLibrary } from "@core/library";
 import { logout } from "@core/session";
 import { useSettings } from "@core/settings";
-import { checkForUpdates, installUpdate, platformName, useUpdates } from "@core/updates";
+import { checkForUpdates, dismissUpdate, installUpdate, platformName, useUpdates } from "@core/updates";
+import { showWhatsNew } from "@core/whatsNew";
 import { NATIVE_PREF, nativePlayerExists } from "./nativeMedia";
 import { useEffect, useMemo, useState } from "react";
 import { CastRow, FindInfo, GenreRows, Overview, TmdbCard } from "./info";
@@ -22,11 +23,18 @@ import { AppearanceCard, LibraryHome, SpotlightHome, TonightHome, useLayout } fr
 import { type Episode, img, loadSeason, resolveAll, tmdbOn, useInfo } from "./tmdb";
 import { useVideoPicture } from "./art";
 import { useTitle, useTitles } from "./data";
-import { CATS, continueWatching, episodeLabel, fmtDuration, isFinished, nextUp, type Cat, type Title, type Video } from "./model";
+import { allVideos, CATS, continueWatching, copiesOf, episodeLabel, fmtDuration, isFinished, nextUp, type Cat, type Title, type Video } from "./model";
 import { go, back, replace } from "./nav";
 import { clearLocalProgress } from "./progress";
 import { ACCENT } from "./theme";
 import { Card, GUTTER, Hero, Img, ProgressLine, Row, progressOf, titleMeta } from "./ui";
+import { type SettingKey, settingDomId } from "./SearchScreen";
+import { openTitle } from "./Peek";
+import { CollectionRow, CollectionsRow } from "./Collections";
+import { AiringLine, UpcomingRow } from "./Upcoming";
+import { EpisodeVersions, VersionsCard, VersionsSection } from "./VersionScreens";
+import { TraktCard, WatchlistButton, WatchlistRow } from "./TraktCard";
+import { disconnectTrakt } from "./trakt";
 
 export function playTitle(t: Title, fromStart = false) {
   const up = nextUp(t);
@@ -84,17 +92,20 @@ export function Home() {
             ))}
           </Row>
         )}
+        <UpcomingRow titles={titles} />
+        <WatchlistRow />
         <Row title="Recently added" testid="row-recent">
-          {titles.slice(0, 20).map((t) => <Card key={t.id} title={t} onClick={() => go({ name: "title", id: t.id })} sub={titleMeta(t)} />)}
+          {titles.slice(0, 20).map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
         </Row>
         {CATS.map((c) => {
           const list = byCat(c.key);
           return list.length ? (
             <Row key={c.key} title={c.label} testid={`row-${c.key}`}>
-              {list.map((t) => <Card key={t.id} title={t} onClick={() => go({ name: "title", id: t.id })} sub={titleMeta(t)} />)}
+              {list.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
             </Row>
           ) : null;
         })}
+        <CollectionsRow />
         <GenreRows titles={titles.filter((t) => t.cat !== "unsorted")} />
         {unsorted.length > 0 && (
           <Row title="Unsorted · from your downloads" testid="row-unsorted">
@@ -150,12 +161,14 @@ export function Browse({ cat }: { cat: Cat }) {
           <Chip key={s} data-nav clickable label={{ added: "Recently added", name: "A–Z", year: "Year" }[s]} onClick={() => setSort(s)}
             color={sort === s ? "primary" : "default"} variant={sort === s ? "filled" : "outlined"} sx={{ "&:focus-visible": { outline: "3px solid #fff" } }} />
         ))}
+        {tmdbOn() && cat === "movies" && <Button data-nav data-testid="browse-collections" startIcon={<CollectionsBookmarkRounded />} onClick={() => go({ name: "collections" })}>Collections</Button>}
+        {tmdbOn() && (cat === "series" || cat === "anime") && <Button data-nav data-testid="browse-upcoming" startIcon={<EventRounded />} onClick={() => go({ name: "upcoming" })}>New & coming up</Button>}
         {cat !== "unsorted" && <Button data-nav startIcon={<AddRounded />} onClick={() => go({ name: "add", cat })}>Add</Button>}
       </Box>
       {cat === "unsorted" && <Box sx={{ mx: { xs: -2, md: "-4vw" } }}><SortBanner /></Box>}
       {list.length ? (
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(3, 1fr)", md: "repeat(auto-fill, minmax(260px, 1fr))" }, gap: { xs: 1.5, md: 2.5 } }}>
-          {list.map((t, i) => <Card key={t.id} title={t} width="100%" autofocus={i === 0} onClick={() => go({ name: "title", id: t.id })} sub={titleMeta(t)} />)}
+          {list.map((t, i) => <Card key={t.id} title={t} width="100%" autofocus={i === 0} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
         </Box>
       ) : (
         <Typography color="text.secondary" sx={{ mt: 6 }}>Nothing here yet.</Typography>
@@ -170,6 +183,7 @@ function EpisodeRow({ title, v, ep }: { title: Title; v: Video; ep?: Episode }) 
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }} data-testid="episode-row">
       <EpisodeButton title={title} v={v} ep={ep} />
+      <EpisodeVersions t={title} v={v} />
       <DownloadButton title={title} videos={[v]} small />
     </Box>
   );
@@ -234,10 +248,11 @@ export function TitlePage({ id }: { id: string }) {
 
   // Everything stored for this title: videos, their artwork and subtitle files.
   const related = () => {
-    const refs = new Set(t.videos.flatMap((v) => [v.ref, v.file.key]));
+    const all = allVideos(t);
+    const refs = new Set(all.flatMap((v) => [v.ref, v.file.key]));
     return [
-      ...t.videos.map((v) => v.file),
-      ...t.videos.flatMap((v) => v.sidecars.map((s) => s.file)),
+      ...all.map((v) => v.file),
+      ...all.flatMap((v) => v.sidecars.map((s) => s.file)),
       ...allFiles.filter((f) => f.parts[0]?.meta?.as && refs.has(f.parts[0].meta.as.of)),
     ];
   };
@@ -252,9 +267,11 @@ export function TitlePage({ id }: { id: string }) {
           {t.cat === "unsorted" && <Button data-nav data-testid="sort-open" onClick={() => go({ name: "sort" })} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Sort downloads</Button>}
           <Button data-nav startIcon={<DeleteOutlineRounded />} onClick={() => setConfirm(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Remove</Button>
           <DownloadButton title={t} videos={t.kind === "movie" ? t.videos : eps} label={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all episodes") : undefined} />
+          <WatchlistButton title={t} />
           {tmdbOn() && t.cat !== "unsorted" && <Button data-nav data-testid="find-info-button" startIcon={<SearchRounded />} onClick={() => setFinding(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>{info ? "Wrong info?" : "Find info"}</Button>}
           {subs && <Chip icon={<SubtitlesRounded />} label="Subtitles" variant="outlined" sx={{ alignSelf: "center" }} />}
         </Box>
+        {t.kind === "show" && <AiringLine title={t} />}
         <Overview title={t} />
 
         {t.kind === "show" && (
@@ -271,11 +288,13 @@ export function TitlePage({ id }: { id: string }) {
             <Box sx={{ maxWidth: 1100 }}>{eps.map((v) => <EpisodeRow key={v.file.key} title={t} v={v} ep={v.episode !== undefined ? episodes[cur]?.find((e) => e.e === v.episode) : undefined} />)}</Box>
           </>
         )}
-        {t.kind === "movie" && (
+        {t.kind === "movie" && !t.videos[0].versions?.length && (
           <Box sx={{ maxWidth: 900, color: "text.secondary" }}>
             <Typography variant="body2">File: {t.videos[0].file.name}</Typography>
           </Box>
         )}
+        <VersionsSection t={t} />
+        {t.kind === "movie" && <CollectionRow title={t} />}
         <CastRow title={t} />
       </Box>
       <FindInfo title={t} open={finding} onClose={() => setFinding(false)} />
@@ -284,7 +303,7 @@ export function TitlePage({ id }: { id: string }) {
         <DialogTitle>Remove “{t.name}”?</DialogTitle>
         <DialogContent>
           <Typography color="text.secondary">
-            {t.videos.length === 1 ? "The video" : `All ${t.videos.length} videos`}, its artwork and subtitles are deleted from your Telegram. This can't be undone.
+            {allVideos(t).length === 1 ? "The video" : `All ${allVideos(t).length} videos${allVideos(t).length > t.videos.length ? " (every version)" : ""}`}, its artwork and subtitles are deleted from your Telegram. This can't be undone.
           </Typography>
         </DialogContent>
         <DialogActions>
@@ -292,7 +311,7 @@ export function TitlePage({ id }: { id: string }) {
           <Button data-nav color="error" variant="contained" onClick={async () => {
             setConfirm(false);
             const files = related();
-            t.videos.forEach((v) => clearLocalProgress(v.file.key));
+            allVideos(t).forEach((v) => clearLocalProgress(v.file.key));
             await deleteForever(files);
             back();
           }}>Remove</Button>
@@ -321,9 +340,11 @@ export function TitlePage({ id }: { id: string }) {
 // ---- Downloads --------------------------------------------------------------------------
 
 /** Download / progress / downloaded (remove) for a movie, a season or one episode. */
-function DownloadButton({ title, videos, small, label }: { title: Title; videos: Video[]; small?: boolean; label?: string }) {
+function DownloadButton({ title, videos: slots, small, label }: { title: Title; videos: Video[]; small?: boolean; label?: string }) {
   const titles = useTitles();
   const keys = useOffline((s) => s.keys);
+  // A movie or episode with versions counts as downloaded when any copy is (that one plays offline).
+  const videos = slots.map((v) => copiesOf(v).find((c) => keys.has(c.file.key)) || v);
   const queue = useDownloads((s) => s.queue);
   const current = useDownloads((s) => s.current);
   const saving = useOffline((s) => (current ? s.saving[current] : undefined));
@@ -388,37 +409,24 @@ export function Downloads() {
   );
 }
 
-// ---- Search -----------------------------------------------------------------------------
-
-export function Search() {
-  const titles = useTitles();
-  const [q, setQ] = useState("");
-  const results = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return [];
-    return titles.filter((t) => t.name.toLowerCase().includes(s) || t.videos.some((v) => v.name.toLowerCase().includes(s)));
-  }, [titles, q]);
-  return (
-    <Box sx={{ px: GUTTER, pt: { xs: 2, md: 5 }, pb: 10 }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, px: 2, py: 1.25, borderRadius: 3, bgcolor: "rgba(255,255,255,0.08)", maxWidth: 820, mb: 4,
-        "&:focus-within": { boxShadow: "0 0 0 2px #fff" } }}>
-        <SearchRounded sx={{ fontSize: 30, color: "text.secondary" }} />
-        <InputBase autoFocus fullWidth placeholder="Titles, shows, episodes" value={q} onChange={(e) => setQ(e.target.value)}
-          inputProps={{ "data-nav": true, "data-testid": "tv-search", "aria-label": "Search" }} sx={{ fontSize: { xs: 20, md: 26 } }} />
-      </Box>
-      {q && !results.length && <Typography color="text.secondary">No titles match “{q}”.</Typography>}
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(3, 1fr)", md: "repeat(auto-fill, minmax(260px, 1fr))" }, gap: { xs: 1.5, md: 2.5 } }}>
-        {results.map((t) => <Card key={t.id} title={t} width="100%" onClick={() => go({ name: "title", id: t.id })} sub={titleMeta(t)} />)}
-      </Box>
-    </Box>
-  );
-}
-
 // ---- Settings ---------------------------------------------------------------------------
 
-export function SettingsPage() {
+export function SettingsPage({ focus }: { focus?: string }) {
   const { account, backend, syncing, lastSync } = useLibrary();
   const demo = backend?.kind === "demo";
+  // Opened from search: bring that card into view, highlighted, with its first button focused.
+  useEffect(() => {
+    if (!focus) return;
+    const id = setTimeout(() => {
+      const el = document.getElementById(settingDomId(focus as SettingKey));
+      if (!el) return;
+      el.scrollIntoView({ block: "center" });
+      el.querySelector<HTMLElement>("[data-nav]")?.focus({ preventScroll: true });
+      const card = (el.firstElementChild as HTMLElement | null) || el;
+      card.animate?.([{ boxShadow: "0 0 0 3px rgba(255,255,255,0.9)" }, { boxShadow: "0 0 0 3px rgba(255,255,255,0)" }], { duration: 2200, easing: "ease-in" });
+    }, 140);
+    return () => clearTimeout(id);
+  }, [focus]);
   const rows: [string, string][] = [
     ["Account", demo ? "Demo (stored in this browser)" : account?.name || ""],
     ["Library", backend?.destinationLabel() || ""],
@@ -434,18 +442,20 @@ export function SettingsPage() {
           <Typography sx={{ fontWeight: 600 }}>{v}</Typography>
         </Box>
       ))}
-      <Box sx={{ display: "flex", gap: 1.5, mt: 3, flexWrap: "wrap" }}>
+      <Box id={settingDomId("account")} sx={{ display: "flex", gap: 1.5, mt: 3, flexWrap: "wrap" }}>
         <Button data-nav data-nav-autofocus variant="outlined" onClick={() => sync()} disabled={syncing}>{syncing ? "Syncing…" : "Sync now"}</Button>
-        <Button data-nav color="error" variant="outlined" startIcon={<LogoutRounded />} onClick={() => logout()}>{demo ? "Leave demo" : "Log out"}</Button>
+        <Button data-nav color="error" variant="outlined" startIcon={<LogoutRounded />} onClick={() => { disconnectTrakt(); logout(); }}>{demo ? "Leave demo" : "Log out"}</Button>
       </Box>
-      <PlayerCard />
-      <SkipsCard />
-      <SortCard />
-      <TmdbCard />
-      <AppearanceCard />
-      <BackupCard />
-      <UpdateCard />
-      <BotCard />
+      <Box id={settingDomId("player")}><PlayerCard /></Box>
+      <Box id={settingDomId("skips")}><SkipsCard /></Box>
+      <Box id={settingDomId("sort")}><SortCard /></Box>
+      <Box id={settingDomId("versions")}><VersionsCard /></Box>
+      <Box id={settingDomId("tmdb")}><TmdbCard /></Box>
+      <Box id={settingDomId("trakt")}><TraktCard /></Box>
+      <Box id={settingDomId("appearance")}><AppearanceCard /></Box>
+      <Box id={settingDomId("backup")}><BackupCard /></Box>
+      <Box id={settingDomId("updates")}><UpdateCard /></Box>
+      <Box id={settingDomId("bot")}><BotCard /></Box>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 4 }}>
         Your library is a private channel called “Nimbus TV” in your Telegram. Posters and seek previews are stored there too, in the
         hidden .art folder, so every device sees them.
@@ -488,7 +498,7 @@ function BotCard() {
 }
 
 function UpdateCard() {
-  const { checking, latest, available, error } = useUpdates();
+  const { checking, latest, available, error, dismissed } = useUpdates();
   const auto = useSettings((s) => s.autoUpdate);
   const [msg, setMsg] = useState("");
   return (
@@ -500,9 +510,16 @@ function UpdateCard() {
       {error && <Typography color="warning.main" sx={{ mt: 1 }}>{error}</Typography>}
       <Box sx={{ display: "flex", gap: 1.5, mt: 2 }}>
         {available && latest ? (
-          <Button data-nav variant="contained" onClick={async () => setMsg(await installUpdate(latest))}>Update</Button>
+          <>
+            <Button data-nav variant="contained" onClick={async () => setMsg(await installUpdate(latest))}>Update</Button>
+            <Button data-nav data-testid="update-whats-new" variant="outlined" onClick={() => showWhatsNew("update")}>What's new</Button>
+            {dismissed !== latest.version && <Button data-nav data-testid="settings-skip-version" color="inherit" onClick={() => dismissUpdate(latest.version)}>Skip this version</Button>}
+          </>
         ) : (
-          <Button data-nav variant="outlined" disabled={checking} onClick={() => checkForUpdates()}>Check for updates</Button>
+          <>
+            <Button data-nav variant="outlined" disabled={checking} onClick={() => checkForUpdates()}>Check for updates</Button>
+            <Button data-nav data-testid="whats-new-this" variant="outlined" onClick={() => showWhatsNew("this")}>What's new in {APP_VERSION}</Button>
+          </>
         )}
       </Box>
       {msg && <Typography sx={{ mt: 1 }}>{msg}</Typography>}

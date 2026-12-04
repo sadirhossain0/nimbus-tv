@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import pkg from "./package.json";
-import { polyfills, precacheList } from "./nimbus/vite.shared";
+import { polyfills, precacheList, releaseNotes } from "./nimbus/vite.shared";
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -17,6 +17,7 @@ export default defineConfig({
     react(),
     precacheList(),
     polyfills(),
+    releaseNotes(),
     // Same service worker as Nimbus (streaming, offline); it names its caches per app.
     { name: "copy-sw", apply: "build", writeBundle: () => copyFileSync(r("./nimbus/public/sw.js"), r("./dist/sw.js")) },
   ],

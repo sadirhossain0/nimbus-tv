@@ -5,7 +5,7 @@ import { thumbUrl } from "@core/thumbs";
 import type { CloudFile } from "@core/types";
 import { createStore, get, set } from "idb-keyval";
 import { useEffect, useState } from "react";
-import type { Title, Video } from "./model";
+import { allVideos, type Title, type Video } from "./model";
 
 const store = createStore(`${NS}-art`, "images");
 const urls = new Map<string, string | null>();
@@ -69,7 +69,7 @@ export function useVideoPicture(v: Video | undefined, wide = false) {
   return url;
 }
 
-/** A title's picture: its first video with artwork. */
+/** A title's picture: its first video with artwork (any copy of it). */
 export function titleVideo(t: Title) {
-  return t.videos.find((v) => v.art.backdrop || v.art.thumb) || t.videos[0];
+  return allVideos(t).find((v) => v.art.backdrop || v.art.thumb) || t.videos[0];
 }

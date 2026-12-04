@@ -8,7 +8,7 @@ import { useLibrary } from "@core/library";
 import { isOffline, makeOffline, removeOffline, useOffline } from "@core/offline";
 import type { CloudFile } from "@core/types";
 import { create } from "zustand";
-import type { Title, Video } from "./model";
+import { allVideos, type Title, type Video } from "./model";
 
 export const useDownloads = create<{ queue: string[]; current?: string; error?: string }>(() => ({ queue: [] }));
 const parts = new Map<string, CloudFile[]>();
@@ -72,7 +72,7 @@ async function run() {
 export async function removeDownloads(videos: Video[], all: Title[]) {
   useDownloads.setState((s) => ({ queue: s.queue.filter((k) => !videos.some((v) => v.file.key === k)) }));
   const gone = new Set(videos.map((v) => v.file.key));
-  const keep = new Set(all.flatMap((t) => t.videos).filter((v) => !gone.has(v.file.key) && isOffline(v.file.key)).flatMap(filesOf).map((f) => f.key));
+  const keep = new Set(all.flatMap(allVideos).filter((v) => !gone.has(v.file.key) && isOffline(v.file.key)).flatMap(filesOf).map((f) => f.key));
   for (const v of videos) for (const f of filesOf(v)) if (!keep.has(f.key)) await removeOffline(f.key);
 }
 
@@ -93,5 +93,5 @@ export function useDownload(v: Video | undefined): DownloadState {
 
 /** Downloaded videos, newest title first. */
 export function downloadedOf(titles: Title[], keys: Set<string>) {
-  return titles.map((t) => ({ title: t, videos: t.videos.filter((v) => keys.has(v.file.key)) })).filter((x) => x.videos.length);
+  return titles.map((t) => ({ title: t, videos: allVideos(t).filter((v) => keys.has(v.file.key)) })).filter((x) => x.videos.length);
 }

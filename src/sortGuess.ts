@@ -3,7 +3,7 @@
  * apart from the TMDB search passed in, so it can be tested against live TMDB.
  */
 import type { CloudFile, MediaDetails } from "@core/types";
-import { CATS, norm, type Cat, type Title } from "./model";
+import { allVideos, CATS, norm, type Cat, type Title } from "./model";
 import { hasReleaseTags, hasSeasonEpisode, parseName, type Parsed } from "./parse";
 import { ANIMATION, cleanQuery, norm as tmNorm, pickMatch, type SearchResult } from "./tmdbMatch";
 
@@ -111,7 +111,7 @@ export async function identify(fileName: string, search?: Search): Promise<Guess
 
 const catFolder = (c: SortCat) => CATS.find((x) => x.key === c)!.folder;
 const clean = (s: string) => s.replace(/[\\/]/g, "-").replace(/\s+/g, " ").trim() || "Untitled";
-const tmOf = (t: Title) => t.videos.map((v) => v.file.parts[0]?.meta?.md?.tm).find(Boolean);
+const tmOf = (t: Title) => allVideos(t).map((v) => v.file.parts[0]?.meta?.md?.tm).find(Boolean);
 
 /**
  * The title already in the library that a guess belongs to: the same TMDB entry, else the same name,
