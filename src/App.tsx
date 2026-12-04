@@ -36,6 +36,7 @@ import { showUploadNotice, UploadNotice } from "./UploadLinksCard";
 import { SortDownloads } from "./SortScreen";
 import { installNativeBridge } from "./nativeMedia";
 import { useTitles } from "./data";
+import "./freshness";
 
 let bootPromise: Promise<void> | null = null;
 function boot() {

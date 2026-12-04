@@ -63,6 +63,12 @@ function send(key: string, wp: Wp) {
     .catch(() => {});
 }
 
+/**
+ * Where playback got to, for your other devices: sent like a mark, one edit at a time, so it isn't
+ * lost when the edit fails or the app is closed first (it goes after the next sync instead).
+ */
+export const keepPosition = (key: string, wp: Wp) => send(key, wp);
+
 useLibrary.subscribe((s, prev) => {
   if (!s.backend && prev.backend) {
     // signed out: these were for that account's files

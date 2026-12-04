@@ -13,7 +13,7 @@ import {
 } from "@mui/icons-material";
 import { Box, Button, IconButton, Typography } from "@mui/material";
 import { NS } from "@config";
-import { saveWatchProgress, setMediaDetails, useLibrary } from "@core/library";
+import { setMediaDetails, useLibrary } from "@core/library";
 import { readAll } from "@core/reader";
 import { isNetworkOff, isOffline } from "@core/offline";
 import { streamUrl } from "@core/stream";
@@ -25,6 +25,7 @@ import { copiesOf, episodeLabel, findVideo, fmtTime, isFinished, isStarted, vers
 import { back, replace } from "./nav";
 import { NativeMedia, nativePlayerAvailable } from "./nativeMedia";
 import { saveLocalProgress } from "./progress";
+import { keepPosition } from "./Watched";
 import { SOUNDS, applySound, releaseSound, setSound, soundCode, useSound, wakeSound } from "./sound";
 import { OFFSET_STEP, clampOffset, offsetLabel, saveSubOffset, shiftVtt, subOffset } from "./subTiming";
 import { creditsSure, skipsFor, useSkipPrefs } from "./skips";
@@ -65,6 +66,8 @@ function subLook(st: SubStyle) {
 type Intro = [number, number];
 const introOf = (v: Video) => (v.file.parts[0]?.meta?.md as any)?.ii as Intro | undefined;
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+/** How often where you are goes to Telegram while playing (pausing, leaving and so on send it at once). */
+const REMOTE_EVERY = 30_000;
 /** How an intro or credits was found, for the player's panel. */
 const HOW = { you: "marked by you", ch: "from the file's chapters", ep: "found by comparing episodes", look: "found automatically", other: "marked on another episode" } as const;
 
@@ -294,15 +297,16 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   };
 
   // ---- progress: on this device every few seconds, in Telegram now and then ------------
+  // (every half minute while playing, and at once on pause, leaving, the end, or the app put away)
   // Trakt: start / pause / stop for this playback (when connected and scrobbling is on).
   const scrobble = useMemo(() => scrobbler(t, v), [v.file.key]);
   const pctOf = (el: any) => (el?.duration ? (positionToSave(el) / el.duration) * 100 : 0);
   const saveRemote = (force = false) => {
     const el = media();
     if (!el || !el.duration || !isFinite(el.duration)) return;
-    if (!force && Date.now() - lastRemote.current < 120_000) return;
+    if (!force && Date.now() - lastRemote.current < REMOTE_EVERY) return;
     lastRemote.current = Date.now();
-    saveWatchProgress(v.file, [Math.round(positionToSave(el)), Math.round(el.duration), Date.now()]).catch(() => {});
+    keepPosition(v.file.key, [Math.round(positionToSave(el)), Math.round(el.duration), Date.now()]);
   };
 
   useEffect(() => {
@@ -392,12 +396,22 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     el.addEventListener("playing", onPlaying);
     el.addEventListener("canplay", onPlaying);
     el.addEventListener("audiotrackschange", readAudio);
+    // The app put away (another app, the window closed, the TV's Home button): save the place now.
+    const onLeave = () => {
+      if (document.visibilityState === "visible" || !el.duration || el.currentTime <= 1) return;
+      saveLocalProgress(v.file.key, positionToSave(el), el.duration);
+      saveRemote(true);
+    };
+    document.addEventListener("visibilitychange", onLeave);
+    window.addEventListener("pagehide", onLeave);
     if (isNetworkOff() && !isOffline(v.file.key)) {
       setWaiting(false);
       onErr();
     }
     native?.open(resumeAt);
     return () => {
+      document.removeEventListener("visibilitychange", onLeave);
+      window.removeEventListener("pagehide", onLeave);
       if (el.duration && el.currentTime > 1) {
         saveLocalProgress(v.file.key, positionToSave(el), el.duration);
         saveRemote(true);
