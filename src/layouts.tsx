@@ -12,13 +12,13 @@ import { create } from "zustand";
 import { titleVideo, useVideoPicture } from "./art";
 import { downloadedOf } from "./downloads";
 import { infoLine } from "./info";
-import { allVideos, CATS, copiesOf, type Title, type Video, continueWatching, episodeLabel, fmtDuration, isFinished, nextUp } from "./model";
+import { allVideos, CATS, copiesOf, type Title, type Video, continueWatching, episodeLabel, fmtDuration, isFinished, nextUp, runtimeOf, titleWatched } from "./model";
 import { go } from "./nav";
 import { openTitle as peekOrOpen } from "./Peek";
 import { playTitle, playVideo } from "./screens";
 import { ACCENT } from "./theme";
 import { img, useInfo, useTmdb } from "./tmdb";
-import { Card, GUTTER, Img, ProgressLine, progressOf, playLabel, titleMeta, usePicture, useWide } from "./ui";
+import { Card, GUTTER, Img, ProgressLine, progressOf, playLabel, titleMeta, usePicture, useWide, WatchedBadge } from "./ui";
 
 export type Layout = "classic" | "spotlight" | "library" | "tonight";
 const KEY = `${NS}-layout`;
@@ -189,14 +189,14 @@ function Poster({ t, selected, onSelect }: { t: Title; selected: boolean; onSele
   const own = useVideoPicture(v, false);
   const info = useInfo(t);
   const p = progressOf(nextUp(t).video);
-  const done = t.videos.every((x) => x.progress && isFinished(x.progress));
+  const done = titleWatched(t);
   const hover = useHoverIntent(onSelect);
   return (
     <ButtonBase data-nav data-testid="lib-poster" aria-label={t.name} aria-pressed={selected} onClick={() => pickTitle(t)} onFocus={onSelect} {...hover}
       sx={{ display: "block", textAlign: "left", borderRadius: 2, "&:hover .pic, &:focus-visible .pic": { boxShadow: "0 0 0 3px #fff, 0 16px 34px rgba(0,0,0,0.6)" } }}>
       <Box className="pic" sx={{ position: "relative", aspectRatio: "2 / 3", borderRadius: 2, overflow: "hidden", bgcolor: "#1d1a27", boxShadow: selected ? "0 0 0 3px #fff" : "none", transition: "box-shadow .15s" }}>
         <Img url={info?.poster ? img(info.poster, "w300") : own} fallback={own} name={t.name} />
-        {done && <Box aria-label="Watched" sx={{ position: "absolute", top: 8, right: 8, width: 22, height: 22, borderRadius: "50%", bgcolor: "#fff", color: "#000", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 900 }}>✓</Box>}
+        {done && <WatchedBadge />}
         {p !== undefined && <ProgressLine value={p} />}
       </Box>
       <Typography noWrap sx={{ mt: 0.75, fontWeight: 700, fontSize: 14 }}>{t.name}</Typography>
@@ -347,7 +347,7 @@ export function TonightHome({ titles }: { titles: Title[] }) {
     const s = nextUp(t).video.season ?? 1;
     const eps = t.videos.filter((v) => (v.season ?? 1) === s);
     const left = eps.filter((v) => !(v.progress && isFinished(v.progress)));
-    const secs = left.reduce((n, v) => n + (v.progress?.d || v.file.media?.dur || 0), 0);
+    const secs = left.reduce((n, v) => n + runtimeOf(v), 0);
     return { t, s, left: left.length, all: eps.length, secs };
   }).filter((x) => x.left > 0 && x.left < x.all).slice(0, 4), [titles]);
   const down = downloadedOf(titles, keys);

@@ -124,6 +124,18 @@ function progressOf(file: CloudFile, localAll: Record<string, Progress>): Positi
 
 export const isFinished = (p?: Position) => !!p && p.d > 0 && (p.t / p.d > 0.92 || p.d - p.t < 30);
 export const isStarted = (p?: Position) => !!p && p.t > 20 && !isFinished(p);
+/**
+ * Something watched or started, as opposed to nothing or an "unwatched" mark. Marking unwatched saves
+ * an empty position (no duration) newer than the old one, so it also wins on other devices and over Trakt.
+ */
+export const hasWatched = (p?: Position): p is Position => !!p?.at && p.d > 0;
+/** Every movie or episode of the title finished. */
+export const titleWatched = (t: Title) => t.videos.length > 0 && t.videos.every((v) => isFinished(v.progress));
+/** How long a video runs (s), when known. Watched marks for never-played files store 1 s, which isn't a runtime. */
+export const runtimeOf = (v: Video) => {
+  const d = v.progress?.d || 0;
+  return d > 1 ? d : v.file.media?.dur || 0;
+};
 
 export function buildLibrary(files: CloudFile[], localProgress: Record<string, Progress> = {}, opts: LibraryOpts = {}): Title[] {
   const live = files.filter((f) => !f.trashed);
@@ -199,7 +211,7 @@ export function buildLibrary(files: CloudFile[], localProgress: Record<string, P
       .map((s) => ({ file: s, ...subtitleLanguage(s.name) }));
 
     const progress = progressOf(f, localProgress);
-    if (progress?.at) t.lastWatched = Math.max(t.lastWatched, progress.at);
+    if (hasWatched(progress)) t.lastWatched = Math.max(t.lastWatched, progress.at);
     t.videos.push({
       file: f, ref, season: kind === "show" ? season ?? 1 : undefined, episode: kind === "show" ? episode : undefined,
       name: md.en || parsed.episodeName || (kind === "show" ? (episode !== undefined ? `Episode ${episode}` : baseName(f.name)) : name),
@@ -297,7 +309,7 @@ export interface Up {
 
 /** Where to pick up a title. */
 export function nextUp(t: Title): Up {
-  const watched = t.videos.filter((v) => v.progress?.at).sort((a, b) => (b.progress!.at || 0) - (a.progress!.at || 0));
+  const watched = t.videos.filter((v) => hasWatched(v.progress)).sort((a, b) => (b.progress!.at || 0) - (a.progress!.at || 0));
   const last = watched[0];
   if (!last) return { video: t.videos[0], how: "start" };
   if (isStarted(last.progress)) return { video: last, how: "resume" };
