@@ -8,7 +8,7 @@ import { CheckCircleOutlineRounded, CheckCircleRounded } from "@mui/icons-materi
 import { Button, IconButton } from "@mui/material";
 import { titlesNow } from "./data";
 import { hasWatched, isFinished, runtimeOf, type Video } from "./model";
-import { saveManyLocalProgress, useProgress, type Progress } from "./progress";
+import { progressNow, saveManyLocalProgress, type Progress } from "./progress";
 import { syncTrakt, traktOn, useTrakt } from "./trakt";
 
 /** Telegram edits go one at a time, in the order they were made, so a quick watched → unwatched lands right. */
@@ -53,8 +53,9 @@ function send(key: string, wp: Wp) {
       if (offline || !backend || !lastSync) return;
       const file = files.find((f) => f.key === key);
       if (!file) return done(key, wp); // deleted since
-      // Played here since the mark (and not saved there yet)? Then that is what goes.
-      const local = useProgress.getState().all[key];
+      // Played here since the mark (and not saved there yet)? Then that is what goes (the newest,
+      // even while it's still held back from the screens by the player).
+      const local = progressNow()[key];
       const out: Wp = local && local.at > wp[2] ? [local.t, local.d, local.at] : wp;
       const there = file.parts[0]?.meta?.wp;
       if (!there || there[2] < out[2]) await saveWatchProgress(file, out);

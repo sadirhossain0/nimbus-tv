@@ -2,7 +2,7 @@ import { useLibrary } from "@core/library";
 import { useOffline } from "@core/offline";
 import { useMemo } from "react";
 import { buildLibrary, type Title } from "./model";
-import { useProgress } from "./progress";
+import { progressNow, useProgress } from "./progress";
 import { canHevc, useVersionChoice } from "./versionChoice";
 
 const NONE = new Set<string>();
@@ -18,11 +18,11 @@ export function useTitles(): Title[] {
   return useMemo(() => buildLibrary(files, progress, { chosen, canHevc: canHevc(), downloaded, offline }), [files, progress, chosen, downloaded, offline]);
 }
 
-/** The same titles, outside a component (after marking something watched, for Trakt). */
+/** The same titles, outside a component (after marking something watched, for Trakt), with the newest progress. */
 export function titlesNow(): Title[] {
   const { files, offline } = useLibrary.getState();
   const downloaded = offline ? useOffline.getState().keys : NONE;
-  return buildLibrary(files, useProgress.getState().all, { chosen: useVersionChoice.getState().chosen, canHevc: canHevc(), downloaded, offline });
+  return buildLibrary(files, progressNow(), { chosen: useVersionChoice.getState().chosen, canHevc: canHevc(), downloaded, offline });
 }
 
 /** A title by id, or by an id it had before its copies were grouped (old links, the player's history). */
