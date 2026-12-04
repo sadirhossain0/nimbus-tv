@@ -12,7 +12,7 @@ import { go } from "./nav";
 import { openTitle, peekCredit } from "./Peek";
 import { type CollectionInfo, type Info, img, loadCollection, useInfo, useTmdb } from "./tmdb";
 import { Card, GUTTER, Row } from "./ui";
-import { localToday } from "./upcoming";
+import { localToday } from "./airing";
 
 /** Library movies by their TMDB id. */
 function useMoviesByTmdb(): Map<number, Title> {
