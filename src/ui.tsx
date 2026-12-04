@@ -64,13 +64,15 @@ interface CardProps {
   onClick: () => void;
   autofocus?: boolean;
   width?: any;
+  /** Show the watched tick (default: the episode shown, else the whole title). */
+  watched?: boolean;
 }
 
 /** A landscape card (16:9) like on streaming services; grows and gets a ring when focused. */
-export function Card({ title, video, label, sub, progress, onClick, autofocus, width = CARD_W }: CardProps) {
+export function Card({ title, video, label, sub, progress, onClick, autofocus, width = CARD_W, watched }: CardProps) {
   const v = video || titleVideo(title);
   const { url, fallback } = usePicture(title, v, false);
-  const done = video ? isFinished(video.progress) : titleWatched(title);
+  const done = watched ?? (video ? isFinished(video.progress) : titleWatched(title));
   return (
     <ButtonBase data-nav data-nav-autofocus={autofocus || undefined} onClick={onClick} data-testid="tv-card" aria-label={label || title.name}
       focusRipple={false}

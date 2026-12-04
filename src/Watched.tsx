@@ -2,7 +2,8 @@
  * Mark movies and episodes watched or unwatched by hand. It shows on this device at once, then goes to
  * Telegram (so your other devices see it) and, when history sync is on, to Trakt.
  */
-import { saveWatchProgress } from "@core/library";
+import { saveWatchProgress, useLibrary } from "@core/library";
+import type { CloudFile } from "@core/types";
 import { CheckCircleOutlineRounded, CheckCircleRounded } from "@mui/icons-material";
 import { Button, IconButton } from "@mui/material";
 import { titlesNow } from "./data";
@@ -13,6 +14,29 @@ import { syncTrakt, traktOn, useTrakt } from "./trakt";
 /** Telegram edits go one at a time, in the order they were made, so a quick watched → unwatched lands right. */
 let queue: Promise<unknown> = Promise.resolve();
 let traktTimer: ReturnType<typeof setTimeout> | undefined;
+/** Marks not in Telegram yet (made offline, or the edit failed): sent when the app is back online. */
+const pending = new Map<string, { file: CloudFile; wp: [number, number, number] }>();
+
+function send(file: CloudFile, wp: [number, number, number]) {
+  pending.set(file.key, { file, wp });
+  queue = queue
+    .then(async () => {
+      if (pending.get(file.key)?.wp !== wp) return; // a newer mark for this video is on its way
+      const { offline, backend } = useLibrary.getState();
+      if (offline || !backend) return;
+      await saveWatchProgress(file, wp);
+      if (pending.get(file.key)?.wp === wp) pending.delete(file.key);
+    })
+    .catch(() => {});
+}
+
+const flush = () => {
+  for (const p of [...pending.values()]) send(p.file, p.wp);
+};
+useLibrary.subscribe((s, prev) => {
+  if (pending.size && s.backend && !s.offline && (prev.offline || !prev.backend)) flush();
+});
+window.addEventListener("online", () => pending.size && flush());
 
 export function setWatched(videos: Video[], on: boolean) {
   // Only what changes: finished ones stay as they were; unwatched clears anything started or finished.
@@ -28,7 +52,7 @@ export function setWatched(videos: Video[], on: boolean) {
   saveManyLocalProgress(marks);
   for (const v of todo) {
     const m = marks[v.file.key];
-    queue = queue.then(() => saveWatchProgress(v.file, [m.t, m.d, m.at])).catch(() => {});
+    send(v.file, [m.t, m.d, m.at]);
   }
   // Trakt: finished here and not there yet gets added by the next sync. Unwatched isn't removed from
   // your Trakt history (that would delete plays other apps logged); it just isn't marked again here.

@@ -8,10 +8,10 @@
  */
 import { isBackKey, isWebOS, keyOf } from "./remote";
 import {
-  ArrowBackRounded, CheckRounded, Forward10Rounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded,
+  ArrowBackRounded, Forward10Rounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded,
   PlayArrowRounded, Replay10Rounded, SkipNextRounded, SubtitlesRounded, FastForwardRounded, BedtimeRounded,
 } from "@mui/icons-material";
-import { Box, Button, ButtonBase, IconButton, Typography } from "@mui/material";
+import { Box, Button, IconButton, Typography } from "@mui/material";
 import { NS } from "@config";
 import { saveWatchProgress, setMediaDetails, useLibrary } from "@core/library";
 import { readAll } from "@core/reader";
@@ -28,6 +28,9 @@ import { saveLocalProgress } from "./progress";
 import { SOUNDS, applySound, releaseSound, setSound, soundCode, useSound, wakeSound } from "./sound";
 import { OFFSET_STEP, clampOffset, offsetLabel, saveSubOffset, shiftVtt, subOffset } from "./subTiming";
 import { creditsSure, skipsFor, useSkipPrefs } from "./skips";
+import { FindSubtitles } from "./FindSubs";
+import { osAvailable } from "./opensubs";
+import { Pill, TrackOption } from "./panelControls";
 import { ACCENT } from "./theme";
 import { canHevc, chooseVersion } from "./versionChoice";
 import { scrobbler } from "./trakt";
@@ -170,6 +173,10 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   const [buffered, setBuffered] = useState(0);
   const [ui, setUi] = useState(true);
   const [panel, setPanel] = useState(false);
+  /** The panel shows "Find subtitles online" instead of its options. */
+  const [finding, setFinding] = useState(false);
+  /** A subtitle just downloaded: turned on as soon as the library has it. */
+  const [pickKey, setPickKey] = useState<string | null>(null);
   const [preview, setPreview] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
@@ -702,6 +709,16 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     saveShowLang(t.id, { sub: opt ? opt.lang : null });
   };
 
+  useEffect(() => {
+    if (!panel) setFinding(false);
+  }, [panel]);
+  useEffect(() => {
+    if (pickKey && subs.some((s) => s.id === pickKey)) {
+      chooseSub(pickKey);
+      setPickKey(null);
+    }
+  }, [subs, pickKey]);
+
   const onKey = (e: React.KeyboardEvent) => {
     const k = keyOf(e);
     noteInteraction();
@@ -709,7 +726,8 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     if (isBackKey(k) || k === "Backspace" || k === "MediaStop") {
       e.preventDefault();
       e.stopPropagation();
-      if (panel) setPanel(false);
+      if (finding) setFinding(false);
+      else if (panel) setPanel(false);
       else back();
       return;
     }
@@ -968,6 +986,13 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
         <Box data-testid="tracks-panel" onClick={() => setPanel(false)} sx={{ position: "absolute", inset: 0, bgcolor: "rgba(0,0,0,0.55)", display: "flex", justifyContent: "flex-end" }}>
           <Box onClick={(e) => e.stopPropagation()} sx={{ width: { xs: "100%", sm: 420 }, height: "100%", bgcolor: "rgba(20,18,28,0.97)", p: 3, overflowY: "auto",
             display: "grid", gridTemplateColumns: audio.length > 1 && subs.length ? { xs: "1fr", md: "1fr" } : "1fr", alignContent: "start", gap: 3 }}>
+            {finding ? (
+              <FindSubtitles t={t} v={v} onBack={() => setFinding(false)} onSaved={(key, label, remaining) => {
+                setFinding(false);
+                setPickKey(key);
+                setToast(`Subtitles added: ${label}${remaining !== undefined && remaining <= 5 ? ` (${remaining} download${remaining === 1 ? "" : "s"} left today)` : ""}`);
+              }} />
+            ) : (<>
             {audio.length > 1 && (
               <Box>
                 <Typography variant="h6" sx={{ mb: 1 }}>Audio</Typography>
@@ -981,11 +1006,12 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
                 )}
               </Box>
             )}
-            {subs.length > 0 && (
+            {(subs.length > 0 || osAvailable()) && (
               <Box>
                 <Typography variant="h6" sx={{ mb: 1 }}>Subtitles</Typography>
                 <TrackOption label="Off" on={!sub} autoFocus={audio.length <= 1} onClick={() => chooseSub(null)} />
                 {subs.map((s) => <TrackOption key={s.id} label={s.label} on={sub === s.id} onClick={() => chooseSub(s.id)} />)}
+                {osAvailable() && <Box data-testid="find-subs-open"><TrackOption label="Find subtitles online…" on={false} onClick={() => setFinding(true)} /></Box>}
                 {sub && (
                   <Box data-testid="sub-timing" sx={{ mt: 1.5 }}>
                     <Typography variant="body2" color="text.secondary" sx={{ px: 0.5, mb: 0.5 }}>
@@ -1017,7 +1043,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
             <Box data-testid="speed-options">
               <Typography variant="h6" sx={{ mb: 1 }}>Speed</Typography>
               <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                {SPEEDS.map((r) => <Pill key={r} on={speed === r} onClick={() => setSpeed(r)} label={r === 1 ? "Normal" : `${r}×`} autoFocus={audio.length <= 1 && !subs.length && r === 1} />)}
+                {SPEEDS.map((r) => <Pill key={r} on={speed === r} onClick={() => setSpeed(r)} label={r === 1 ? "Normal" : `${r}×`} autoFocus={audio.length <= 1 && !subs.length && !osAvailable() && r === 1} />)}
               </Box>
             </Box>
             {soundOk && (
@@ -1054,48 +1080,10 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
               <TrackOption label={`Credits start here · ${fmtTime(time)}`} on={false} onClick={() => dur > time + 5 && saveCredits(Math.round(dur - time))} />
               {(v.file.parts[0]?.meta?.md as any)?.oc && <TrackOption label="Remove this video's credits mark" on={false} onClick={() => saveCredits(null)} />}
             </Box>
+            </>)}
           </Box>
         </Box>
       )}
     </Box>
-  );
-}
-
-/** A small option in a row (speed, subtitle style); arrow keys move between all options. */
-function Pill({ label, on, onClick, autoFocus }: { label: string; on: boolean; onClick: () => void; autoFocus?: boolean }) {
-  return (
-    <ButtonBase autoFocus={autoFocus} data-testid="track-option" aria-pressed={on} onClick={onClick}
-      onKeyDown={(e) => {
-        const all = Array.from(document.querySelectorAll<HTMLElement>("[data-testid=track-option]"));
-        const i = all.indexOf(e.currentTarget);
-        const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-        if (step) {
-          e.preventDefault();
-          all[Math.max(0, Math.min(all.length - 1, i + step))]?.focus();
-        }
-      }}
-      sx={{ px: 1.75, py: 1, borderRadius: 99, fontSize: 16, fontWeight: on ? 800 : 500, bgcolor: on ? "#fff" : "rgba(255,255,255,0.08)", color: on ? "#000" : "#fff",
-        "&:hover, &:focus-visible": { outline: "2px solid #fff", outlineOffset: 2 } }}>
-      {label}
-    </ButtonBase>
-  );
-}
-
-function TrackOption({ label, on, onClick, autoFocus }: { label: string; on: boolean; onClick: () => void; autoFocus?: boolean }) {
-  return (
-    <ButtonBase autoFocus={autoFocus} data-testid="track-option" onClick={onClick}
-      onKeyDown={(e) => {
-        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-          e.preventDefault();
-          const all = Array.from(document.querySelectorAll<HTMLElement>("[data-testid=track-option]"));
-          const i = all.indexOf(e.currentTarget);
-          all[Math.max(0, Math.min(all.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
-        }
-      }}
-      sx={{ display: "flex", width: "100%", justifyContent: "flex-start", gap: 1.5, px: 1.5, py: 1.25, borderRadius: 2, fontSize: 18, fontWeight: on ? 800 : 500,
-        "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.1)", outline: "2px solid #fff" } }}>
-      <Box sx={{ width: 24, display: "grid", placeItems: "center" }}>{on && <CheckRounded />}</Box>
-      {label}
-    </ButtonBase>
   );
 }

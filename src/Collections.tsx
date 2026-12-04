@@ -7,7 +7,7 @@ import { CheckCircleRounded } from "@mui/icons-material";
 import { Box, ButtonBase, CircularProgress, Typography } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
 import { useTitles } from "./data";
-import type { Title } from "./model";
+import { titleWatched, type Title } from "./model";
 import { go } from "./nav";
 import { openTitle, peekCredit } from "./Peek";
 import { type CollectionInfo, type Info, img, loadCollection, useInfo, useTmdb } from "./tmdb";
@@ -161,7 +161,7 @@ export function CollectionsPage() {
 function CollectionCard({ c, titles, width, autofocus }: { c: NonNullable<Info["collection"]>; titles: Title[]; width?: string; autofocus?: boolean }) {
   return (
     <Box data-testid="collection-card" data-name={c.name} sx={{ display: width ? "block" : "contents", minWidth: 0 }}>
-      <Card title={titles[0]} width={width} autofocus={autofocus} label={c.name} sub={`${titles.length} in your library`}
+      <Card title={titles[0]} width={width} autofocus={autofocus} label={c.name} sub={`${titles.length} in your library`} watched={titles.every(titleWatched)}
         onClick={() => go({ name: "collection", id: c.id, label: c.name })} />
     </Box>
   );
