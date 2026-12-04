@@ -1,3 +1,6 @@
+**Nimbus TV 1.6.0**
+- **Upload links:** friends send you movies and episodes through your own Telegram bot; they only need Telegram. Settings → Upload links → *Make a link* shows the link with a QR code to scan with your phone and pass on. Their videos land in Downloads and are sorted into Movies, TV Series or Anime like your other downloads (or go straight into one of them). Links can end after a day, a week or a month, or be turned off. A bot connected in Nimbus shows up here by itself, and the sender gets a 👍 for each video saved.
+
 **Nimbus TV 1.5.0**
 - **What's new, before and after updating:** when an update is offered, see what's new in every version since yours and update now, later, or skip that version. After updating, what's new shows once; Settings → What's new any time. GitHub releases now list just that version's changes.
 - **Search everything:** find titles by name, year, genre or actor ("comedy 2019", "cillian murphy"), episodes by number or name ("office s2e3", "2x03", "ozymandias") that play straight away, and settings and shortcuts ("skip intro", "sign out", "sort downloads"). With the remote, Down from the search field goes to the results. With nothing typed, Search offers your library's genres.

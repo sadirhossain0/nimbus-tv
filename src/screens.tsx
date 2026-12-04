@@ -34,6 +34,7 @@ import { CollectionRow, CollectionsRow } from "./Collections";
 import { AiringLine, UpcomingRow } from "./Upcoming";
 import { EpisodeVersions, VersionsCard, VersionsSection } from "./VersionScreens";
 import { TraktCard, WatchlistButton, WatchlistRow } from "./TraktCard";
+import { UploadLinksCard } from "./UploadLinksCard";
 import { disconnectTrakt } from "./trakt";
 
 export function playTitle(t: Title, fromStart = false) {
@@ -455,6 +456,7 @@ export function SettingsPage({ focus }: { focus?: string }) {
       <Box id={settingDomId("appearance")}><AppearanceCard /></Box>
       <Box id={settingDomId("backup")}><BackupCard /></Box>
       <Box id={settingDomId("updates")}><UpdateCard /></Box>
+      <Box id={settingDomId("links")}><UploadLinksCard /></Box>
       <Box id={settingDomId("bot")}><BotCard /></Box>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 4 }}>
         Your library is a private channel called “Nimbus TV” in your Telegram. Posters and seek previews are stored there too, in the
