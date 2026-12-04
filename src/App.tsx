@@ -20,7 +20,7 @@ import { PersonPage } from "./PersonScreen";
 import { CollectionPage, CollectionsPage } from "./Collections";
 import { VersionsPage } from "./VersionScreens";
 import { autoSyncTrakt } from "./trakt";
-import { useTmdb } from "./tmdb";
+import { resolveAll, useTmdb } from "./tmdb";
 import { UpcomingPage } from "./Upcoming";
 import { PeekSheet } from "./Peek";
 import { focusFirst, installSpatialNav } from "./spatial";
@@ -35,7 +35,10 @@ import { onUploadSaved, watchUploadBot } from "@core/uploadBot";
 import { showUploadNotice, UploadNotice } from "./UploadLinksCard";
 import { SortDownloads } from "./SortScreen";
 import { installNativeBridge } from "./nativeMedia";
-import { useTitles } from "./data";
+import { useAllTitles } from "./data";
+import { needsPick, useProfiles } from "./profiles";
+import { useKid } from "./kids";
+import { ProfileButton, WhoIsWatching } from "./ProfilesUI";
 import "./freshness";
 
 let bootPromise: Promise<void> | null = null;
@@ -72,13 +75,22 @@ const NAV: { route: Route; label: string; Icon: any; match: (r: Route) => boolea
 ];
 
 /** TVs and computers: a slim rail on the left, like TV apps. */
+/** Kids profiles don't get Add or Settings. */
+const KIDS_OFF = new Set(["Add", "Settings"]);
+const useNavItems = () => {
+  const kid = useKid();
+  return kid ? NAV.filter((n) => !KIDS_OFF.has(n.label)) : NAV;
+};
+
 function Rail({ route }: { route: Route }) {
   const update = useUpdates((s) => s.available && s.latest?.version !== s.dismissed);
+  const items = useNavItems();
   return (
     <Box component="nav" sx={{ position: "fixed", left: 0, top: 0, bottom: 0, width: 88, zIndex: 20, display: "flex", flexDirection: "column", alignItems: "center", gap: 0.5, py: 3,
       background: "linear-gradient(90deg, rgba(11,10,16,0.96) 0%, rgba(11,10,16,0.75) 70%, transparent 100%)" }}>
-      <Box component="img" src="./icon.svg" alt="" sx={{ width: 40, height: 40, mb: 3, borderRadius: 1.5 }} />
-      {NAV.map((n) => {
+      <Box component="img" src="./icon.svg" alt="" sx={{ width: 40, height: 40, mb: 2, borderRadius: 1.5 }} />
+      <Box sx={{ mb: 1.5 }}><ProfileButton /></Box>
+      {items.map((n) => {
         const on = n.match(route);
         return (
           <ButtonBase key={n.label} data-nav data-testid={`nav-${n.label.toLowerCase().replace(/ /g, "-")}`} onClick={() => section(n.route)} aria-label={n.label}
@@ -100,7 +112,8 @@ function Rail({ route }: { route: Route }) {
 
 /** Phones: tabs at the bottom. */
 function Tabs({ route }: { route: Route }) {
-  const items = NAV; // all sections, Settings included (updates, sign-out, player)
+  const items = useNavItems(); // all sections, Settings included (updates, sign-out, player)
+  const kid = useKid();
   const update = useUpdates((s) => s.available && s.latest?.version !== s.dismissed);
   return (
     <Box component="nav" sx={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 20, display: "flex", justifyContent: "space-around",
@@ -118,11 +131,19 @@ function Tabs({ route }: { route: Route }) {
           </ButtonBase>
         );
       })}
+      {kid && (
+        <Box sx={{ flex: 1, display: "grid", placeItems: "center" }}><ProfileButton compact /></Box>
+      )}
     </Box>
   );
 }
 
+/** Screens a kids profile can't open (they show Home instead). */
+const KIDS_BLOCKED = new Set(["settings", "add", "sort", "versions", "person"]);
+
 function Screen({ route }: { route: Route }) {
+  const kid = useKid();
+  if (kid && KIDS_BLOCKED.has(route.name)) return <Home />;
   switch (route.name) {
     case "home":
       return <Home />;
@@ -157,7 +178,9 @@ function Screen({ route }: { route: Route }) {
 
 function Shell() {
   const stack = useNav((s) => s.stack);
-  const titles = useTitles();
+  // Background work covers every title, whoever is watching.
+  const titles = useAllTitles();
+  useEffect(() => resolveAll(titles), [titles]);
   useAutoArt(titles, true);
   useAutoSkips(titles, true);
   useAutoSort(titles);
@@ -207,6 +230,7 @@ function Splash() {
 
 export function App() {
   const backend = useLibrary((s) => s.backend);
+  const pick = useProfiles(needsPick);
   const [booted, setBooted] = useState(false);
   useEffect(() => {
     boot().finally(() => setBooted(true));
@@ -214,7 +238,7 @@ export function App() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      {!booted ? <Splash /> : backend ? <Shell /> : <SignIn />}
+      {!booted ? <Splash /> : !backend ? <SignIn /> : pick ? <WhoIsWatching /> : <Shell />}
     </ThemeProvider>
   );
 }

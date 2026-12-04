@@ -7,6 +7,7 @@
 import { APP_VERSION, NS } from "@config";
 import { create } from "zustand";
 import { isFinished, runtimeOf, type Title, type Video } from "./model";
+import { isMain, MAIN } from "./profiles";
 import { saveManyLocalProgress, type Progress } from "./progress";
 import { useTmdb } from "./tmdb";
 
@@ -58,7 +59,8 @@ function save(saved: Saved | null) {
   useTrakt.setState({ saved });
 }
 const patch = (p: Partial<Saved>) => S().saved && save({ ...S().saved!, ...p });
-export const traktOn = () => traktAvailable() && !!S().saved && !S().expired;
+/** Connected and working, for the first profile: Trakt is one account, so other profiles don't sync or scrobble. */
+export const traktOn = () => traktAvailable() && !!S().saved && !S().expired && isMain();
 export const setTraktPref = (p: Partial<Pick<Saved, "scrobble" | "history">>) => patch(p);
 
 const tokens = (r: any, user?: string): Saved => ({
@@ -247,7 +249,7 @@ export async function syncTrakt(titles: Title[]) {
           }
         }
       }
-      if (Object.keys(marks).length) saveManyLocalProgress(marks);
+      if (Object.keys(marks).length) saveManyLocalProgress(marks, MAIN);
       const out = [...send.shows].map(([tmdb, seasons]) => ({ ids: { tmdb }, seasons: [...seasons].map(([number, episodes]) => ({ number, episodes })) }));
       if (send.movies.length || out.length) await api("/sync/history", { movies: send.movies, shows: out });
     }
