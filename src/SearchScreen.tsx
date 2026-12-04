@@ -4,6 +4,7 @@
  * the remote: Down from the search field goes to the first result.
  */
 import {
+  LayersRounded,
   AddRounded, AnimationRounded, AutoFixHighRounded, BackupRounded, CloudSyncRounded, CollectionsBookmarkRounded, DownloadDoneRounded, EventRounded, InfoOutlined, LiveTvRounded,
   LogoutRounded, MovieRounded, PaletteRounded, PlayCircleRounded, SearchRounded, SkipNextRounded, SmartToyRounded, SyncRounded,
   SystemUpdateRounded,
@@ -26,7 +27,7 @@ import { Card, GUTTER, progressOf, titleMeta } from "./ui";
 // ---- settings and actions -------------------------------------------------------------------
 
 /** Settings cards: id `tv-setting-<key>` on the Settings page. */
-export type SettingKey = "account" | "player" | "skips" | "sort" | "tmdb" | "appearance" | "backup" | "updates" | "bot";
+export type SettingKey = "account" | "player" | "skips" | "sort" | "versions" | "tmdb" | "appearance" | "backup" | "updates" | "bot";
 export const settingDomId = (k: SettingKey) => `tv-setting-${k}`;
 
 interface Item extends Entry {
@@ -66,6 +67,7 @@ const ACTIONS: Item[] = [
   act("unsorted", "Unsorted videos", ["not sorted", "other videos"], <MovieRounded />, () => go({ name: "browse", cat: "unsorted" })),
   act("upcoming", "New & coming up", ["new episodes", "coming soon", "calendar", "schedule", "airing", "upcoming", "next episode", "release dates"], <EventRounded />, () => go({ name: "upcoming" }), tmdbOn),
   act("collections", "Collections", ["movie series", "franchise", "saga", "box set", "film series"], <CollectionsBookmarkRounded />, () => go({ name: "collections" }), tmdbOn),
+  act("versions", "Versions", ["duplicates", "duplicate", "copies", "same movie twice", "4k and 1080p", "quality", "remove copies", "versions"], <LayersRounded />, () => go({ name: "versions" })),
   act("sort", "Sort downloads", ["file downloads", "organize", "unsorted"], <AutoFixHighRounded />, () => go({ name: "sort" })),
   act("add", "Add movies & shows", ["upload", "add media", "import", "add videos"], <AddRounded />, () => section({ name: "add" })),
   act("downloads", "Downloads", ["offline", "saved on this device", "watch offline"], <DownloadDoneRounded />, () => section({ name: "downloads" })),

@@ -22,7 +22,7 @@ import { AppearanceCard, LibraryHome, SpotlightHome, TonightHome, useLayout } fr
 import { type Episode, img, loadSeason, resolveAll, tmdbOn, useInfo } from "./tmdb";
 import { useVideoPicture } from "./art";
 import { useTitle, useTitles } from "./data";
-import { CATS, continueWatching, episodeLabel, fmtDuration, isFinished, nextUp, type Cat, type Title, type Video } from "./model";
+import { allVideos, CATS, continueWatching, copiesOf, episodeLabel, fmtDuration, isFinished, nextUp, type Cat, type Title, type Video } from "./model";
 import { go, back, replace } from "./nav";
 import { clearLocalProgress } from "./progress";
 import { ACCENT } from "./theme";
@@ -31,6 +31,7 @@ import { type SettingKey, settingDomId } from "./SearchScreen";
 import { openTitle } from "./Peek";
 import { CollectionRow, CollectionsRow } from "./Collections";
 import { AiringLine, UpcomingRow } from "./Upcoming";
+import { EpisodeVersions, VersionsCard, VersionsSection } from "./VersionScreens";
 
 export function playTitle(t: Title, fromStart = false) {
   const up = nextUp(t);
@@ -178,6 +179,7 @@ function EpisodeRow({ title, v, ep }: { title: Title; v: Video; ep?: Episode }) 
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }} data-testid="episode-row">
       <EpisodeButton title={title} v={v} ep={ep} />
+      <EpisodeVersions t={title} v={v} />
       <DownloadButton title={title} videos={[v]} small />
     </Box>
   );
@@ -242,10 +244,11 @@ export function TitlePage({ id }: { id: string }) {
 
   // Everything stored for this title: videos, their artwork and subtitle files.
   const related = () => {
-    const refs = new Set(t.videos.flatMap((v) => [v.ref, v.file.key]));
+    const all = allVideos(t);
+    const refs = new Set(all.flatMap((v) => [v.ref, v.file.key]));
     return [
-      ...t.videos.map((v) => v.file),
-      ...t.videos.flatMap((v) => v.sidecars.map((s) => s.file)),
+      ...all.map((v) => v.file),
+      ...all.flatMap((v) => v.sidecars.map((s) => s.file)),
       ...allFiles.filter((f) => f.parts[0]?.meta?.as && refs.has(f.parts[0].meta.as.of)),
     ];
   };
@@ -280,11 +283,12 @@ export function TitlePage({ id }: { id: string }) {
             <Box sx={{ maxWidth: 1100 }}>{eps.map((v) => <EpisodeRow key={v.file.key} title={t} v={v} ep={v.episode !== undefined ? episodes[cur]?.find((e) => e.e === v.episode) : undefined} />)}</Box>
           </>
         )}
-        {t.kind === "movie" && (
+        {t.kind === "movie" && !t.videos[0].versions?.length && (
           <Box sx={{ maxWidth: 900, color: "text.secondary" }}>
             <Typography variant="body2">File: {t.videos[0].file.name}</Typography>
           </Box>
         )}
+        <VersionsSection t={t} />
         {t.kind === "movie" && <CollectionRow title={t} />}
         <CastRow title={t} />
       </Box>
@@ -294,7 +298,7 @@ export function TitlePage({ id }: { id: string }) {
         <DialogTitle>Remove “{t.name}”?</DialogTitle>
         <DialogContent>
           <Typography color="text.secondary">
-            {t.videos.length === 1 ? "The video" : `All ${t.videos.length} videos`}, its artwork and subtitles are deleted from your Telegram. This can't be undone.
+            {allVideos(t).length === 1 ? "The video" : `All ${allVideos(t).length} videos${allVideos(t).length > t.videos.length ? " (every version)" : ""}`}, its artwork and subtitles are deleted from your Telegram. This can't be undone.
           </Typography>
         </DialogContent>
         <DialogActions>
@@ -302,7 +306,7 @@ export function TitlePage({ id }: { id: string }) {
           <Button data-nav color="error" variant="contained" onClick={async () => {
             setConfirm(false);
             const files = related();
-            t.videos.forEach((v) => clearLocalProgress(v.file.key));
+            allVideos(t).forEach((v) => clearLocalProgress(v.file.key));
             await deleteForever(files);
             back();
           }}>Remove</Button>
@@ -331,9 +335,11 @@ export function TitlePage({ id }: { id: string }) {
 // ---- Downloads --------------------------------------------------------------------------
 
 /** Download / progress / downloaded (remove) for a movie, a season or one episode. */
-function DownloadButton({ title, videos, small, label }: { title: Title; videos: Video[]; small?: boolean; label?: string }) {
+function DownloadButton({ title, videos: slots, small, label }: { title: Title; videos: Video[]; small?: boolean; label?: string }) {
   const titles = useTitles();
   const keys = useOffline((s) => s.keys);
+  // A movie or episode with versions counts as downloaded when any copy is (that one plays offline).
+  const videos = slots.map((v) => copiesOf(v).find((c) => keys.has(c.file.key)) || v);
   const queue = useDownloads((s) => s.queue);
   const current = useDownloads((s) => s.current);
   const saving = useOffline((s) => (current ? s.saving[current] : undefined));
@@ -438,6 +444,7 @@ export function SettingsPage({ focus }: { focus?: string }) {
       <Box id={settingDomId("player")}><PlayerCard /></Box>
       <Box id={settingDomId("skips")}><SkipsCard /></Box>
       <Box id={settingDomId("sort")}><SortCard /></Box>
+      <Box id={settingDomId("versions")}><VersionsCard /></Box>
       <Box id={settingDomId("tmdb")}><TmdbCard /></Box>
       <Box id={settingDomId("appearance")}><AppearanceCard /></Box>
       <Box id={settingDomId("backup")}><BackupCard /></Box>

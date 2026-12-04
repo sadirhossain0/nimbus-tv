@@ -21,7 +21,7 @@ import type { CloudFile } from "@core/types";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { imageUrl } from "./art";
 import { useTitle } from "./data";
-import { episodeLabel, fmtTime, isStarted, type Asset, type Title, type Video } from "./model";
+import { copiesOf, episodeLabel, findVideo, fmtTime, isStarted, versionKey, type Asset, type Title, type Video } from "./model";
 import { back, replace } from "./nav";
 import { NativeMedia, nativePlayerAvailable } from "./nativeMedia";
 import { saveLocalProgress } from "./progress";
@@ -29,6 +29,8 @@ import { SOUNDS, applySound, releaseSound, setSound, soundCode, useSound, wakeSo
 import { OFFSET_STEP, clampOffset, offsetLabel, saveSubOffset, shiftVtt, subOffset } from "./subTiming";
 import { creditsSure, skipsFor, useSkipPrefs } from "./skips";
 import { ACCENT } from "./theme";
+import { canHevc, chooseVersion } from "./versionChoice";
+import { pickVersion, versionInfo } from "./versions";
 import {
   SLEEP_CHOICES, audioKey, noteAutoplay, noteInteraction, notePlayerOpened, pickAudio, saveShowLang, setSleep, shouldAsk, showLang, sleepLabel, useSleep,
 } from "./watchPrefs";
@@ -133,21 +135,27 @@ function TrickFrame({ frame, scale }: { frame: { url?: string; x: number; y: num
   );
 }
 
+/** Files that failed to play since the app started (not offered again as "the other version"). */
+const failedHere = new Set<string>();
+
 /** `auto`: started by autoplay (not by someone pressing Play). */
 export function Player({ titleId, fileKey, fromStart, auto }: { titleId: string; fileKey: string; fromStart?: boolean; auto?: boolean }) {
   const t = useTitle(titleId);
-  const v = t?.videos.find((x) => x.file.key === fileKey);
-  if (!t || !v) {
+  const found = findVideo(t, fileKey);
+  // Another copy of the movie (or episode) plays with its progress: watching belongs to the movie, not the file.
+  const v = useMemo(() => found && (found.video === found.main ? found.main : { ...found.video, progress: found.main.progress }), [found?.video, found?.main]);
+  if (!t || !found || !v) {
     return (
       <Box sx={{ position: "fixed", inset: 0, bgcolor: "#000", display: "grid", placeItems: "center", zIndex: 2000 }}>
         <Typography>This video isn't in your library any more.</Typography>
       </Box>
     );
   }
-  return <PlayerInner key={v.file.key} t={t} v={v} fromStart={fromStart} auto={auto} />;
+  return <PlayerInner key={v.file.key} t={t} v={v} main={found.main} fromStart={fromStart} auto={auto} />;
 }
 
-function PlayerInner({ t, v, fromStart, auto }: { t: Title; v: Video; fromStart?: boolean; auto?: boolean }) {
+/** `main`: the movie or episode `v` is a copy of (itself, usually). */
+function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main: Video; fromStart?: boolean; auto?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   // Android / Android TV: ExoPlayer behind the page (all decoders, audio tracks); elsewhere <video>.
   const native = useMemo(() => (nativePlayerAvailable() ? new NativeMedia(v.file.key, v.file.size) : null), [v.file.key]);
@@ -192,9 +200,18 @@ function PlayerInner({ t, v, fromStart, auto }: { t: Title; v: Video; fromStart?
     };
   }, []);
   const trick = useTrick(v.art.trick);
-  const idx = t.videos.indexOf(v);
+  const idx = t.videos.indexOf(main);
   const next = t.kind === "show" && idx >= 0 ? t.videos[idx + 1] : undefined;
   const remaining = dur ? dur - time : Infinity;
+  // Can't play this file: another copy of the same movie or episode might (the H.264 one, a downloaded one).
+  const other = useMemo(() => {
+    if (error) failedHere.add(v.file.key);
+    const rest = copiesOf(main).filter((c) => c.file.key !== v.file.key && !failedHere.has(c.file.key));
+    if (!rest.length) return undefined;
+    const off = isNetworkOff();
+    const usable = off ? rest.filter((c) => isOffline(c.file.key)) : rest;
+    return usable.length ? pickVersion(usable, { canHevc: canHevc() }) : undefined;
+  }, [main, v.file.key, error]);
   const prefs = useSkipPrefs();
   // Intro and credits: marked by hand, found automatically, or marked on another episode.
   const skips = useMemo(() => skipsFor(t, v, dur), [t, v, dur]);
@@ -782,7 +799,18 @@ function PlayerInner({ t, v, fromStart, auto }: { t: Title; v: Video; fromStart?
           <Box sx={{ maxWidth: 560 }}>
             <Typography variant="h5" sx={{ mb: 1 }}>Can't play this video</Typography>
             <Typography color="text.secondary">{error}</Typography>
-            <Button data-pbtn autoFocus variant="contained" sx={{ mt: 3 }} onClick={() => back()}>Back</Button>
+            {other ? (
+              <Box sx={{ mt: 3, display: "flex", gap: 1.5, justifyContent: "center", flexWrap: "wrap" }}>
+                <Button data-pbtn autoFocus data-testid="try-other-version" variant="contained" onClick={() => {
+                  // This file can't be decoded here: this device plays the other copy from now on. (Offline: just this time.)
+                  if (!isNetworkOff()) chooseVersion(versionKey(t, main), other.file.key);
+                  replace({ name: "player", titleId: t.id, key: other.file.key });
+                }}>Play the other version{versionInfo(other.file).label ? ` (${versionInfo(other.file).label})` : ""}</Button>
+                <Button data-pbtn variant="outlined" onClick={() => back()} sx={{ color: "#fff", borderColor: "rgba(255,255,255,0.5)" }}>Back</Button>
+              </Box>
+            ) : (
+              <Button data-pbtn autoFocus variant="contained" sx={{ mt: 3 }} onClick={() => back()}>Back</Button>
+            )}
           </Box>
         </Box>
       )}

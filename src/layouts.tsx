@@ -12,7 +12,7 @@ import { create } from "zustand";
 import { titleVideo, useVideoPicture } from "./art";
 import { downloadedOf } from "./downloads";
 import { infoLine } from "./info";
-import { CATS, type Title, type Video, continueWatching, episodeLabel, fmtDuration, isFinished, nextUp } from "./model";
+import { allVideos, CATS, copiesOf, type Title, type Video, continueWatching, episodeLabel, fmtDuration, isFinished, nextUp } from "./model";
 import { go } from "./nav";
 import { openTitle as peekOrOpen } from "./Peek";
 import { playTitle, playVideo } from "./screens";
@@ -207,9 +207,9 @@ function Poster({ t, selected, onSelect }: { t: Title; selected: boolean; onSele
 
 function Details({ t }: { t: Title }) {
   const { url, fallback, info } = usePicture(t, titleVideo(t), false);
-  const size = t.videos.reduce((s, v) => s + v.file.size, 0);
+  const size = allVideos(t).reduce((s, v) => s + v.file.size, 0);
   const keys = useOffline((s) => s.keys);
-  const offline = t.videos.filter((v) => keys.has(v.file.key)).length;
+  const offline = t.videos.filter((v) => copiesOf(v).some((c) => keys.has(c.file.key))).length;
   const first = t.videos[0]?.file;
   const ext = first?.name.split(".").pop()?.toUpperCase();
   return (

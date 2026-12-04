@@ -80,6 +80,13 @@ drive) and is built on Nimbus's storage engine, which this repository pulls in a
   each show's page ("Next episode: S2:E5 · Friday"). An episode out but not in your library yet is
   pointed out. TMDB gives the latest and the next episode of each show; shows still airing are
   looked up again every day.
+- **Versions:** the same movie or episode stored more than once (1080p and 4K, a re-upload) shows
+  up once. Each device plays the best copy it can (a TV with the app plays HEVC/4K, a browser the
+  H.264 one), or the one you pick on its page ("Play this one here"). Where you are in it is shared
+  by all copies, and offline a downloaded copy plays. Remove a copy you don't need from the movie's
+  page (the confirmation names the file); Settings → Versions lists them all and removes files
+  uploaded twice in one go. Parts (CD1/CD2), samples, extras and cuts of a different length are
+  never taken for versions, and neither are films you matched to different TMDB entries.
 - **The gist first, like Netflix:** on a phone or tablet, tapping a poster slides up a sheet with
   its picture, what it's about, who's in it, Play and More info; Back closes it. Titles on a
   person's page that aren't in your library show the same on every screen.

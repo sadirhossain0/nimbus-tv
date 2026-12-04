@@ -9,7 +9,7 @@ import { setMediaDetails } from "@core/library";
 import { createStore, get, set } from "idb-keyval";
 import { useEffect } from "react";
 import { create } from "zustand";
-import type { Title } from "./model";
+import { allVideos, type Title } from "./model";
 import { type SearchResult, cleanQuery, pickMatch } from "./tmdbMatch";
 
 const KEY = `${NS}-tmdb-key`;
@@ -120,9 +120,9 @@ export async function searchTmdb(query: string, kind: Kind, year?: number): Prom
 
 const kindOf = (t: Title): Kind => (t.kind === "movie" ? "movie" : "tv");
 
-/** A match fixed by hand, stored with the title's videos (any of them). */
+/** A match fixed by hand, stored with the title's videos (any of them, the copy that plays first). */
 function savedMatch(t: Title): Match | undefined {
-  for (const v of t.videos) {
+  for (const v of allVideos(t)) {
     const tm = v.file.parts[0]?.meta?.md?.tm;
     if (tm) return { type: kindOf(t), id: tm, manual: true };
   }
@@ -275,8 +275,12 @@ export async function resolve(t: Title, force = false) {
     await slot(async () => {
       let m: Match | null | undefined = savedMatch(t);
       if (!m) {
-        const cached = (await get(`m:${t.id}`, store).catch(() => undefined)) as { m: Match | null; at: number } | undefined;
-        if (cached && (cached.m || Date.now() - cached.at < 7 * DAY)) m = cached.m;
+        // Under its id, else under an id one of its copies had before they were grouped.
+        for (const id of [t.id, ...(t.legacyIds || [])]) {
+          const cached = (await get(`m:${id}`, store).catch(() => undefined)) as { m: Match | null; at: number } | undefined;
+          if (cached && (cached.m || Date.now() - cached.at < 7 * DAY)) m = cached.m;
+          if (m) break;
+        }
       }
       if (m === undefined) {
         if (t.cat === "unsorted") m = null;
@@ -358,18 +362,28 @@ export async function loadSeason(id: number, n: number): Promise<Episode[]> {
 
 /** Fix a title's match by hand (or clear it with null); saved with the title for every device. */
 export async function setMatch(t: Title, result: SearchResult | null) {
-  const first = t.videos[0]?.file;
   const m: Match | null = result ? { type: kindOf(t), id: result.id, manual: true } : null;
-  if (first) {
-    const md = { ...(first.parts[0]?.meta?.md || {}) };
+  // Every copy of a movie gets it (copies with different matches would be two films). A show: its first video.
+  for (const v of t.kind === "movie" ? allVideos(t) : t.videos.slice(0, 1)) {
+    const f = v.file;
+    const md = { ...(f.parts[0]?.meta?.md || {}) };
+    if ((m ? md.tm === m.id : md.tm === undefined)) continue;
     if (m) md.tm = m.id;
     else delete md.tm;
-    await setMediaDetails(first, md);
+    await setMediaDetails(f, md);
   }
   // Other videos of the title might carry an older match: the first one wins from now on.
   await set(`m:${t.id}`, { m, at: Date.now() }, store).catch(() => {});
   const info = m ? await loadInfo(m) : undefined;
   useTmdb.setState((s) => ({ matches: { ...s.matches, [t.id]: m }, info: info ? { ...s.info, [`${info.type}:${info.id}`]: info } : s.info, version: s.version + 1 }));
+}
+
+/** A movie's id changed (the copy it was known by was removed): its match goes with it. */
+export async function moveMatch(from: string, to: string) {
+  if (from === to) return;
+  const cached = await get(`m:${from}`, store).catch(() => undefined);
+  if (cached && !(await get(`m:${to}`, store).catch(() => undefined))) await set(`m:${to}`, cached, store).catch(() => {});
+  useTmdb.setState((s) => (from in s.matches && !(to in s.matches) ? { matches: { ...s.matches, [to]: s.matches[from] } } : s));
 }
 
 export function setTmdbKey(key: string) {

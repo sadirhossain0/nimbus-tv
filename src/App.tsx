@@ -17,6 +17,7 @@ import { Browse, Downloads, Home, SettingsPage, TitlePage } from "./screens";
 import { Search } from "./SearchScreen";
 import { PersonPage } from "./PersonScreen";
 import { CollectionPage, CollectionsPage } from "./Collections";
+import { VersionsPage } from "./VersionScreens";
 import { UpcomingPage } from "./Upcoming";
 import { PeekSheet } from "./Peek";
 import { focusFirst, installSpatialNav } from "./spatial";
@@ -133,6 +134,8 @@ function Screen({ route }: { route: Route }) {
       return <CollectionsPage />;
     case "upcoming":
       return <UpcomingPage />;
+    case "versions":
+      return <VersionsPage />;
     case "settings":
       return <SettingsPage focus={route.focus} />;
     case "add":
