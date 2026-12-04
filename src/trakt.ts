@@ -6,7 +6,7 @@
  */
 import { APP_VERSION, NS } from "@config";
 import { create } from "zustand";
-import { isFinished, type Title, type Video } from "./model";
+import { isFinished, runtimeOf, type Title, type Video } from "./model";
 import { saveManyLocalProgress, type Progress } from "./progress";
 import { useTmdb } from "./tmdb";
 
@@ -225,7 +225,7 @@ export async function syncTrakt(titles: Title[]) {
       const marks: Record<string, Progress> = {};
       const send = { movies: [] as any[], shows: new Map<number, Map<number, any[]>>() };
       const mark = (v: Video, at: number) => {
-        const d = v.progress?.d || v.file.media?.dur || 1;
+        const d = Math.round(runtimeOf(v)) || 1;
         marks[v.file.key] = { t: d, d, at };
       };
       for (const t of titles) {

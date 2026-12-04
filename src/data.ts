@@ -18,6 +18,13 @@ export function useTitles(): Title[] {
   return useMemo(() => buildLibrary(files, progress, { chosen, canHevc: canHevc(), downloaded, offline }), [files, progress, chosen, downloaded, offline]);
 }
 
+/** The same titles, outside a component (after marking something watched, for Trakt). */
+export function titlesNow(): Title[] {
+  const { files, offline } = useLibrary.getState();
+  const downloaded = offline ? useOffline.getState().keys : NONE;
+  return buildLibrary(files, useProgress.getState().all, { chosen: useVersionChoice.getState().chosen, canHevc: canHevc(), downloaded, offline });
+}
+
 /** A title by id, or by an id it had before its copies were grouped (old links, the player's history). */
 export function useTitle(id: string | undefined) {
   const titles = useTitles();

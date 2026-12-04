@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { img, useInfo } from "./tmdb";
 import { infoLine } from "./info";
 import { titleVideo, useVideoPicture } from "./art";
-import { episodeLabel, fmtDuration, isFinished, nextUp, type Title, type Video } from "./model";
+import { episodeLabel, fmtDuration, isFinished, nextUp, runtimeOf, titleWatched, type Title, type Video } from "./model";
 import { ACCENT } from "./theme";
 
 export const useWide = () => useMediaQuery("(min-width: 900px)");
@@ -64,12 +64,15 @@ interface CardProps {
   onClick: () => void;
   autofocus?: boolean;
   width?: any;
+  /** Show the watched tick (default: the episode shown, else the whole title). */
+  watched?: boolean;
 }
 
 /** A landscape card (16:9) like on streaming services; grows and gets a ring when focused. */
-export function Card({ title, video, label, sub, progress, onClick, autofocus, width = CARD_W }: CardProps) {
+export function Card({ title, video, label, sub, progress, onClick, autofocus, width = CARD_W, watched }: CardProps) {
   const v = video || titleVideo(title);
   const { url, fallback } = usePicture(title, v, false);
+  const done = watched ?? (video ? isFinished(video.progress) : titleWatched(title));
   return (
     <ButtonBase data-nav data-nav-autofocus={autofocus || undefined} onClick={onClick} data-testid="tv-card" aria-label={label || title.name}
       focusRipple={false}
@@ -84,9 +87,17 @@ export function Card({ title, video, label, sub, progress, onClick, autofocus, w
             {sub && <Typography noWrap sx={{ fontSize: 12.5, color: "rgba(255,255,255,0.78)" }}>{sub}</Typography>}
           </Box>
         )}
+        {done && <WatchedBadge />}
         {progress !== undefined && <ProgressLine value={progress} />}
       </Box>
     </ButtonBase>
+  );
+}
+
+/** The tick in the corner of a watched title's picture. */
+export function WatchedBadge() {
+  return (
+    <Box aria-label="Watched" data-testid="watched-badge" sx={{ position: "absolute", top: 8, right: 8, width: 22, height: 22, borderRadius: "50%", bgcolor: "#fff", color: "#000", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 900, boxShadow: "0 1px 4px rgba(0,0,0,0.5)" }}>✓</Box>
   );
 }
 
@@ -108,7 +119,7 @@ export function titleMeta(t: Title) {
     const n = t.seasons.length;
     bits.push(n > 1 ? `${n} seasons` : `${t.videos.length} episode${t.videos.length === 1 ? "" : "s"}`);
   } else {
-    const d = t.videos[0]?.progress?.d;
+    const d = t.videos[0] ? runtimeOf(t.videos[0]) : 0;
     if (d) bits.push(fmtDuration(d));
   }
   bits.push({ movies: "Movie", series: "TV series", anime: "Anime", unsorted: "Unsorted" }[t.cat]);

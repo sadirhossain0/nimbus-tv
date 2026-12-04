@@ -4,6 +4,7 @@
  * the remote: Down from the search field goes to the first result.
  */
 import {
+  SubtitlesRounded,
   LayersRounded,
   LinkRounded,
   SyncAltRounded,
@@ -31,7 +32,7 @@ import { Card, GUTTER, progressOf, titleMeta } from "./ui";
 // ---- settings and actions -------------------------------------------------------------------
 
 /** Settings cards: id `tv-setting-<key>` on the Settings page. */
-export type SettingKey = "account" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "appearance" | "backup" | "updates" | "links" | "bot";
+export type SettingKey = "account" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "subs" | "appearance" | "backup" | "updates" | "links" | "bot";
 export const settingDomId = (k: SettingKey) => `tv-setting-${k}`;
 
 interface Item extends Entry {
@@ -55,6 +56,7 @@ const SETTINGS: Item[] = [
   setting("skips", "Skip intro & credits", ["skip intro", "skip credits", "autoplay", "next episode", "play next"], <SkipNextRounded />),
   setting("sort", "Sorting downloads", ["auto sort", "organize", "unsorted", "file downloads"], <AutoFixHighRounded />),
   setting("trakt", "Trakt", ["trakt", "scrobble", "watched history", "sync watched", "watchlist", "trakt.tv"], <SyncAltRounded />, traktAvailable),
+  setting("subs", "Subtitles online", ["subtitles", "opensubtitles", "find subtitles", "download subtitles", "captions", "srt"], <SubtitlesRounded />),
   setting("tmdb", "Movie & show info", ["tmdb", "posters", "artwork", "api key", "metadata", "cast", "ratings"], <InfoOutlined />),
   setting("appearance", "Appearance", ["layout", "home style", "spotlight", "library", "tonight", "classic", "theme"], <PaletteRounded />),
   setting("backup", "Backup & restore", ["export settings", "import settings", "back up", "restore"], <BackupRounded />),

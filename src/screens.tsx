@@ -1,5 +1,5 @@
 import {
-  AddRounded, CheckCircleRounded, CollectionsBookmarkRounded, EventRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
+  AddRounded, CollectionsBookmarkRounded, EventRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
   ReplayRounded, SearchRounded, SubtitlesRounded,
 } from "@mui/icons-material";
 import {
@@ -24,6 +24,7 @@ import { type Episode, img, loadSeason, resolveAll, tmdbOn, useInfo } from "./tm
 import { useVideoPicture } from "./art";
 import { useTitle, useTitles } from "./data";
 import { allVideos, CATS, continueWatching, copiesOf, episodeLabel, fmtDuration, isFinished, nextUp, type Cat, type Title, type Video } from "./model";
+import { EpisodeWatchedButton, MarkWatchedButton } from "./Watched";
 import { go, back, replace } from "./nav";
 import { clearLocalProgress } from "./progress";
 import { ACCENT } from "./theme";
@@ -35,6 +36,7 @@ import { AiringLine, UpcomingRow } from "./Upcoming";
 import { EpisodeVersions, VersionsCard, VersionsSection } from "./VersionScreens";
 import { TraktCard, WatchlistButton, WatchlistRow } from "./TraktCard";
 import { UploadLinksCard } from "./UploadLinksCard";
+import { SubsOnlineCard } from "./SubsOnlineCard";
 import { disconnectTrakt } from "./trakt";
 
 export function playTitle(t: Title, fromStart = false) {
@@ -184,6 +186,7 @@ function EpisodeRow({ title, v, ep }: { title: Title; v: Video; ep?: Episode }) 
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1 }} data-testid="episode-row">
       <EpisodeButton title={title} v={v} ep={ep} />
+      <EpisodeWatchedButton v={v} />
       <EpisodeVersions t={title} v={v} />
       <DownloadButton title={title} videos={[v]} small />
     </Box>
@@ -193,7 +196,6 @@ function EpisodeRow({ title, v, ep }: { title: Title; v: Video; ep?: Episode }) 
 function EpisodeButton({ title, v, ep }: { title: Title; v: Video; ep?: Episode }) {
   const own = useVideoPicture(v);
   const url = ep?.still ? img(ep.still, "w300") : own;
-  const done = isFinished(v.progress);
   return (
     <ButtonBase data-nav data-testid="episode" onClick={() => playVideo(title, v)} focusRipple={false}
       sx={{ display: "flex", width: "100%", gap: { xs: 1.5, md: 2.5 }, p: { xs: 1, md: 1.5 }, borderRadius: 3, textAlign: "left", alignItems: "center",
@@ -212,8 +214,7 @@ function EpisodeButton({ title, v, ep }: { title: Title; v: Video; ep?: Episode 
         </Typography>
         {ep?.overview && <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.7)", display: { xs: "none", md: "-webkit-box" }, WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", my: 0.25 }}>{ep.overview}</Typography>}
         <Typography variant="body2" color="text.secondary" sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-          {done && <CheckCircleRounded sx={{ fontSize: 16, color: "#7ee0a1" }} />}
-          {[v.progress?.d ? fmtDuration(v.progress.d) : ep?.runtime ? fmtDuration(ep.runtime * 60) : "", v.sidecars.length + v.art.subs.length ? "Subtitles" : ""].filter(Boolean).join(" · ") || v.file.name}
+          {[(v.progress?.d || 0) > 1 ? fmtDuration(v.progress!.d) : ep?.runtime ? fmtDuration(ep.runtime * 60) : "", v.sidecars.length + v.art.subs.length ? "Subtitles" : ""].filter(Boolean).join(" · ") || v.file.name}
         </Typography>
       </Box>
     </ButtonBase>
@@ -268,6 +269,7 @@ export function TitlePage({ id }: { id: string }) {
           {t.cat === "unsorted" && <Button data-nav data-testid="sort-open" onClick={() => go({ name: "sort" })} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Sort downloads</Button>}
           <Button data-nav startIcon={<DeleteOutlineRounded />} onClick={() => setConfirm(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Remove</Button>
           <DownloadButton title={t} videos={t.kind === "movie" ? t.videos : eps} label={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all episodes") : undefined} />
+          <MarkWatchedButton videos={t.kind === "movie" ? t.videos : eps} what={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all") : undefined} before={() => setSeason(cur)} />
           <WatchlistButton title={t} />
           {tmdbOn() && t.cat !== "unsorted" && <Button data-nav data-testid="find-info-button" startIcon={<SearchRounded />} onClick={() => setFinding(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>{info ? "Wrong info?" : "Find info"}</Button>}
           {subs && <Chip icon={<SubtitlesRounded />} label="Subtitles" variant="outlined" sx={{ alignSelf: "center" }} />}
@@ -453,6 +455,7 @@ export function SettingsPage({ focus }: { focus?: string }) {
       <Box id={settingDomId("versions")}><VersionsCard /></Box>
       <Box id={settingDomId("tmdb")}><TmdbCard /></Box>
       <Box id={settingDomId("trakt")}><TraktCard /></Box>
+      <Box id={settingDomId("subs")}><SubsOnlineCard /></Box>
       <Box id={settingDomId("appearance")}><AppearanceCard /></Box>
       <Box id={settingDomId("backup")}><BackupCard /></Box>
       <Box id={settingDomId("updates")}><UpdateCard /></Box>
