@@ -14,6 +14,7 @@ import { useTitles } from "./data";
 import { allVideos, copiesOf, episodeLabel, fmtDuration, ownProgress, versionKey, type Title, type Video } from "./model";
 import { go, replace, useNav } from "./nav";
 import { clearLocalProgress, saveLocalProgress } from "./progress";
+import { activeId } from "./profiles";
 import { moveMatch } from "./tmdb";
 import { GUTTER } from "./ui";
 import { chooseVersion, useVersionChoice } from "./versionChoice";
@@ -73,7 +74,7 @@ export async function removeCopies(items: { t: Title; main: Video; copy: Video }
     const p = main.progress;
     if (p && !left.some((o) => { const q = ownProgress(o); return q && (q.at || 0) >= (p.at || 0); })) {
       for (const o of left) saveLocalProgress(o.file.key, p.t, p.d);
-      await saveWatchProgress(left[0].file, [p.t, p.d, Date.now()]).catch(() => {});
+      await saveWatchProgress(left[0].file, [p.t, p.d, Date.now()], activeId()).catch(() => {});
     }
     const key = versionKey(t, main);
     const chosen = useVersionChoice.getState().chosen[key];

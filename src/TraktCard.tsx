@@ -13,6 +13,7 @@ import { Toggle } from "./SkipsCard";
 import { useTmdb } from "./tmdb";
 import { type DeviceCode, disconnectTrakt, finishSignIn, setOnWatchlist, setTraktPref, startSignIn, syncTrakt, traktAvailable, useTrakt } from "./trakt";
 import { Card, Row } from "./ui";
+import { MAIN, useProfiles } from "./profiles";
 
 function SignIn({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [code, setCode] = useState<DeviceCode | null>(null);
@@ -79,7 +80,19 @@ export function TraktCard() {
   const error = useTrakt((s) => s.error);
   const titles = useTitles();
   const [signing, setSigning] = useState(false);
+  const active = useProfiles((st) => st.active);
+  const first = useProfiles((st) => st.list[0]);
   if (!traktAvailable()) return null;
+  if (active !== MAIN) {
+    return (
+      <Box sx={{ mt: 5, p: 3, borderRadius: 3, bgcolor: "rgba(255,255,255,0.04)", border: "1px solid", borderColor: "divider" }} data-testid="trakt-card">
+        <Typography variant="h6">Trakt</Typography>
+        <Typography color="text.secondary" sx={{ mt: 0.5 }} data-testid="trakt-other-profile">
+          Trakt is one account, so it stays with {first.n}'s profile: what's watched in this profile isn't sent to Trakt.
+        </Typography>
+      </Box>
+    );
+  }
   return (
     <Box sx={{ mt: 5, p: 3, borderRadius: 3, bgcolor: "rgba(255,255,255,0.04)", border: "1px solid", borderColor: "divider" }} data-testid="trakt-card">
       <Typography variant="h6">Trakt</Typography>

@@ -41,13 +41,15 @@ export interface Info {
   status?: string;
   last?: Air;
   next?: Air;
+  /** Age ratings by country ("US": "PG-13", "GB": "12A"…), for kids profiles. */
+  certs?: Record<string, string>;
   at: number;
   /** Format of the cached entry; older ones are fetched again. */
   v?: number;
 }
 /** An episode's air date (YYYY-MM-DD, as TMDB gives it). */
 export interface Air { s: number; e: number; name: string; date: string; still?: string }
-const INFO_V = 3;
+const INFO_V = 4;
 /** Shows still being made: their next episode date can change, so they're looked up again daily. */
 export const AIRING = ["Returning Series", "In Production", "Planned", "Pilot"];
 
@@ -154,7 +156,7 @@ export async function loadInfo(m: Match): Promise<Info> {
   if (hit && fresh(hit)) return hit;
   let d: any;
   try {
-    d = await api(`/${m.type}/${m.id}`, { append_to_response: "credits" });
+    d = await api(`/${m.type}/${m.id}`, { append_to_response: m.type === "movie" ? "credits,release_dates" : "credits,content_ratings" });
   } catch (e) {
     // Unreachable: the older copy. A refused key isn't hidden behind it (Settings says so).
     if (hit && !(e instanceof TmdbKeyError)) return hit;
@@ -172,11 +174,24 @@ export async function loadInfo(m: Match): Promise<Info> {
     status: m.type === "tv" ? d.status || undefined : undefined,
     last: m.type === "tv" ? airOf(d.last_episode_to_air) : undefined,
     next: m.type === "tv" ? airOf(d.next_episode_to_air) : undefined,
+    certs: certsOf(d),
     at: Date.now(),
     v: INFO_V,
   };
   set(k, info, store).catch(() => {});
   return info;
+}
+
+/** Age ratings by country: a film's (its cinema release first), a show's. */
+function certsOf(d: any): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const r of d.content_ratings?.results || []) if (r.rating?.trim()) out[r.iso_3166_1] = r.rating.trim();
+  for (const r of d.release_dates?.results || []) {
+    const dates = [...(r.release_dates || [])].sort((a: any, b: any) => (a.type === 3 ? -1 : 0) - (b.type === 3 ? -1 : 0));
+    const c = dates.find((x: any) => x.certification?.trim())?.certification?.trim();
+    if (c) out[r.iso_3166_1] = c;
+  }
+  return out;
 }
 
 /** A film collection and all its parts (the title page's collection row, the collection page). */
