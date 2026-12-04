@@ -20,6 +20,8 @@ const KEY_KEY = `${NS}-os-key`;
 export const osKey = () => (localStorage.getItem(KEY_KEY) || (import.meta as any).env?.VITE_OPENSUBTITLES_KEY || "").trim();
 export const osAvailable = () => !!osKey();
 export const osKeyBuiltIn = () => !!((import.meta as any).env?.VITE_OPENSUBTITLES_KEY || "").trim();
+/** A key of your own set on this device (used instead of the built-in one). */
+export const osOwnKey = () => !!(localStorage.getItem(KEY_KEY) || "").trim();
 export function setOsKey(key: string) {
   if (key.trim()) localStorage.setItem(KEY_KEY, key.trim());
   else localStorage.removeItem(KEY_KEY);

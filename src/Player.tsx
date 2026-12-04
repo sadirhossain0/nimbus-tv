@@ -29,7 +29,7 @@ import { SOUNDS, applySound, releaseSound, setSound, soundCode, useSound, wakeSo
 import { OFFSET_STEP, clampOffset, offsetLabel, saveSubOffset, shiftVtt, subOffset } from "./subTiming";
 import { creditsSure, skipsFor, useSkipPrefs } from "./skips";
 import { FindSubtitles } from "./FindSubs";
-import { osAvailable } from "./opensubs";
+import { osAvailable, osLang } from "./opensubs";
 import { Pill, TrackOption } from "./panelControls";
 import { ACCENT } from "./theme";
 import { canHevc, chooseVersion } from "./versionChoice";
@@ -187,10 +187,9 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   const mine = useMemo(() => showLang(t.id), []);
   const [sub, setSub] = useState<string | null>(() => {
     if (mine?.sub === null) return null;
-    const own = mine?.sub ? subs.find((s) => s.lang === mine.sub) : undefined;
-    if (own) return own.id;
-    const pref = localStorage.getItem(SUB_PREF);
-    return pref ? subs.find((s) => s.lang === pref)?.id || null : null;
+    // The same language however it's written: "eng" in the video, "en" from OpenSubtitles.
+    const inLang = (l?: string | null) => (l ? subs.find((s) => s.lang === l) || subs.find((s) => !!osLang(l) && osLang(s.lang) === osLang(l)) : undefined);
+    return (inLang(mine?.sub) || inLang(localStorage.getItem(SUB_PREF)))?.id || null;
   });
   const audioPicked = useRef(false);
   const [subUrl, setSubUrl] = useState<string | null>(null);
