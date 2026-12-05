@@ -12,6 +12,7 @@ import {
   LogoutRounded, MovieRounded, PaletteRounded, PlayCircleRounded, SearchRounded, SkipNextRounded, SmartToyRounded, SyncRounded,
   SystemUpdateRounded,
   PeopleRounded, SwitchAccountRounded,
+  PhonelinkRounded,
 } from "@mui/icons-material";
 import { Box, ButtonBase, Chip, InputBase, Typography } from "@mui/material";
 import { rank, type Entry } from "@core/finder";
@@ -29,13 +30,14 @@ import { libraryGenres, searchEpisodes, searchTitles, type SearchInfo } from "./
 import { type Person, tmdbOn, useTmdb } from "./tmdb";
 import { traktAvailable } from "./trakt";
 import { linksAvailable } from "./UploadLinksCard";
+import { remoteAvailable } from "./phoneRemote";
 import { PersonChip } from "./info";
 import { Card, GUTTER, progressOf, titleMeta } from "./ui";
 
 // ---- settings and actions -------------------------------------------------------------------
 
 /** Settings cards: id `tv-setting-<key>` on the Settings page. */
-export type SettingKey = "account" | "profiles" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "subs" | "appearance" | "backup" | "updates" | "links" | "bot";
+export type SettingKey = "account" | "profiles" | "remote" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "subs" | "appearance" | "backup" | "updates" | "links" | "bot";
 export const settingDomId = (k: SettingKey) => `tv-setting-${k}`;
 
 interface Item extends Entry {
@@ -59,6 +61,7 @@ const SETTINGS: Item[] = [
   setting("skips", "Skip intro & credits", ["skip intro", "skip credits", "autoplay", "next episode", "play next"], <SkipNextRounded />),
   setting("sort", "Sorting downloads", ["auto sort", "organize", "unsorted", "file downloads"], <AutoFixHighRounded />),
   setting("trakt", "Trakt", ["trakt", "scrobble", "watched history", "sync watched", "watchlist", "trakt.tv"], <SyncAltRounded />, traktAvailable),
+  setting("remote", "Phone remote", ["phone remote", "remote", "phone", "keyboard", "type", "control", "qr", "mobile"], <PhonelinkRounded />, remoteAvailable),
   setting("profiles", "Profiles", ["profiles", "profile", "who's watching", "kids", "pin", "users", "family", "add profile"], <PeopleRounded />),
   setting("subs", "Subtitles online", ["subtitles", "opensubtitles", "find subtitles", "download subtitles", "captions", "srt"], <SubtitlesRounded />),
   setting("tmdb", "Movie & show info", ["tmdb", "posters", "artwork", "api key", "metadata", "cast", "ratings"], <InfoOutlined />),

@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0a10">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Nimbus TV remote</title>
+<!--
+  Nimbus TV's phone remote. The TV app serves this page on the local network while the remote is on
+  (Settings → Phone remote) and the phone opens it from the QR code: http://<TV>:<port>/<code>.
+  It sends commands to <code>/cmd and gets what's on the TV's screen from <code>/events.
+  Self-contained on purpose: nothing is loaded from the internet.
+-->
+<style>
+  :root {
+    --bg: #0b0a10; --panel: #17151f; --raised: #221f2d; --line: rgba(255,255,255,0.10);
+    --text: #f4f2fb; --dim: rgba(244,242,251,0.62); --accent: #9d6bff; --accent2: #ff4d7d; --ok: #3ddc97; --warn: #ffb547;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    min-height: 100dvh; display: flex; flex-direction: column; align-items: center;
+    padding: max(14px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom));
+    touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  }
+  main { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 16px; flex: 1; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: -0.01em; }
+  .logo { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, var(--accent), var(--accent2)); display: grid; place-items: center; }
+  .logo svg { width: 16px; height: 16px; }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--dim); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
+  .status.on .dot { background: var(--ok); }
+
+  .now { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; display: none; }
+  .now.show { display: block; }
+  .now .label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); }
+  .now .title { font-weight: 800; font-size: 18px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .now .sub { color: var(--dim); font-size: 14px; }
+  .transport { display: flex; justify-content: center; gap: 14px; margin-top: 12px; }
+
+  .type { display: flex; flex-direction: column; gap: 6px; }
+  .type label { font-size: 13px; font-weight: 700; color: var(--dim); }
+  .type .box { display: flex; gap: 8px; }
+  input {
+    flex: 1; min-width: 0; font: inherit; font-size: 17px; color: var(--text); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 14px; padding: 13px 14px; outline: none; user-select: text; -webkit-user-select: text;
+  }
+  input:focus { border-color: var(--accent); }
+  input::placeholder { color: var(--dim); }
+
+  button {
+    font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 14px;
+    display: grid; place-items: center; cursor: pointer; padding: 0; touch-action: manipulation;
+  }
+  button:active, button.down { background: #3a3550; transform: scale(0.97); }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  button svg { width: 26px; height: 26px; fill: currentColor; }
+  .go { padding: 0 16px; font-weight: 700; }
+  .round { width: 64px; height: 64px; border-radius: 50%; }
+  .round.big { width: 76px; height: 76px; background: linear-gradient(135deg, var(--accent), var(--accent2)); border: 0; }
+  .round.big svg { width: 34px; height: 34px; }
+
+  .pad {
+    position: relative; width: min(78vw, 300px); aspect-ratio: 1; margin: 6px auto 0; border-radius: 50%;
+    background: radial-gradient(circle at 50% 40%, #24212f, #15131c); border: 1px solid var(--line);
+    box-shadow: 0 18px 50px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+  .pad button { position: absolute; background: transparent; border: 0; border-radius: 22px; }
+  .pad button:active, .pad button.down { background: rgba(255,255,255,0.08); transform: none; }
+  .pad .up { top: 4%; left: 32%; width: 36%; height: 26%; }
+  .pad .down { bottom: 4%; left: 32%; width: 36%; height: 26%; }
+  .pad .left { left: 4%; top: 32%; width: 26%; height: 36%; }
+  .pad .right { right: 4%; top: 32%; width: 26%; height: 36%; }
+  .pad .ok {
+    left: 31%; top: 31%; width: 38%; height: 38%; border-radius: 50%; font-weight: 800; font-size: 18px; letter-spacing: 0.04em;
+    background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 8px 24px rgba(157,107,255,0.35);
+  }
+  .pad .ok:active, .pad .ok.down { background: linear-gradient(135deg, #8455f0, #e93d6b); }
+  .pad svg { width: 34px; height: 34px; opacity: 0.9; }
+
+  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 4px; }
+  .row button { height: 58px; gap: 2px; font-size: 12px; font-weight: 600; color: var(--dim); }
+  .row button svg { width: 24px; height: 24px; color: var(--text); }
+
+  .gone { position: fixed; inset: auto 16px max(16px, env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto;
+    background: #2a1a1f; border: 1px solid rgba(255,77,125,0.4); color: #ffd6e0; border-radius: 14px; padding: 12px 14px; font-size: 14px; display: none; }
+  .gone.show { display: block; }
+  .hint { text-align: center; color: var(--dim); font-size: 13px; margin-top: auto; padding-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M8 5v14l11-7z"/></svg></span>Nimbus TV</div>
+    <div class="status" id="status" role="status" aria-live="polite"><span class="dot"></span><span id="statusText">Connecting…</span></div>
+  </header>
+
+  <section class="now" id="now" aria-label="Now playing">
+    <div class="label">Now playing</div>
+    <div class="title" id="nowTitle"></div>
+    <div class="sub" id="nowSub"></div>
+    <div class="transport">
+      <button class="round" data-key="MediaRewind" aria-label="Back 10 seconds"><svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7c3.3 0 6 2.7 6 6s-2.7 6-6 6-6-2.7-6-6H4c0 4.4 3.6 8 8 8s8-3.6 8-8-3.6-8-8-8z"/><text x="12" y="16" font-size="6.5" text-anchor="middle" font-weight="700" font-family="system-ui">10</text></svg></button>
+      <button class="round big" id="playBig" data-cmd="play" aria-label="Play or pause"><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
+      <button class="round" data-key="MediaFastForward" aria-label="Forward 30 seconds"><svg viewBox="0 0 24 24"><path d="M12 5V2l5 4-5 4V7c-3.3 0-6 2.7-6 6s2.7 6 6 6 6-2.7 6-6h2c0 4.4-3.6 8-8 8s-8-3.6-8-8 3.6-8 8-8z"/><text x="12" y="16" font-size="6.5" text-anchor="middle" font-weight="700" font-family="system-ui">30</text></svg></button>
+    </div>
+  </section>
+
+  <div class="type">
+    <label for="text" id="fieldLabel">Search</label>
+    <div class="box">
+      <input id="text" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Type to search on the TV">
+      <button class="go" id="enter" aria-label="Enter">Go</button>
+    </div>
+  </div>
+
+  <div class="pad" role="group" aria-label="Arrows and OK">
+    <button class="up" data-key="ArrowUp" data-repeat aria-label="Up"><svg viewBox="0 0 24 24"><path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/></svg></button>
+    <button class="left" data-key="ArrowLeft" data-repeat aria-label="Left"><svg viewBox="0 0 24 24"><path d="M15.4 16.6 10.8 12l4.6-4.6L14 6l-6 6 6 6z"/></svg></button>
+    <button class="ok" data-key="Enter" aria-label="OK">OK</button>
+    <button class="right" data-key="ArrowRight" data-repeat aria-label="Right"><svg viewBox="0 0 24 24"><path d="M8.6 16.6 13.2 12 8.6 7.4 10 6l6 6-6 6z"/></svg></button>
+    <button class="down" data-key="ArrowDown" data-repeat aria-label="Down"><svg viewBox="0 0 24 24"><path d="M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z"/></svg></button>
+  </div>
+
+  <div class="row">
+    <button data-key="Escape" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg>Back</button>
+    <button data-cmd="home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home</button>
+    <button data-cmd="play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path d="M3 5v14l8-7zm10 0h3v14h-3zm5 0h3v14h-3z"/></svg>Play/Pause</button>
+  </div>
+
+  <p class="hint">Keep this page open while you watch. It works while the phone is on the same Wi-Fi as the TV.</p>
+</main>
+<div class="gone" id="gone" role="alert">Can't reach the TV. Is Nimbus TV open, with the phone remote on, and is this phone on the same Wi-Fi?</div>
+
+<script>
+(function () {
+  "use strict";
+  var base = location.pathname.replace(/\/+$/, "");
+  var queue = Promise.resolve();
+  var failures = 0;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function buzz() { try { navigator.vibrate && navigator.vibrate(8); } catch (e) {} }
+
+  /** Commands go one after another, so the TV gets them in the order they were pressed. */
+  function send(cmd) {
+    var body = JSON.stringify(cmd);
+    queue = queue.then(function () {
+      return fetch(base + "/cmd", { method: "POST", body: body, headers: { "Content-Type": "text/plain" }, cache: "no-store" })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); failures = 0; showGone(false); })
+        .catch(function () { if (++failures >= 2) showGone(true); });
+    });
+  }
+  function showGone(on) { $("gone").classList.toggle("show", on); }
+
+  // ---- buttons: a press sends at once; arrows repeat while held -----------------------------
+  function command(b) {
+    if (b.dataset.key) send({ t: "key", k: b.dataset.key });
+    else if (b.dataset.cmd) send({ t: b.dataset.cmd });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("button[data-key], button[data-cmd]"), function (b) {
+    var hold = null, rep = null;
+    function end() { clearTimeout(hold); clearInterval(rep); hold = rep = null; b.classList.remove("down"); }
+    b.addEventListener("pointerdown", function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      b.classList.add("down");
+      buzz();
+      command(b);
+      if (b.hasAttribute("data-repeat")) hold = setTimeout(function () { rep = setInterval(function () { command(b); }, 130); }, 420);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (ev) { b.addEventListener(ev, end); });
+    b.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    // Keyboard (a computer's browser): Enter / Space on a focused button.
+    b.addEventListener("click", function (e) { if (e.detail === 0) command(b); });
+  });
+
+  // ---- typing: the text goes into the field focused on the TV, or into its Search -----------
+  var input = $("text");
+  var typing = null;
+  var fieldKey = "";
+  input.addEventListener("input", function () {
+    clearTimeout(typing);
+    typing = setTimeout(flush, 120);
+  });
+  var sentAt = 0;
+  function flush() {
+    clearTimeout(typing);
+    typing = null;
+    sentAt = Date.now();
+    send({ t: "text", v: input.value });
+  }
+  // Right after typing here, the TV may still report the text from a moment ago: don't take that.
+  var settled = function () { return !typing && Date.now() - sentAt > 1500; };
+  function enter() {
+    if (typing) flush();
+    buzz();
+    send({ t: "key", k: "Enter" });
+  }
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); enter(); }
+  });
+  $("enter").addEventListener("click", enter);
+
+  // A computer's keyboard works too, when not typing in the box.
+  var KEYS = { ArrowUp: "ArrowUp", ArrowDown: "ArrowDown", ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight", Enter: "Enter", Escape: "Escape", Backspace: "Escape" };
+  document.addEventListener("keydown", function (e) {
+    if (e.target === input || (e.target && e.target.tagName === "BUTTON" && (e.key === "Enter" || e.key === " "))) return;
+    if (KEYS[e.key]) { e.preventDefault(); send({ t: "key", k: KEYS[e.key] }); }
+    else if (e.key === " ") { e.preventDefault(); send({ t: "play" }); }
+  });
+
+  // ---- what's on the TV -------------------------------------------------------------------
+  var PLAY = '<path d="M8 5v14l11-7z"/>', PAUSE = '<path d="M6 19h4V5H6zm8-14v14h4V5z"/>';
+  function show(s) {
+    var p = s.player;
+    $("now").classList.toggle("show", !!p);
+    if (p) {
+      $("nowTitle").textContent = p.title || "Playing";
+      $("nowSub").textContent = p.sub || "";
+      $("playIcon").innerHTML = p.playing ? PAUSE : PLAY;
+      $("playBig").setAttribute("aria-label", p.playing ? "Pause" : "Play");
+    }
+    var f = s.field;
+    var key = f ? f.kind + "|" + f.label : "";
+    $("fieldLabel").textContent = f ? "Typing into: " + f.label : "Search";
+    input.placeholder = f ? (f.kind === "password" ? "Type the password" : "Type here, it appears on the TV") : "Type to search on the TV";
+    input.type = f && f.kind === "password" ? "password" : "text";
+    input.inputMode = f && f.kind === "number" ? "numeric" : "text";
+    // A different field on the TV: show what's in it (unless this box is being typed in right now).
+    if (key !== fieldKey) {
+      fieldKey = key;
+      if (!typing) input.value = f && f.kind !== "password" ? f.value || "" : "";
+    } else if (f && f.kind !== "password" && settled() && input.value !== (f.value || "")) {
+      input.value = f.value || "";
+    }
+  }
+
+  function status(on) {
+    $("status").classList.toggle("on", on);
+    $("statusText").textContent = on ? "Connected" : "Reconnecting…";
+    if (on) showGone(false);
+  }
+  var events = new EventSource(base + "/events");
+  var lost = null;
+  events.onopen = function () { clearTimeout(lost); status(true); };
+  events.onmessage = function (e) {
+    status(true);
+    try { show(JSON.parse(e.data)); } catch (err) {}
+  };
+  events.onerror = function () {
+    status(false);
+    clearTimeout(lost);
+    lost = setTimeout(function () { showGone(true); }, 6000);
+  };
+})();
+</script>
+</body>
+</html>
