@@ -13,7 +13,7 @@ import {
 } from "@mui/icons-material";
 import { Box, Button, IconButton, Typography } from "@mui/material";
 import { NS } from "@config";
-import { saveWatchProgress, setMediaDetails, useLibrary } from "@core/library";
+import { setMediaDetails, useLibrary } from "@core/library";
 import { readAll } from "@core/reader";
 import { isNetworkOff, isOffline } from "@core/offline";
 import { streamUrl } from "@core/stream";
@@ -21,11 +21,14 @@ import type { CloudFile } from "@core/types";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { imageUrl } from "./art";
 import { useTitle } from "./data";
-import { copiesOf, episodeLabel, findVideo, fmtTime, isFinished, isStarted, versionKey, type Asset, type Title, type Video } from "./model";
+import { copiesOf, episodeLabel, findVideo, fmtTime, isFinished, isStarted, nextUp, versionKey, type Asset, type Title, type Video } from "./model";
+import { useWatchNext } from "./recommend";
+import { titleMeta } from "./ui";
 import { back, replace } from "./nav";
 import { NativeMedia, nativePlayerAvailable } from "./nativeMedia";
 import { holdLocalProgress, saveLocalProgress, showHeldProgress } from "./progress";
 import { activeId } from "./profiles";
+import { keepPosition } from "./Watched";
 import { SOUNDS, applySound, releaseSound, setSound, soundCode, useSound, wakeSound } from "./sound";
 import { OFFSET_STEP, clampOffset, offsetLabel, saveSubOffset, shiftVtt, subOffset } from "./subTiming";
 import { creditsSure, skipsFor, useSkipPrefs } from "./skips";
@@ -66,6 +69,8 @@ function subLook(st: SubStyle) {
 type Intro = [number, number];
 const introOf = (v: Video) => (v.file.parts[0]?.meta?.md as any)?.ii as Intro | undefined;
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+/** How often where you are goes to Telegram while playing (pausing, leaving and so on send it at once). */
+const REMOTE_EVERY = 30_000;
 /** How an intro or credits was found, for the player's panel. */
 const HOW = { you: "marked by you", ch: "from the file's chapters", ep: "found by comparing episodes", look: "found automatically", other: "marked on another episode" } as const;
 
@@ -232,8 +237,13 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   const inCredits = !!credits && dur > 0 && time >= credits[0] && time < credits[1] - 1 && !error;
   const [watchCredits, setWatchCredits] = useState(false);
   // The next episode is offered when the credits start, or (credits unknown) near the end.
-  const showNext = !!next && dur > 0 && !error &&
+  const nearEnd = dur > 0 && !error &&
     (endCredits && !watchCredits ? time >= credits![0] : remaining <= (watchCredits ? 8 : Math.max(8, Math.min(40, dur * 0.05))));
+  const showNext = !!next && nearEnd;
+  // A movie, or a show's last episode: something like it from the library instead ("Not now" hides it).
+  const [noSuggest, setNoSuggest] = useState(false);
+  const after = useWatchNext(t, !next && nearEnd && !noSuggest);
+  const showSuggest = !next && !!after && nearEnd && !noSuggest;
   const [nextIn, setNextIn] = useState(10);
   // Leaving during the end credits counts as watched (so Continue watching moves on).
   const finishedFrom = useRef<number | null>(null);
@@ -295,8 +305,9 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   };
 
   // ---- progress: on this device every few seconds, in Telegram now and then ------------
-  // While playing it's only written to the device: putting it on screen rebuilds the whole library
-  // (a stall every few seconds with thousands of videos). Pausing, the end and leaving put it there.
+  // (every half minute while playing, and at once on pause, leaving, the end, or the app put away)
+  // On this device, while playing it's only written down: putting it on screen rebuilds the whole
+  // library (a stall every few seconds with thousands of videos). Pausing, the end and leaving put it there.
   // Trakt: start / pause / stop for this playback (when connected and scrobbling is on).
   const scrobble = useMemo(() => scrobbler(t, v), [v.file.key]);
   // Whose progress this is: fixed for the whole visit to the player.
@@ -305,9 +316,9 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   const saveRemote = (force = false) => {
     const el = media();
     if (!el || !el.duration || !isFinite(el.duration)) return;
-    if (!force && Date.now() - lastRemote.current < 120_000) return;
+    if (!force && Date.now() - lastRemote.current < REMOTE_EVERY) return;
     lastRemote.current = Date.now();
-    saveWatchProgress(v.file, [Math.round(positionToSave(el)), Math.round(el.duration), Date.now()], profile).catch(() => {});
+    keepPosition(profile, v.file.key, [Math.round(positionToSave(el)), Math.round(el.duration), Date.now()]);
   };
 
   useEffect(() => {
@@ -397,12 +408,22 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     el.addEventListener("playing", onPlaying);
     el.addEventListener("canplay", onPlaying);
     el.addEventListener("audiotrackschange", readAudio);
+    // The app put away (another app, the window closed, the TV's Home button): save the place now.
+    const onLeave = () => {
+      if (document.visibilityState === "visible" || !el.duration || el.currentTime <= 1) return;
+      saveLocalProgress(v.file.key, positionToSave(el), el.duration, profile);
+      saveRemote(true);
+    };
+    document.addEventListener("visibilitychange", onLeave);
+    window.addEventListener("pagehide", onLeave);
     if (isNetworkOff() && !isOffline(v.file.key)) {
       setWaiting(false);
       onErr();
     }
     native?.open(resumeAt);
     return () => {
+      document.removeEventListener("visibilitychange", onLeave);
+      window.removeEventListener("pagehide", onLeave);
       // Leaving: this save puts the position (and any held while playing) on the screen below.
       if (el.duration && el.currentTime > 1) {
         saveLocalProgress(v.file.key, positionToSave(el), el.duration, profile);
@@ -515,7 +536,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   // Skip intro, Skip credits and the next-episode card take the remote's focus when they come up,
   // so OK presses them (as on Netflix). When one goes away while it has the focus (pressed, or its
   // time is over), the focus goes back to the player, or Back and OK would go nowhere.
-  const overlay = showNext && next ? "next" : inIntro ? "intro" : inCredits && !watchCredits ? "credits" : null;
+  const overlay = (showNext && next) || showSuggest ? "next" : inIntro ? "intro" : inCredits && !watchCredits ? "credits" : null;
   useEffect(() => {
     if (overlay && !panel) (overlay === "next" ? nextRef : skipRef).current?.focus();
     else if (!overlay && (!document.activeElement || document.activeElement === document.body)) root.current?.focus();
@@ -948,6 +969,24 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
               <Button data-pbtn data-testid="watch-credits" onClick={() => { setWatchCredits(true); setNextIn(9999); root.current?.focus(); }} sx={{ color: "#fff" }}>Watch credits</Button>
             ) : (
               autoOn && nextIn !== 9999 && <Button data-pbtn onClick={() => setNextIn(9999)} sx={{ color: "#fff" }}>Cancel</Button>
+            )}
+          </Box>
+        </Box>
+      )}
+
+      {/* after a movie or a show's last episode: something like it */}
+      {showSuggest && after && !onHold && (
+        <Box data-overlay data-testid="suggest-card" sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 140, md: 170 }, width: { xs: 260, md: 360 }, bgcolor: "rgba(20,18,28,0.94)", borderRadius: 3, p: 2, boxShadow: "0 20px 50px rgba(0,0,0,0.6)" }}>
+          <Typography variant="body2" color="text.secondary">Watch next</Typography>
+          <Typography data-testid="suggest-name" sx={{ fontWeight: 800, mt: 0.5 }} noWrap>{after.name}</Typography>
+          <Typography variant="body2" color="text.secondary" noWrap>{titleMeta(after)}</Typography>
+          <Box sx={{ display: "flex", gap: 1, mt: 1.5 }}>
+            <Button ref={nextRef} data-pbtn data-testid="suggest-play" variant="contained" onClick={() => replace({ name: "player", titleId: after.id, key: nextUp(after).video.file.key })}
+              sx={{ bgcolor: "#fff", color: "#000", "&:hover": { bgcolor: "#ddd" }, "&:focus-visible": { outline: "3px solid #fff", outlineOffset: 3 } }} startIcon={<PlayArrowRounded />}>Play</Button>
+            {inCredits ? (
+              <Button data-pbtn data-testid="watch-credits" onClick={() => { setWatchCredits(true); root.current?.focus(); }} sx={{ color: "#fff" }}>Watch credits</Button>
+            ) : (
+              <Button data-pbtn data-testid="suggest-close" onClick={() => { setNoSuggest(true); root.current?.focus(); }} sx={{ color: "#fff" }}>Not now</Button>
             )}
           </Box>
         </Box>

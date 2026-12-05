@@ -38,6 +38,9 @@ import { TraktCard, WatchlistButton, WatchlistRow } from "./TraktCard";
 import { UploadLinksCard } from "./UploadLinksCard";
 import { SubsOnlineCard } from "./SubsOnlineCard";
 import { KidsButton, ProfilesCard } from "./ProfilesUI";
+import { MyListButton } from "./MyListUI";
+import { useMyList } from "./mylist";
+import { useBecauseYouWatched, useMoreLikeThis } from "./recommend";
 import { useKid } from "./kids";
 import { disconnectTrakt } from "./trakt";
 
@@ -97,8 +100,10 @@ export function Home() {
             ))}
           </Row>
         )}
+        <MyListRow titles={titles} />
         <UpcomingRow titles={titles} />
         <WatchlistRow />
+        <BecauseRows titles={titles} />
         <Row title="Recently added" testid="row-recent">
           {titles.slice(0, 20).map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
         </Row>
@@ -117,6 +122,45 @@ export function Home() {
             {unsorted.map((t) => <Card key={t.id} title={t} onClick={() => go({ name: "title", id: t.id })} sub="Open to sort into Movies, TV Series or Anime" />)}
           </Row>
         )}
+      </Box>
+    </Box>
+  );
+}
+
+/** Home: the watching profile's My List. */
+function MyListRow({ titles }: { titles: Title[] }) {
+  const list = useMyList(titles);
+  if (!list.length) return null;
+  return (
+    <Row title="My List" testid="row-mylist">
+      {list.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} progress={progressOf(nextUp(t).video)} />)}
+    </Row>
+  );
+}
+
+/** Home: "Because you watched X", from what this profile watched last. */
+function BecauseRows({ titles }: { titles: Title[] }) {
+  const rows = useBecauseYouWatched(titles);
+  return (
+    <>
+      {rows.map(({ seed, list }) => (
+        <Row key={seed.id} title={`Because you watched ${seed.name}`} testid="row-because">
+          {list.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
+        </Row>
+      ))}
+    </>
+  );
+}
+
+/** A title's page: other titles in the library like it. */
+function MoreLikeThisRow({ title }: { title: Title }) {
+  const list = useMoreLikeThis(title);
+  if (!list.length) return null;
+  return (
+    <Box sx={{ mt: 4 }} data-testid="row-morelike" data-row>
+      <Typography variant="h6" sx={{ mb: 1 }}>More like this</Typography>
+      <Box sx={{ display: "flex", gap: 1.5, overflowX: "auto", py: 1, px: 0.5, mx: -0.5, scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}>
+        {list.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} progress={progressOf(nextUp(t).video)} />)}
       </Box>
     </Box>
   );
@@ -268,6 +312,7 @@ export function TitlePage({ id }: { id: string }) {
       <Box sx={{ px: GUTTER, mt: 1 }}>
         <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", mb: 3 }}>
           {up.how === "resume" && <Button data-nav startIcon={<ReplayRounded />} onClick={() => playVideo(t, up.video, true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Start over</Button>}
+          <MyListButton title={t} />
           {!kid && t.cat === "unsorted" && <Button data-nav data-testid="sort-title" startIcon={<DriveFileMoveRounded />} onClick={() => setMoving(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Move to Movies / Series / Anime</Button>}
           {!kid && t.cat === "unsorted" && <Button data-nav data-testid="sort-open" onClick={() => go({ name: "sort" })} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Sort downloads</Button>}
           {!kid && <Button data-nav startIcon={<DeleteOutlineRounded />} onClick={() => setConfirm(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Remove</Button>}
@@ -303,6 +348,7 @@ export function TitlePage({ id }: { id: string }) {
         <VersionsSection t={t} />
         {t.kind === "movie" && <CollectionRow title={t} />}
         {!kid && <CastRow title={t} />}
+        <MoreLikeThisRow title={t} />
       </Box>
       <FindInfo title={t} open={finding} onClose={() => setFinding(false)} />
 

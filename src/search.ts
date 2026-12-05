@@ -35,7 +35,7 @@ const GENRE_ALSO: Record<string, string[]> = {
   "Sci-Fi & Fantasy": ["Science Fiction", "Fantasy"], "Science Fiction": ["Sci-Fi"],
   "Action & Adventure": ["Action", "Adventure"], "War & Politics": ["War"], "Kids": ["Family"],
 };
-const withAliases = (genres: string[]) => genres.flatMap((g) => [g, ...(GENRE_ALSO[g] || [])]);
+export const withAliases = (genres: string[]) => genres.flatMap((g) => [g, ...(GENRE_ALSO[g] || [])]);
 
 const words = (q: string) => normText(q).split(" ").filter(Boolean);
 const startsAll = (ws: string[], text: string) => {
