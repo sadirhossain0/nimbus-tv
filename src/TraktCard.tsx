@@ -173,7 +173,7 @@ export function WatchlistButton({ title }: { title: Title }) {
             setBusy(false);
           }
         }}
-        sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>{on ? "On watchlist" : "Watchlist"}</Button>
+        sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>{on ? "On Trakt watchlist" : "Trakt watchlist"}</Button>
       {msg && <Typography sx={{ color: "warning.main", alignSelf: "center" }}>{msg}</Typography>}
     </>
   );

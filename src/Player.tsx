@@ -21,7 +21,9 @@ import type { CloudFile } from "@core/types";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { imageUrl } from "./art";
 import { useTitle } from "./data";
-import { copiesOf, episodeLabel, findVideo, fmtTime, isFinished, isStarted, versionKey, type Asset, type Title, type Video } from "./model";
+import { copiesOf, episodeLabel, findVideo, fmtTime, isFinished, isStarted, nextUp, versionKey, type Asset, type Title, type Video } from "./model";
+import { useWatchNext } from "./recommend";
+import { titleMeta } from "./ui";
 import { back, replace } from "./nav";
 import { NativeMedia, nativePlayerAvailable } from "./nativeMedia";
 import { saveLocalProgress } from "./progress";
@@ -235,8 +237,13 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   const inCredits = !!credits && dur > 0 && time >= credits[0] && time < credits[1] - 1 && !error;
   const [watchCredits, setWatchCredits] = useState(false);
   // The next episode is offered when the credits start, or (credits unknown) near the end.
-  const showNext = !!next && dur > 0 && !error &&
+  const nearEnd = dur > 0 && !error &&
     (endCredits && !watchCredits ? time >= credits![0] : remaining <= (watchCredits ? 8 : Math.max(8, Math.min(40, dur * 0.05))));
+  const showNext = !!next && nearEnd;
+  // A movie, or a show's last episode: something like it from the library instead ("Not now" hides it).
+  const [noSuggest, setNoSuggest] = useState(false);
+  const after = useWatchNext(t, !next && nearEnd && !noSuggest);
+  const showSuggest = !next && !!after && nearEnd && !noSuggest;
   const [nextIn, setNextIn] = useState(10);
   // Leaving during the end credits counts as watched (so Continue watching moves on).
   const finishedFrom = useRef<number | null>(null);
@@ -526,7 +533,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   // Skip intro, Skip credits and the next-episode card take the remote's focus when they come up,
   // so OK presses them (as on Netflix). When one goes away while it has the focus (pressed, or its
   // time is over), the focus goes back to the player, or Back and OK would go nowhere.
-  const overlay = showNext && next ? "next" : inIntro ? "intro" : inCredits && !watchCredits ? "credits" : null;
+  const overlay = (showNext && next) || showSuggest ? "next" : inIntro ? "intro" : inCredits && !watchCredits ? "credits" : null;
   useEffect(() => {
     if (overlay && !panel) (overlay === "next" ? nextRef : skipRef).current?.focus();
     else if (!overlay && (!document.activeElement || document.activeElement === document.body)) root.current?.focus();
@@ -959,6 +966,24 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
               <Button data-pbtn data-testid="watch-credits" onClick={() => { setWatchCredits(true); setNextIn(9999); root.current?.focus(); }} sx={{ color: "#fff" }}>Watch credits</Button>
             ) : (
               autoOn && nextIn !== 9999 && <Button data-pbtn onClick={() => setNextIn(9999)} sx={{ color: "#fff" }}>Cancel</Button>
+            )}
+          </Box>
+        </Box>
+      )}
+
+      {/* after a movie or a show's last episode: something like it */}
+      {showSuggest && after && !onHold && (
+        <Box data-overlay data-testid="suggest-card" sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 140, md: 170 }, width: { xs: 260, md: 360 }, bgcolor: "rgba(20,18,28,0.94)", borderRadius: 3, p: 2, boxShadow: "0 20px 50px rgba(0,0,0,0.6)" }}>
+          <Typography variant="body2" color="text.secondary">Watch next</Typography>
+          <Typography data-testid="suggest-name" sx={{ fontWeight: 800, mt: 0.5 }} noWrap>{after.name}</Typography>
+          <Typography variant="body2" color="text.secondary" noWrap>{titleMeta(after)}</Typography>
+          <Box sx={{ display: "flex", gap: 1, mt: 1.5 }}>
+            <Button ref={nextRef} data-pbtn data-testid="suggest-play" variant="contained" onClick={() => replace({ name: "player", titleId: after.id, key: nextUp(after).video.file.key })}
+              sx={{ bgcolor: "#fff", color: "#000", "&:hover": { bgcolor: "#ddd" }, "&:focus-visible": { outline: "3px solid #fff", outlineOffset: 3 } }} startIcon={<PlayArrowRounded />}>Play</Button>
+            {inCredits ? (
+              <Button data-pbtn data-testid="watch-credits" onClick={() => { setWatchCredits(true); root.current?.focus(); }} sx={{ color: "#fff" }}>Watch credits</Button>
+            ) : (
+              <Button data-pbtn data-testid="suggest-close" onClick={() => { setNoSuggest(true); root.current?.focus(); }} sx={{ color: "#fff" }}>Not now</Button>
             )}
           </Box>
         </Box>

@@ -14,6 +14,7 @@ import { type Title, fmtDuration } from "./model";
 import { go } from "./nav";
 import { isBackKey, keyOf } from "./remote";
 import { playTitle } from "./screens";
+import { MyListButton } from "./MyListUI";
 import { type Credit, type Info, img, loadInfo, tmdbOn, useTmdb } from "./tmdb";
 import { Img, playLabel, usePicture, useWide } from "./ui";
 
@@ -164,6 +165,7 @@ function TitlePeek({ t }: { t: Title }) {
         sx={{ flex: { xs: "1 1 100%", sm: "0 0 auto" }, px: 3, py: 1.1, fontSize: 16, bgcolor: "rgba(255,255,255,0.1)", color: "#fff", "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.18)", outline: "2px solid #fff" } }}>
         {t.kind === "show" ? "Episodes & info" : "More info"}
       </Button>
+      <MyListButton title={t} testid="peek-mylist" sx={{ flex: { xs: "1 1 100%", sm: "0 0 auto" }, px: 3, py: 1.1, fontSize: 16, bgcolor: "rgba(255,255,255,0.1)", "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.18)", outline: "2px solid #fff" } }} />
     </Body>
   );
 }
