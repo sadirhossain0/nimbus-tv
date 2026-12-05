@@ -83,6 +83,7 @@ public class NativePlayer implements HostListener {
     private volatile int session = 0;
     private volatile int soundMode = 0;
     private Object soundFx; // android.media.audiofx.DynamicsProcessing (Android 9+)
+    private final RemoteBridge remote;
 
     private static class Pending {
         final CountDownLatch done = new CountDownLatch(1);
@@ -94,6 +95,9 @@ public class NativePlayer implements HostListener {
         this.activity = activity;
         this.web = web;
         this.root = root;
+        // The phone remote (Settings → Phone remote) comes with Nimbus TV's native parts.
+        remote = new RemoteBridge(activity, web);
+        web.addJavascriptInterface(remote, "NimbusRemote");
     }
 
     // ---- called by the page -------------------------------------------------------------
@@ -480,6 +484,7 @@ public class NativePlayer implements HostListener {
     @Override
     public void onHostDestroy() {
         release();
+        remote.stopServer();
     }
 
     // ---- bytes through the page ----------------------------------------------------------
