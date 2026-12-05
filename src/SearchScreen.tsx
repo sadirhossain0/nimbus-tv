@@ -15,6 +15,7 @@ import {
   SystemUpdateRounded,
   PeopleRounded, SwitchAccountRounded,
   PhonelinkRounded,
+  GroupsRounded,
 } from "@mui/icons-material";
 import { Box, ButtonBase, Chip, InputBase, Typography } from "@mui/material";
 import { rank, type Entry } from "@core/finder";
@@ -33,6 +34,7 @@ import { type Person, tmdbOn, useTmdb } from "./tmdb";
 import { traktAvailable } from "./trakt";
 import { linksAvailable } from "./UploadLinksCard";
 import { remoteAvailable } from "./phoneRemote";
+import { partiesAvailable } from "./party";
 import { PersonChip } from "./info";
 import { Card, GUTTER, progressOf, titleMeta } from "./ui";
 
@@ -42,7 +44,7 @@ const canJoin = () => !!useLibrary.getState().backend?.joinShare;
 // ---- settings and actions -------------------------------------------------------------------
 
 /** Settings cards: id `tv-setting-<key>` on the Settings page. */
-export type SettingKey = "account" | "profiles" | "share" | "shared" | "remote" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "subs" | "appearance" | "backup" | "updates" | "links" | "bot";
+export type SettingKey = "account" | "profiles" | "share" | "shared" | "party" | "remote" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "subs" | "appearance" | "backup" | "updates" | "links" | "bot";
 export const settingDomId = (k: SettingKey) => `tv-setting-${k}`;
 
 interface Item extends Entry {
@@ -70,6 +72,7 @@ const SETTINGS: Item[] = [
   setting("profiles", "Profiles", ["profiles", "profile", "who's watching", "kids", "pin", "users", "family", "add profile"], <PeopleRounded />),
   setting("share", "Share your library", ["share", "share library", "invite", "friends", "family", "shared library", "share movies"], <GroupAddRounded />, canShare),
   setting("shared", "Shared with you", ["shared with me", "join", "invite link", "friend's library", "shared library"], <FolderSharedRounded />, canJoin),
+  setting("party", "Watch together", ["watch together", "watch party", "join party", "party", "watch with friends", "sync play", "group watch"], <GroupsRounded />, partiesAvailable),
   setting("subs", "Subtitles online", ["subtitles", "opensubtitles", "find subtitles", "download subtitles", "captions", "srt"], <SubtitlesRounded />),
   setting("tmdb", "Movie & show info", ["tmdb", "posters", "artwork", "api key", "metadata", "cast", "ratings"], <InfoOutlined />),
   setting("appearance", "Appearance", ["layout", "home style", "spotlight", "library", "tonight", "classic", "theme"], <PaletteRounded />),

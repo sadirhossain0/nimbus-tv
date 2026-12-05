@@ -2,6 +2,7 @@ import {
   AddRounded, CollectionsBookmarkRounded, EventRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
   ReplayRounded, SearchRounded, SubtitlesRounded,
   FolderSharedRounded,
+  GroupsRounded,
 } from "@mui/icons-material";
 import {
   Box, Button, ButtonBase, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputBase, List, ListItemButton, ListItemText, Typography,
@@ -41,6 +42,8 @@ import { PhoneRemoteCard } from "./PhoneRemoteCard";
 import { SubsOnlineCard } from "./SubsOnlineCard";
 import { KidsButton, ProfilesCard } from "./ProfilesUI";
 import { ShareCard, SharedWithYouCard, useShareOf, useSharedRows } from "./ShareCards";
+import { partiesAvailable } from "./party";
+import { PartyDialog, WatchTogetherCard } from "./PartyUI";
 import { MyListButton } from "./MyListUI";
 import { useMyList } from "./mylist";
 import { useBecauseYouWatched, useMoreLikeThis } from "./recommend";
@@ -305,6 +308,7 @@ export function TitlePage({ id }: { id: string }) {
   }, [info?.id, shownSeason]);
   const [confirm, setConfirm] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [partying, setPartying] = useState(false);
   const allFiles = useLibrary((s) => s.files);
   const kid = useKid();
   const from = useShareOf(t);
@@ -330,6 +334,7 @@ export function TitlePage({ id }: { id: string }) {
   return (
     <Box sx={{ pb: 10 }}>
       <Hero compact title={t} onPlay={() => playTitle(t)} />
+      {partying && <PartyDialog t={t} v={up.video} open onClose={() => setPartying(false)} onPlay={() => playTitle(t)} />}
       <Box sx={{ px: GUTTER, mt: 1 }}>
         <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", mb: 3 }}>
           {up.how === "resume" && <Button data-nav startIcon={<ReplayRounded />} onClick={() => playVideo(t, up.video, true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Start over</Button>}
@@ -341,6 +346,7 @@ export function TitlePage({ id }: { id: string }) {
           <DownloadButton title={t} videos={t.kind === "movie" ? t.videos : eps} label={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all episodes") : undefined} />
           <MarkWatchedButton videos={t.kind === "movie" ? t.videos : eps} what={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all") : undefined} before={() => setSeason(cur)} />
           <WatchlistButton title={t} />
+          {!kid && partiesAvailable() && <Button data-nav data-testid="title-party" startIcon={<GroupsRounded />} onClick={() => setPartying(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Watch together</Button>}
           {!kid && <KidsButton title={t} />}
           {!kid && tmdbOn() && t.cat !== "unsorted" && <Button data-nav data-testid="find-info-button" startIcon={<SearchRounded />} onClick={() => setFinding(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>{info ? "Wrong info?" : "Find info"}</Button>}
           {subs && <Chip icon={<SubtitlesRounded />} label="Subtitles" variant="outlined" sx={{ alignSelf: "center" }} />}
@@ -525,6 +531,7 @@ export function SettingsPage({ focus }: { focus?: string }) {
       <Box id={settingDomId("profiles")}><ProfilesCard /></Box>
       <Box id={settingDomId("share")}><ShareCard /></Box>
       <Box id={settingDomId("shared")}><SharedWithYouCard /></Box>
+      <Box id={settingDomId("party")}><WatchTogetherCard /></Box>
       <Box id={settingDomId("remote")}><PhoneRemoteCard /></Box>
       <Box id={settingDomId("player")}><PlayerCard /></Box>
       <Box id={settingDomId("skips")}><SkipsCard /></Box>

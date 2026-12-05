@@ -43,6 +43,8 @@ import { ProfileButton, WhoIsWatching } from "./ProfilesUI";
 import "./freshness";
 import { watchShared } from "./shared";
 import { watchShares } from "./sharing";
+import { watchParty } from "./party";
+import { PartyBar } from "./PartyUI";
 
 let bootPromise: Promise<void> | null = null;
 function boot() {
@@ -53,6 +55,7 @@ function boot() {
     installPhoneRemote();
     watchShared();
     watchShares();
+    watchParty();
     await initServiceWorker();
     await loadTransferState();
     setTimeout(autoCheck, 5000);
@@ -221,6 +224,7 @@ function Shell() {
       {player && <Player titleId={player.titleId} fileKey={player.key} fromStart={player.fromStart} auto={player.auto} />}
       <PeekSheet />
       <UploadNotice />
+      {!player && <PartyBar />}
     </Box>
   );
 }
