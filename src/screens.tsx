@@ -36,6 +36,7 @@ import { AiringLine, UpcomingRow } from "./Upcoming";
 import { EpisodeVersions, VersionsCard, VersionsSection } from "./VersionScreens";
 import { TraktCard, WatchlistButton, WatchlistRow } from "./TraktCard";
 import { UploadLinksCard } from "./UploadLinksCard";
+import { PhoneRemoteCard } from "./PhoneRemoteCard";
 import { SubsOnlineCard } from "./SubsOnlineCard";
 import { KidsButton, ProfilesCard } from "./ProfilesUI";
 import { MyListButton } from "./MyListUI";
@@ -500,6 +501,7 @@ export function SettingsPage({ focus }: { focus?: string }) {
         <Button data-nav color="error" variant="outlined" startIcon={<LogoutRounded />} onClick={() => { disconnectTrakt(); logout(); }}>{demo ? "Leave demo" : "Log out"}</Button>
       </Box>
       <Box id={settingDomId("profiles")}><ProfilesCard /></Box>
+      <Box id={settingDomId("remote")}><PhoneRemoteCard /></Box>
       <Box id={settingDomId("player")}><PlayerCard /></Box>
       <Box id={settingDomId("skips")}><SkipsCard /></Box>
       <Box id={settingDomId("sort")}><SortCard /></Box>

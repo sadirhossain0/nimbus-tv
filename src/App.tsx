@@ -35,6 +35,7 @@ import { onUploadSaved, watchUploadBot } from "@core/uploadBot";
 import { showUploadNotice, UploadNotice } from "./UploadLinksCard";
 import { SortDownloads } from "./SortScreen";
 import { installNativeBridge } from "./nativeMedia";
+import { installPhoneRemote } from "./phoneRemote";
 import { useAllTitles } from "./data";
 import { needsPick, useProfiles } from "./profiles";
 import { useKid } from "./kids";
@@ -47,6 +48,7 @@ function boot() {
     installHistory();
     installNativeBridge();
     installSpatialNav(() => back() || leaveApp());
+    installPhoneRemote();
     await initServiceWorker();
     await loadTransferState();
     setTimeout(autoCheck, 5000);
