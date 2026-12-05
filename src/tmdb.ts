@@ -5,11 +5,11 @@
  * device uses it. "This product uses the TMDB API but is not endorsed or certified by TMDB."
  */
 import { NS } from "@config";
-import { setMediaDetails } from "@core/library";
+import { isShared, setMediaDetails } from "@core/library";
 import { createStore, get, set } from "idb-keyval";
 import { useEffect } from "react";
 import { create } from "zustand";
-import { allVideos, type Title } from "./model";
+import { allVideos, type Title, type Video } from "./model";
 import { type SearchResult, cleanQuery, pickMatch } from "./tmdbMatch";
 
 const KEY = `${NS}-tmdb-key`;
@@ -379,7 +379,9 @@ export async function loadSeason(id: number, n: number): Promise<Episode[]> {
 export async function setMatch(t: Title, result: SearchResult | null) {
   const m: Match | null = result ? { type: kindOf(t), id: result.id, manual: true } : null;
   // Every copy of a movie gets it (copies with different matches would be two films). A show: its first video.
-  for (const v of t.kind === "movie" ? allVideos(t) : t.videos.slice(0, 1)) {
+  // (Copies shared with you can't be changed: the match is kept on this device only.)
+  const own = (v: Video) => !isShared(v.file);
+  for (const v of t.kind === "movie" ? allVideos(t).filter(own) : t.videos.filter(own).slice(0, 1)) {
     const f = v.file;
     const md = { ...(f.parts[0]?.meta?.md || {}) };
     if ((m ? md.tm === m.id : md.tm === undefined)) continue;

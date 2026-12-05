@@ -28,13 +28,13 @@ export function listHash(s: string): string {
 }
 
 /** Everything a title may be known by in a list: every copy's file (movies), the name (shows). */
-function keysOf(t: Title): string[] {
+export function keysOf(t: Title): string[] {
   if (t.kind === "show") return [`s:${norm(t.name)}`];
   return [...new Set(allVideos(t).flatMap((v) => [`r:${v.ref}`, `r:${v.file.key}`]))];
 }
 
 /** The key a title is added under: its oldest copy, which every device agrees on. */
-function keyOf(t: Title): string {
+export function keyOf(t: Title): string {
   if (t.kind === "show") return `s:${norm(t.name)}`;
   const old = allVideos(t).reduce((a, b) => (b.file.date < a.file.date || (b.file.date === a.file.date && b.file.key < a.file.key) ? b : a));
   return `r:${old.ref}`;

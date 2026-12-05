@@ -13,7 +13,7 @@ import {
 } from "@mui/icons-material";
 import { Box, Button, IconButton, Typography } from "@mui/material";
 import { NS } from "@config";
-import { setMediaDetails, useLibrary } from "@core/library";
+import { isShared, setMediaDetails, useLibrary } from "@core/library";
 import { readAll } from "@core/reader";
 import { isNetworkOff, isOffline } from "@core/offline";
 import { streamUrl } from "@core/stream";
@@ -1113,7 +1113,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
                 {t.kind === "show" && <>Intro: {intro ? `${fmtTime(intro[0])}–${fmtTime(intro[1])} · ${HOW[skips.intro!.by]}` : "not found yet"}.<br /></>}
                 Credits: {credits ? `from ${fmtTime(credits[0])} · ${HOW[skips.credits!.by]}` : "not found yet"}.
               </Typography>
-              {t.kind === "show" && (
+              {t.kind === "show" && !isShared(v.file) && (
                 <>
                   <TrackOption label={`Intro starts here · ${fmtTime(time)}`} on={markStart !== null} onClick={() => setMarkStart(Math.floor(time))} />
                   <TrackOption label={markStart !== null ? `Intro ends here · ${fmtTime(time)}` : "Intro ends here (mark the start first)"} on={false}
@@ -1121,8 +1121,8 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
                   {introOf(v) && <TrackOption label="Remove this episode's intro mark" on={false} onClick={() => saveIntro(null)} />}
                 </>
               )}
-              <TrackOption label={`Credits start here · ${fmtTime(time)}`} on={false} onClick={() => dur > time + 5 && saveCredits(Math.round(dur - time))} />
-              {(v.file.parts[0]?.meta?.md as any)?.oc && <TrackOption label="Remove this video's credits mark" on={false} onClick={() => saveCredits(null)} />}
+              {!isShared(v.file) && <TrackOption label={`Credits start here · ${fmtTime(time)}`} on={false} onClick={() => dur > time + 5 && saveCredits(Math.round(dur - time))} />}
+              {!isShared(v.file) && (v.file.parts[0]?.meta?.md as any)?.oc && <TrackOption label="Remove this video's credits mark" on={false} onClick={() => saveCredits(null)} />}
             </Box>
             </>)}
           </Box>

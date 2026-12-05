@@ -41,6 +41,8 @@ import { needsPick, useProfiles } from "./profiles";
 import { useKid } from "./kids";
 import { ProfileButton, WhoIsWatching } from "./ProfilesUI";
 import "./freshness";
+import { watchShared } from "./shared";
+import { watchShares } from "./sharing";
 
 let bootPromise: Promise<void> | null = null;
 function boot() {
@@ -49,6 +51,8 @@ function boot() {
     installNativeBridge();
     installSpatialNav(() => back() || leaveApp());
     installPhoneRemote();
+    watchShared();
+    watchShares();
     await initServiceWorker();
     await loadTransferState();
     setTimeout(autoCheck, 5000);

@@ -14,6 +14,7 @@ import { downloadedOf } from "./downloads";
 import { infoLine } from "./info";
 import { allVideos, CATS, copiesOf, type Title, type Video, continueWatching, episodeLabel, fmtDuration, isFinished, nextUp, runtimeOf, titleWatched } from "./model";
 import { useMyList } from "./mylist";
+import { useSharedRows } from "./ShareCards";
 import { useBecauseYouWatched } from "./recommend";
 import { go } from "./nav";
 import { openTitle as peekOrOpen } from "./Peek";
@@ -89,15 +90,17 @@ function Chips<K extends string>({ items, value, onChange, testid }: { items: { 
 
 // ---- Spotlight ----------------------------------------------------------------------------------
 
-type SpotFilter = "all" | "continue" | "mylist" | "foryou" | "new" | "movies" | "series" | "anime" | "downloaded";
+type SpotFilter = "all" | "continue" | "mylist" | "foryou" | "new" | "movies" | "series" | "anime" | "downloaded" | `share:${string}`;
 
 export function SpotlightHome({ titles }: { titles: Title[] }) {
   const cont = useMemo(() => continueWatching(titles), [titles]);
   const keys = useOffline((s) => s.keys);
   const mine = useMyList(titles);
   const forYou = useForYou(titles);
+  const shared = useSharedRows(titles);
   const [filter, setFilter] = useState<SpotFilter>(cont.length ? "continue" : "all");
   const list = useMemo(() => {
+    if (filter.startsWith("share:")) return shared.find((r) => `share:${r.id}` === filter)?.titles || [];
     if (filter === "continue") return cont.map((c) => c.title);
     if (filter === "mylist") return mine;
     if (filter === "foryou") return forYou;
@@ -105,7 +108,7 @@ export function SpotlightHome({ titles }: { titles: Title[] }) {
     if (filter === "downloaded") return downloadedOf(titles, keys).map((d) => d.title);
     if (filter === "movies" || filter === "series" || filter === "anime") return titles.filter((t) => t.cat === filter);
     return titles;
-  }, [filter, titles, cont, keys, mine, forYou]);
+  }, [filter, titles, cont, keys, mine, forYou, shared]);
   const [selId, setSelId] = useState<string>(() => (cont[0]?.title || titles[0]).id);
   const sel = titles.find((t) => t.id === selId) || list[0] || titles[0];
   const { url, fallback, info } = usePicture(sel, nextUp(sel).video, true);
@@ -113,6 +116,7 @@ export function SpotlightHome({ titles }: { titles: Title[] }) {
     ...(cont.length ? [{ key: "continue" as const, label: `Continue ${cont.length}` }] : []),
     ...(mine.length || filter === "mylist" ? [{ key: "mylist" as const, label: `My List ${mine.length}` }] : []),
     ...(forYou.length || filter === "foryou" ? [{ key: "foryou" as const, label: "For you" }] : []),
+    ...shared.map((r) => ({ key: `share:${r.id}` as SpotFilter, label: `${r.label} ${r.titles.length}` })),
     { key: "all", label: `All ${titles.length}` },
     { key: "new", label: "New" },
     ...CATS.filter((c) => titles.some((t) => t.cat === c.key)).map((c) => ({ key: c.key as SpotFilter, label: c.label })),
@@ -252,6 +256,7 @@ export function LibraryHome({ titles }: { titles: Title[] }) {
   const cont = useMemo(() => new Set(continueWatching(titles).map((c) => c.title.id)), [titles]);
   const mine = useMyList(titles);
   const forYou = useForYou(titles);
+  const shared = useSharedRows(titles);
   const [list, setList] = useState<ListKey>("all");
   const [sort, setSort] = useState<"added" | "az" | "year">("added");
   const lists: { key: ListKey; label: string; n: number }[] = [
@@ -261,6 +266,7 @@ export function LibraryHome({ titles }: { titles: Title[] }) {
     { key: "continue", label: "Continue watching", n: cont.size },
     { key: "mylist", label: "My List", n: mine.length },
     ...(forYou.length ? [{ key: "foryou", label: "For you", n: forYou.length }] : []),
+    ...shared.map((r) => ({ key: `share:${r.id}`, label: r.label, n: r.titles.length })),
     { key: "notstarted", label: "Not started", n: titles.filter((t) => !t.lastWatched).length },
     { key: "downloaded", label: "Downloaded", n: downloadedOf(titles, keys).length },
     ...genres.map(([g, ids]) => ({ key: `g:${g}`, label: g, n: ids.size })),
@@ -270,6 +276,7 @@ export function LibraryHome({ titles }: { titles: Title[] }) {
     if (list === "continue") l = titles.filter((t) => cont.has(t.id));
     else if (list === "mylist") l = mine;
     else if (list === "foryou") l = forYou;
+    else if (list.startsWith("share:")) l = shared.find((r) => `share:${r.id}` === list)?.titles || [];
     else if (list === "notstarted") l = titles.filter((t) => !t.lastWatched);
     else if (list === "downloaded") l = downloadedOf(titles, keys).map((d) => d.title);
     else if (list.startsWith("g:")) l = titles.filter((t) => genres.find(([g]) => `g:${g}` === list)?.[1].has(t.id));
@@ -281,7 +288,7 @@ export function LibraryHome({ titles }: { titles: Title[] }) {
     else if (sort === "year") s.sort((a, b) => (b.year || 0) - (a.year || 0));
     else s.sort((a, b) => b.added - a.added);
     return s;
-  }, [titles, list, sort, cont, keys, genres, mine, forYou]);
+  }, [titles, list, sort, cont, keys, genres, mine, forYou, shared]);
   const [selId, setSelId] = useState<string>(titles[0].id);
   const sel = shown.find((t) => t.id === selId) || shown[0];
   const label = lists.find((l) => l.key === list)?.label || "";
@@ -377,6 +384,8 @@ export function TonightHome({ titles }: { titles: Title[] }) {
   const queue = cont.slice(1, 7);
   // From My List: what hasn't been started yet.
   const listed = useMyList(titles).filter((t) => !t.lastWatched).slice(0, wide ? 4 : 3);
+  // From libraries shared with you: what's newest there and not started.
+  const sharedNew = useSharedRows(titles).flatMap((r) => [...r.titles].filter((t) => !t.lastWatched).sort((a, b) => b.added - a.added).slice(0, 3).map((t) => ({ t, label: r.label })));
   const because = useBecauseYouWatched(titles, 1)[0];
   const how = cont.length ? (up.how === "resume" ? "Continue" : "Up next") : "Start something new";
 
@@ -420,6 +429,13 @@ export function TonightHome({ titles }: { titles: Title[] }) {
             <Section title="From My List" testid="tonight-mylist">
               {listed.map((t) => (
                 <QueueRow key={t.id} t={t} v={nextUp(t).video} sub={titleMeta(t)} />
+              ))}
+            </Section>
+          )}
+          {sharedNew.length > 0 && (
+            <Section title="Shared with you" testid="tonight-shared">
+              {sharedNew.slice(0, wide ? 4 : 3).map(({ t, label }) => (
+                <QueueRow key={t.id} t={t} v={nextUp(t).video} sub={`${label} · ${titleMeta(t)}`} />
               ))}
             </Section>
           )}
