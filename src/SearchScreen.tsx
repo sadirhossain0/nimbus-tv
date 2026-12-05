@@ -4,6 +4,8 @@
  * the remote: Down from the search field goes to the first result.
  */
 import {
+  FolderSharedRounded,
+  GroupAddRounded,
   SubtitlesRounded,
   LayersRounded,
   LinkRounded,
@@ -34,10 +36,13 @@ import { remoteAvailable } from "./phoneRemote";
 import { PersonChip } from "./info";
 import { Card, GUTTER, progressOf, titleMeta } from "./ui";
 
+const canShare = () => !!useLibrary.getState().backend?.createShare;
+const canJoin = () => !!useLibrary.getState().backend?.joinShare;
+
 // ---- settings and actions -------------------------------------------------------------------
 
 /** Settings cards: id `tv-setting-<key>` on the Settings page. */
-export type SettingKey = "account" | "profiles" | "remote" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "subs" | "appearance" | "backup" | "updates" | "links" | "bot";
+export type SettingKey = "account" | "profiles" | "share" | "shared" | "remote" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "subs" | "appearance" | "backup" | "updates" | "links" | "bot";
 export const settingDomId = (k: SettingKey) => `tv-setting-${k}`;
 
 interface Item extends Entry {
@@ -63,6 +68,8 @@ const SETTINGS: Item[] = [
   setting("trakt", "Trakt", ["trakt", "scrobble", "watched history", "sync watched", "watchlist", "trakt.tv"], <SyncAltRounded />, traktAvailable),
   setting("remote", "Phone remote", ["phone remote", "remote", "phone", "keyboard", "type", "control", "qr", "mobile"], <PhonelinkRounded />, remoteAvailable),
   setting("profiles", "Profiles", ["profiles", "profile", "who's watching", "kids", "pin", "users", "family", "add profile"], <PeopleRounded />),
+  setting("share", "Share your library", ["share", "share library", "invite", "friends", "family", "shared library", "share movies"], <GroupAddRounded />, canShare),
+  setting("shared", "Shared with you", ["shared with me", "join", "invite link", "friend's library", "shared library"], <FolderSharedRounded />, canJoin),
   setting("subs", "Subtitles online", ["subtitles", "opensubtitles", "find subtitles", "download subtitles", "captions", "srt"], <SubtitlesRounded />),
   setting("tmdb", "Movie & show info", ["tmdb", "posters", "artwork", "api key", "metadata", "cast", "ratings"], <InfoOutlined />),
   setting("appearance", "Appearance", ["layout", "home style", "spotlight", "library", "tonight", "classic", "theme"], <PaletteRounded />),

@@ -1,12 +1,13 @@
 import {
   AddRounded, CollectionsBookmarkRounded, EventRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
   ReplayRounded, SearchRounded, SubtitlesRounded,
+  FolderSharedRounded,
 } from "@mui/icons-material";
 import {
   Box, Button, ButtonBase, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputBase, List, ListItemButton, ListItemText, Typography,
 } from "@mui/material";
 import { APP_NAME, APP_VERSION } from "@config";
-import { deleteForever, moveFiles, sync, useLibrary } from "@core/library";
+import { deleteForever, isShared, moveFiles, sync, useLibrary } from "@core/library";
 import { logout } from "@core/session";
 import { useSettings } from "@core/settings";
 import { checkForUpdates, dismissUpdate, installUpdate, platformName, useUpdates } from "@core/updates";
@@ -39,6 +40,7 @@ import { UploadLinksCard } from "./UploadLinksCard";
 import { PhoneRemoteCard } from "./PhoneRemoteCard";
 import { SubsOnlineCard } from "./SubsOnlineCard";
 import { KidsButton, ProfilesCard } from "./ProfilesUI";
+import { ShareCard, SharedWithYouCard, useShareOf, useSharedRows } from "./ShareCards";
 import { MyListButton } from "./MyListUI";
 import { useMyList } from "./mylist";
 import { useBecauseYouWatched, useMoreLikeThis } from "./recommend";
@@ -102,6 +104,7 @@ export function Home() {
           </Row>
         )}
         <MyListRow titles={titles} />
+        <SharedRows titles={titles} />
         <UpcomingRow titles={titles} />
         <WatchlistRow />
         <BecauseRows titles={titles} />
@@ -125,6 +128,20 @@ export function Home() {
         )}
       </Box>
     </Box>
+  );
+}
+
+/** Home: a row for each library shared with you ("From Alex"). */
+function SharedRows({ titles }: { titles: Title[] }) {
+  const rows = useSharedRows(titles);
+  return (
+    <>
+      {rows.map((r) => (
+        <Row key={r.id} title={r.label} testid="row-shared">
+          {r.titles.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} progress={progressOf(nextUp(t).video)} />)}
+        </Row>
+      ))}
+    </>
   );
 }
 
@@ -290,15 +307,18 @@ export function TitlePage({ id }: { id: string }) {
   const [moving, setMoving] = useState(false);
   const allFiles = useLibrary((s) => s.files);
   const kid = useKid();
+  const from = useShareOf(t);
   if (!t) return <Loading text="This title isn't in your library any more." />;
+  // Copies shared with you stay in their owner's channel: Remove and Move are for your own.
+  const mine = allVideos(t).filter((v) => !isShared(v.file));
   const up = nextUp(t);
   const cur = season ?? up.video.season ?? t.seasons[0];
   const eps = t.kind === "show" ? t.videos.filter((v) => (v.season ?? 1) === cur) : [];
   const subs = t.videos.some((v) => v.sidecars.length || v.art.subs.length);
 
-  // Everything stored for this title: videos, their artwork and subtitle files.
+  // Everything of yours stored for this title: videos, their artwork and subtitle files.
   const related = () => {
-    const all = allVideos(t);
+    const all = mine;
     const refs = new Set(all.flatMap((v) => [v.ref, v.file.key]));
     return [
       ...all.map((v) => v.file),
@@ -314,9 +334,10 @@ export function TitlePage({ id }: { id: string }) {
         <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", mb: 3 }}>
           {up.how === "resume" && <Button data-nav startIcon={<ReplayRounded />} onClick={() => playVideo(t, up.video, true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Start over</Button>}
           <MyListButton title={t} />
-          {!kid && t.cat === "unsorted" && <Button data-nav data-testid="sort-title" startIcon={<DriveFileMoveRounded />} onClick={() => setMoving(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Move to Movies / Series / Anime</Button>}
-          {!kid && t.cat === "unsorted" && <Button data-nav data-testid="sort-open" onClick={() => go({ name: "sort" })} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Sort downloads</Button>}
-          {!kid && <Button data-nav startIcon={<DeleteOutlineRounded />} onClick={() => setConfirm(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Remove</Button>}
+          {from && <Chip icon={<FolderSharedRounded />} label={from} data-testid="shared-from" variant="outlined" sx={{ alignSelf: "center" }} />}
+          {!kid && t.cat === "unsorted" && mine.length > 0 && <Button data-nav data-testid="sort-title" startIcon={<DriveFileMoveRounded />} onClick={() => setMoving(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Move to Movies / Series / Anime</Button>}
+          {!kid && t.cat === "unsorted" && mine.length > 0 && <Button data-nav data-testid="sort-open" onClick={() => go({ name: "sort" })} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Sort downloads</Button>}
+          {!kid && mine.length > 0 && <Button data-nav data-testid="remove-title" startIcon={<DeleteOutlineRounded />} onClick={() => setConfirm(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Remove</Button>}
           <DownloadButton title={t} videos={t.kind === "movie" ? t.videos : eps} label={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all episodes") : undefined} />
           <MarkWatchedButton videos={t.kind === "movie" ? t.videos : eps} what={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all") : undefined} before={() => setSeason(cur)} />
           <WatchlistButton title={t} />
@@ -357,7 +378,8 @@ export function TitlePage({ id }: { id: string }) {
         <DialogTitle>Remove “{t.name}”?</DialogTitle>
         <DialogContent>
           <Typography color="text.secondary">
-            {allVideos(t).length === 1 ? "The video" : `All ${allVideos(t).length} videos${allVideos(t).length > t.videos.length ? " (every version)" : ""}`}, its artwork and subtitles are deleted from your Telegram. This can't be undone.
+            {mine.length === 1 ? "The video" : `All ${mine.length} videos${mine.length > t.videos.length ? " (every version)" : ""}`}, its artwork and subtitles are deleted from your Telegram. This can't be undone.
+            {mine.length < allVideos(t).length ? " Copies shared with you stay." : ""}
           </Typography>
         </DialogContent>
         <DialogActions>
@@ -365,7 +387,7 @@ export function TitlePage({ id }: { id: string }) {
           <Button data-nav color="error" variant="contained" onClick={async () => {
             setConfirm(false);
             const files = related();
-            allVideos(t).forEach((v) => clearLocalProgress(v.file.key));
+            mine.forEach((v) => clearLocalProgress(v.file.key));
             await deleteForever(files);
             back();
           }}>Remove</Button>
@@ -378,7 +400,7 @@ export function TitlePage({ id }: { id: string }) {
             <ListItemButton key={c.key} data-nav data-nav-autofocus={i === 0 || undefined} onClick={async () => {
               setMoving(false);
               const dest = c.key === "movies" ? `${c.folder}/${t.name}${t.year ? ` (${t.year})` : ""}` : `${c.folder}/${t.name}`;
-              const files = [...t.videos.map((v) => v.file), ...t.videos.flatMap((v) => v.sidecars.map((s) => s.file))];
+              const files = [...t.videos.map((v) => v.file), ...t.videos.flatMap((v) => v.sidecars.map((s) => s.file))].filter((f) => !isShared(f));
               await moveFiles(files, dest);
               replace({ name: "browse", cat: c.key });
             }}>
@@ -501,6 +523,8 @@ export function SettingsPage({ focus }: { focus?: string }) {
         <Button data-nav color="error" variant="outlined" startIcon={<LogoutRounded />} onClick={() => { disconnectTrakt(); logout(); }}>{demo ? "Leave demo" : "Log out"}</Button>
       </Box>
       <Box id={settingDomId("profiles")}><ProfilesCard /></Box>
+      <Box id={settingDomId("share")}><ShareCard /></Box>
+      <Box id={settingDomId("shared")}><SharedWithYouCard /></Box>
       <Box id={settingDomId("remote")}><PhoneRemoteCard /></Box>
       <Box id={settingDomId("player")}><PlayerCard /></Box>
       <Box id={settingDomId("skips")}><SkipsCard /></Box>

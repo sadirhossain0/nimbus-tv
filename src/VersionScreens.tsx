@@ -6,7 +6,7 @@
  */
 import { LayersRounded } from "@mui/icons-material";
 import { Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from "@mui/material";
-import { deleteForever, saveWatchProgress, useLibrary } from "@core/library";
+import { deleteForever, isShared, saveWatchProgress, useLibrary } from "@core/library";
 import { useOffline } from "@core/offline";
 import type { CloudFile } from "@core/types";
 import { useMemo, useState } from "react";
@@ -43,7 +43,8 @@ export function copyFiles(going: Video[], titles: Title[], allFiles: CloudFile[]
 /** Byte-for-byte copies of another copy (uploaded twice): safe to remove without asking which. Keeps the one that plays, else the oldest. */
 export function exactExtras(main: Video): Video[] {
   const out: Video[] = [];
-  const left = copiesOf(main);
+  // Only your own copies count: one shared with you can go any time, so it never stands in for yours.
+  const left = copiesOf(main).filter((v) => !isShared(v.file));
   while (left.length) {
     const a = left.shift()!;
     const same = left.filter((b) => sameBytes(a.file, b.file));
@@ -63,6 +64,7 @@ export function exactExtras(main: Video): Video[] {
  * id of the oldest one left (its match and this device's choice go with it).
  */
 export async function removeCopies(items: { t: Title; main: Video; copy: Video }[], titles: Title[], allFiles: CloudFile[]) {
+  items = items.filter((x) => !isShared(x.copy.file)); // shared with you: not yours to remove
   const going = new Set(items.map((x) => x.copy.file.key));
   const removing: Video[] = [];
   const moves: [string, string][] = [];
@@ -125,7 +127,8 @@ function VersionRow({ t, main, v, onRemove, autofocus }: { t: Title; main: Video
         <Button data-nav data-nav-autofocus={autofocus || undefined} data-testid="version-play" variant="outlined" onClick={() => go({ name: "player", titleId: t.id, key: v.file.key })}>Play</Button>
         {!here && <Button data-nav data-testid="version-pick" onClick={() => chooseVersion(key, v.file.key)}>Play this one here</Button>}
         {here && picked === v.file.key && <Button data-nav data-testid="version-auto" onClick={() => chooseVersion(key, null)}>Choose automatically</Button>}
-        <Button data-nav data-testid="version-remove" color="error" onClick={onRemove}>Remove</Button>
+        {isShared(v.file) ? <Chip size="small" variant="outlined" label="Shared with you" sx={{ alignSelf: "center" }} />
+          : <Button data-nav data-testid="version-remove" color="error" onClick={onRemove}>Remove</Button>}
       </Box>
     </Box>
   );
