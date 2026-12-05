@@ -313,8 +313,8 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   // Whose progress this is: fixed for the whole visit to the player.
   const profile = useMemo(() => activeId(), []);
   const pctOf = (el: any) => (el?.duration ? (positionToSave(el) / el.duration) * 100 : 0);
-  const saveRemote = (force = false) => {
-    const el = media();
+  // `el`: the video when leaving (by then `media()` has nothing: the player is gone from the page).
+  const saveRemote = (force = false, el = media()) => {
     if (!el || !el.duration || !isFinite(el.duration)) return;
     if (!force && Date.now() - lastRemote.current < REMOTE_EVERY) return;
     lastRemote.current = Date.now();
@@ -427,7 +427,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       // Leaving: this save puts the position (and any held while playing) on the screen below.
       if (el.duration && el.currentTime > 1) {
         saveLocalProgress(v.file.key, positionToSave(el), el.duration, profile);
-        saveRemote(true);
+        saveRemote(true, el);
       } else showHeldProgress();
       // Trakt counts a stop from 80% as watched: say "stop" only when it's finished here too, so a
       // film left at 85% (no credits found) keeps its place on both sides.
