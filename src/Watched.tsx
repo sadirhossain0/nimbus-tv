@@ -8,8 +8,9 @@ import { CheckCircleOutlineRounded, CheckCircleRounded } from "@mui/icons-materi
 import { Button, IconButton } from "@mui/material";
 import { titlesNow } from "./data";
 import { hasWatched, isFinished, runtimeOf, type Video } from "./model";
+import { current } from "./nav";
 import { activeId, MAIN } from "./profiles";
-import { loadProgress, saveManyLocalProgress, type Progress } from "./progress";
+import { progressNow, saveManyLocalProgress, type Progress } from "./progress";
 import { syncTrakt, traktOn, useTrakt } from "./trakt";
 
 /** Telegram edits go one at a time, in the order they were made, so a quick watched → unwatched lands right. */
@@ -61,12 +62,16 @@ function send(profile: string, key: string, wp: Wp) {
       if (offline || !backend || !lastSync) return;
       const file = files.find((f) => f.key === key);
       if (!file) return done(profile, key, wp); // deleted since
-      // Played here since the mark (and not saved there yet)? Then that is what goes.
-      const local = loadProgress(profile)[key];
+      // Played here since the mark (and not saved there yet)? Then that is what goes (the newest,
+      // even while it's still held back from the screens by the player).
+      const local = progressNow(profile)[key];
       const out: Wp = local && local.at > wp[2] ? [local.t, local.d, local.at] : wp;
       const meta = file.parts[0]?.meta;
       const there = profile === MAIN ? meta?.wp : meta?.wpp?.[profile];
-      if (!there || there[2] < out[2]) await saveWatchProgress(file, out, profile);
+      // While the player is open, only to Telegram: putting it in the library too would rebuild every
+      // screen for a position this device already shows. The next change there (leaving the player
+      // saves one) brings it in.
+      if (!there || there[2] < out[2]) await saveWatchProgress(file, out, profile, { quiet: current()?.name === "player" });
       done(profile, key, wp);
     })
     .catch(() => {});
