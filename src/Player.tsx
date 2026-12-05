@@ -39,7 +39,7 @@ import { ACCENT } from "./theme";
 import { canHevc, chooseVersion } from "./versionChoice";
 import { scrobbler } from "./trakt";
 import { pickVersion, versionInfo } from "./versions";
-import { attachPlayer, partiesAvailable, partyCatchUp, partyLocal, partyStart, useParty } from "./party";
+import { attachPlayer, partiesAvailable, partyCatchUp, partyLocal, partyPlaying, partyStart, useParty } from "./party";
 import { PartyPanel } from "./PartyUI";
 import { kidNow } from "./kids";
 import {
@@ -561,7 +561,8 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   // Skip intros automatically (Settings): once per playback, when playing into the intro.
   const autoSkipped = useRef(false);
   useEffect(() => {
-    if (!prefs.autoSkip || !intro || autoSkipped.current || !inIntro || !playing) return;
+    // (Not in a watch party: everyone's player would jump by itself. Skip intro there is pressed.)
+    if (!prefs.autoSkip || !intro || autoSkipped.current || !inIntro || !playing || useParty.getState().party) return;
     if (time - intro[0] > 3) return; // started (or resumed) in the middle of it: leave it
     autoSkipped.current = true;
     seekTo(intro[1]);
@@ -733,7 +734,9 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     const el = media()!;
     const wasPaused = el.paused;
     wasPaused ? el.play().catch(() => {}) : el.pause();
-    partyLocal(wasPaused);
+    // Paused here while the party plays (the sleep timer, a refused autoplay): back to where it is.
+    if (wasPaused && partyPlaying()) partyCatchUp();
+    else partyLocal(wasPaused);
     poke();
   };
   const seekTo = (s: number) => {

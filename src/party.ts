@@ -21,7 +21,7 @@ import { kidNow, kidsMay, kidsRulesNow } from "./kids";
 import type { Title, Video } from "./model";
 import { current, go, replace } from "./nav";
 import { activeProfile, MAIN } from "./profiles";
-import { findWhat, follow, type Found, type Local, partyText, readParty, type PartyEvent, type Received, type Target, targetAt, type What, whatOf } from "./partyMeta";
+import { findWhat, follow, sameWhat, sentAt, type Found, type Local, partyText, readParty, type PartyEvent, type Received, type Target, targetAt, type What, whatOf } from "./partyMeta";
 import { sharesOf } from "./sharing";
 import { useTmdb } from "./tmdb";
 
@@ -101,11 +101,16 @@ function titles(): Title[] {
   return all.filter((t) => kidsMay(t, rules));
 }
 
-export const findInLibrary = (w: What): Found | null => findWhat(w, titles(), myShares(), tmOf);
+/** Your Telegram account (not in the demo: every demo is "demo", and each is someone else). */
+const myAccount = () => {
+  const s = useLibrary.getState();
+  return s.backend?.kind === "demo" ? undefined : s.account?.id;
+};
+export const findInLibrary = (w: What): Found | null => findWhat(w, titles(), myShares(), tmOf, myAccount());
 
 export function describe(t: Title, v: Video): What {
   const m = useTmdb.getState().matches[t.id];
-  return whatOf(t, v, myShares(), m ? { id: m.id, type: m.type } : undefined);
+  return whatOf(t, v, myShares(), m ? { id: m.id, type: m.type } : undefined, myAccount());
 }
 
 // ---- the player ------------------------------------------------------------------------------
@@ -123,6 +128,46 @@ export interface PartyPlayer {
 }
 
 let player: PartyPlayer | null = null;
+/**
+ * This player shows the party's video (not, say, still the old one when someone put on something
+ * you don't have): only then does what you do here go to the party.
+ */
+function onPartyVideo(p = player): p is PartyPlayer {
+  return !!p && (!S().what || partyKey() === p.key);
+}
+/** The party's video here: your own key when you put it on, else what the others' line points to. */
+let ownKey: { w: What; local: string; found: Found } | null = null;
+function partyKey(): string | undefined {
+  const { what } = S();
+  if (!what) return undefined;
+  if (ownKey?.w === what) return ownKey.local;
+  return findInLibrary(what)?.v.file.key;
+}
+function partyFound(): Found | null {
+  const { what } = S();
+  if (!what) return null;
+  return ownKey?.w === what ? ownKey.found : findInLibrary(what);
+}
+/** The party watches this (you put it on): remember it, then describe it for the others. */
+function putOn(t: Title, v: Video) {
+  const w = describe(t, v);
+  // (By the description itself: someone else's line with the same key is another account's file.)
+  ownKey = { w, local: v.file.key, found: { t, v } };
+  return w;
+}
+/**
+ * Your own state line, sent but not read back from the group yet. Someone else's line read before
+ * it came earlier in the group, so yours wins for everyone: it isn't followed (or the two of you
+ * would swap places).
+ */
+let mineSince = 0;
+const minePending = () => mineSince > 0 && Date.now() - mineSince < 15000;
+
+/** The party is playing (you pressed play while it plays: you go to where it is). */
+export function partyPlaying() {
+  const { party, target } = S();
+  return !!party && !!target?.pl && onPartyVideo();
+}
 /** The video the party is opening (so opening it isn't taken for someone picking another video). */
 let opening: string | null = null;
 let lastFix = 0;
@@ -139,7 +184,7 @@ export function attachPlayer(p: PartyPlayer): () => void {
   player = p;
   if (S().party) {
     const byParty = opening === p.key;
-    const same = !!S().what && findInLibrary(S().what!)?.v.file.key === p.key;
+    const same = !!S().what && partyKey() === p.key;
     opening = null;
     whenReady(p, () => {
       if (player !== p) return;
@@ -148,7 +193,7 @@ export function attachPlayer(p: PartyPlayer): () => void {
       if ((byParty || same) && S().target) applyTarget(false);
       else {
         // Started (the first play), picked by hand, or the next episode came on: the party watches this now.
-        set({ what: describe(p.t, p.v), missing: null });
+        set({ what: putOn(p.t, p.v), missing: null });
         sendState();
       }
     });
@@ -172,7 +217,7 @@ let pendTimer: ReturnType<typeof setTimeout> | undefined;
  * so (a play takes a moment). Sent a quarter of a second later, so a jump and a play go as one.
  */
 export function partyLocal(pl?: boolean) {
-  if (!S().party || !player) return;
+  if (!S().party || !onPartyVideo()) return;
   if (pl !== undefined) pendingPl = pl;
   clearTimeout(pendTimer);
   pendTimer = setTimeout(() => {
@@ -182,7 +227,7 @@ export function partyLocal(pl?: boolean) {
     const playing = pendingPl ?? !l.paused;
     pendingPl = undefined;
     set({ target: { pl: playing, at: l.time, rx: Date.now(), kind: "st" } });
-    send({ ev: "st", pl: playing, at: round(l.time), w: S().what || describe(p.t, p.v), to: undefined });
+    send({ ev: "st", pl: playing, at: round(l.time), w: S().what || putOn(p.t, p.v), to: undefined });
   }, 250);
 }
 
@@ -190,9 +235,9 @@ const round = (s: number) => Math.round(s * 10) / 10;
 
 function sendState(to?: string) {
   const p = player;
-  if (!p) return;
+  if (!p || !onPartyVideo(p)) return;
   const l = p.local();
-  send({ ev: "st", pl: !l.paused, at: round(l.time), w: S().what || describe(p.t, p.v), to });
+  send({ ev: "st", pl: !l.paused, at: round(l.time), w: S().what || putOn(p.t, p.v), to });
 }
 
 /** Move this device to where the party is. `open`: open the party's video if it isn't on. */
@@ -200,9 +245,9 @@ function applyTarget(open: boolean, target = S().target) {
   const { what, party } = S();
   if (!party || !what || !target) return;
   const p = player;
-  const found = findInLibrary(what);
-  if (p && found && found.v.file.key === p.key) {
-    if (S().waiting) set({ waiting: false });
+  const key = partyKey();
+  if (p && key === p.key) {
+    if (S().waiting || S().missing) set({ waiting: false, missing: null });
     if (!p.ready()) return;
     const now = Date.now();
     const steps = follow(p.local(), target, now, lastFix);
@@ -215,6 +260,7 @@ function applyTarget(open: boolean, target = S().target) {
     return;
   }
   if (!open) return;
+  const found = partyFound();
   if (!found) {
     set({ missing: what.n });
     return;
@@ -224,7 +270,7 @@ function applyTarget(open: boolean, target = S().target) {
 }
 
 /** Open the party's video (from the party bar, or when it changes). */
-export function backToParty(found = S().what ? findInLibrary(S().what!) : null) {
+export function backToParty(found = partyFound()) {
   if (!found) {
     if (S().what) set({ missing: S().what!.n });
     return;
@@ -301,7 +347,10 @@ function note(text: string) {
 function hear(e: Received, old: boolean) {
   const me = deviceId();
   if (e.ev === "st") lastSt = Math.max(lastSt, e.id);
-  if (e.d === me) return;
+  if (e.d === me) {
+    if (e.ev === "st" && !nextState) mineSince = 0;
+    return;
+  }
   const people = { ...S().people };
   if (e.ev === "bye" || e.ev === "end") delete people[e.d];
   else people[e.d] = { n: e.n, seen: Date.now() };
@@ -325,26 +374,31 @@ function hear(e: Received, old: boolean) {
     case "bye":
       if (!old) note(`${e.n} left`);
       return;
-    case "end":
-      if (!old) stop(`${e.n} ended the watch party.`);
+    case "end": {
+      // Over, even if read from before (a party picked up after a restart, or offered from Telegram).
+      const p = S().party;
+      stop(old ? "That watch party has ended." : `${e.n} ended the watch party.`);
+      if (p && !p.host) void backend()?.leaveParty?.(p).catch(() => {});
       return;
+    }
     case "hb": {
-      if (e.id < lastSt) return;
+      if (e.id < lastSt || (!old && minePending())) return;
       const t = S().target;
       // A heartbeat doesn't start or stop anyone: it only says where the video is.
-      set({ target: { pl: true, at: e.at!, rx: old ? e.date : Date.now(), kind: "hb" } });
+      set({ target: { pl: true, at: e.at!, rx: old ? e.date : sentAt(e.date, Date.now()), kind: "hb" } });
       if (!old && t) applyTarget(false);
       return;
     }
     case "st": {
+      if (!old && minePending()) return;
       if (e.to && unanswered.size) {
         clearTimeout(unanswered.get(e.to));
         unanswered.delete(e.to);
       }
       const prev = S().target;
       const before = S().what;
-      const target: Target = { pl: !!e.pl, at: e.at!, rx: old ? e.date : Date.now(), kind: "st" };
-      const changed = !!e.w && (!before || before.k !== e.w.k);
+      const target: Target = { pl: !!e.pl, at: e.at!, rx: old ? e.date : sentAt(e.date, Date.now()), kind: "st" };
+      const changed = !!e.w && (!before || !sameWhat(before, e.w));
       const waiting = S().waiting;
       set({ target, what: e.w || before });
       if (old) return;
@@ -355,6 +409,7 @@ function hear(e: Received, old: boolean) {
       else note(target.pl ? `${e.n} pressed play` : `${e.n} paused`);
       // A new video, or the first word after joining: open it here too.
       applyTarget(changed || waiting);
+      if (changed && S().missing) note(`${e.n} put on ${e.w!.n}, which isn't in your library`);
       return;
     }
   }
@@ -378,6 +433,7 @@ function send(e: Omit<PartyEvent, "v" | "d" | "n">) {
   if (full.to === undefined) delete full.to;
   if (e.ev === "st" || e.ev === "hb") {
     if (e.ev === "hb" && nextState?.ev === "st") return;
+    if (e.ev === "st") mineSince = Date.now();
     const waiting = !!nextState;
     nextState = full;
     if (!waiting) queue = queue.then(flush);
@@ -399,6 +455,7 @@ async function post(e: PartyEvent) {
   try {
     await b.sendParty(party, partyText(e, APP_NAME));
   } catch (err: any) {
+    if (e.ev === "st" && !nextState) mineSince = 0;
     if (err instanceof PartyEndedError) return void stop("The watch party ended.");
     if (/FLOOD/.test(String(err?.errorMessage || err?.message))) {
       // Telegram says slow down: heartbeats stop for that long; a state waits and goes then.
@@ -433,7 +490,7 @@ function begin(p: PartyInfo, hello: boolean) {
   unlisten = b?.onParty?.(p, () => schedule(50)) || null;
   beat = setInterval(() => {
     const pl = player;
-    if (!S().party?.host || !pl || Date.now() < floodUntil) return;
+    if (!S().party?.host || !pl || Date.now() < floodUntil || !onPartyVideo(pl)) return;
     const l = pl.local();
     if (!l.paused && !l.buffering) send({ ev: "hb", pl: true, at: round(l.time) });
   }, HEARTBEAT);
@@ -452,11 +509,13 @@ function stopLoops() {
   for (const t of unanswered.values()) clearTimeout(t);
   unanswered.clear();
   nextState = null;
+  mineSince = 0;
 }
 
 /** Out of the party on this device (`why`: shown for a moment). */
 function stop(why?: string) {
   stopLoops();
+  ownKey = null;
   save(null);
   opening = null;
   set({ party: null, waiting: false, what: null, target: null, people: {}, missing: null, error: "", note: why ? { text: why, at: Date.now() } : null });
@@ -468,7 +527,7 @@ export async function startParty(t: Title, v: Video): Promise<PartyInfo> {
   if (!b?.createParty) throw new Error("Sign in with Telegram to watch together.");
   if (useLibrary.getState().offline) throw new Error("You're offline. Connect to the internet to watch together.");
   if (S().party) await leaveParty();
-  const w = describe(t, v);
+  const w = putOn(t, v);
   const about: PartyEvent = { v: 1, ev: "about", d: deviceId(), n: myName(), w };
   const ref = await b.createParty(`${t.name.slice(0, 80)}${PARTY_SUFFIX}`, partyText(about, APP_NAME));
   const p: PartyInfo = { id: ref.id, hash: ref.hash, title: t.name, link: ref.link, host: true, since: Date.now() };

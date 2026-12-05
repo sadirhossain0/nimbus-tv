@@ -21,8 +21,13 @@ const EVS = new Set<PartyEv>(["hi", "st", "hb", "bye", "end", "about"]);
 
 /** Which video: the sender's file key, and what else lets someone else's app find its own copy. */
 export interface What {
-  /** The sender's file key (the same for everyone in one shared library). */
+  /**
+   * The sender's file key: the same for everyone in one shared library, and on the sender's other
+   * devices. (An own file's key is only unique in its account: "m:main:4" is someone else's too.)
+   */
   k: string;
+  /** The sender's Telegram account (the others in the group see it anyway). */
+  u?: string;
   /** The original message ("main:123"): a shared copy's origin, or the sender's own file. */
   so?: string;
   /** Share channels this video is in on the sender's side (theirs, or the one it came from). */
@@ -74,6 +79,8 @@ function cleanWhat(w: unknown): What | undefined {
   const n = str(x.n, 200);
   if (!k || n === undefined) return undefined;
   const out: What = { k, n };
+  const u = str(x.u, 40);
+  if (u) out.u = u;
   const so = str(x.so, 60);
   if (so) out.so = so;
   if (Array.isArray(x.ch)) {
@@ -92,6 +99,7 @@ function cleanWhat(w: unknown): What | undefined {
 
 /** A party line, read through the allowlist; null when it isn't one of ours or doesn't make sense. */
 export function readParty(m: PartyMessage): Received | null {
+  if (typeof m.text !== "string") return null;
   const i = m.text.lastIndexOf(PARTY_TAG);
   if (i < 0) return null;
   let x: any;
@@ -156,9 +164,10 @@ const originOf = (f: CloudFile) => {
 const shareOf = (f: CloudFile) => (f.parts[0]?.src.startsWith("share:") ? f.parts[0].src.slice(6) : undefined);
 
 /** A video's description for the others. `myShares`: your shares' channel ids; `tm`: its TMDB match. */
-export function whatOf(t: Title, v: Video, myShares: string[], tm?: { id: number; type: "movie" | "tv" }): What {
+export function whatOf(t: Title, v: Video, myShares: string[], tm?: { id: number; type: "movie" | "tv" }, account?: string): What {
   const f = v.file;
   const w: What = { k: f.key, n: t.name };
+  if (account) w.u = String(account);
   const so = originOf(f);
   if (so) w.so = so;
   const ch = shareOf(f);
@@ -176,6 +185,9 @@ export function whatOf(t: Title, v: Video, myShares: string[], tm?: { id: number
   return w;
 }
 
+/** The same video described twice (a key alone repeats across accounts). */
+export const sameWhat = (a: What, b: What) => a.k === b.k && a.u === b.u && a.so === b.so && a.n === b.n && a.s === b.s && a.e === b.e;
+
 export interface Found {
   t: Title;
   v: Video;
@@ -185,18 +197,19 @@ export interface Found {
 
 /**
  * Your copy of the video a line means, in `titles` (the ones the watching profile may see).
- * In order: the same file (same shared library, or your own on another device); your own original
- * of a copy in one of your shares; a copy of the same original in a share you're in; the same TMDB
- * movie or episode of about the same length.
+ * In order: the same file (a copy in the same shared library, or your own file sent from another of
+ * your devices); your own original of a copy in one of your shares; a copy of the same original in a
+ * share you're in; the same TMDB movie or episode of about the same length. `me`: your account.
  */
-export function findWhat(w: What, titles: Title[], myShares: string[], tmOf: (t: Title) => number | undefined): Found | null {
+export function findWhat(w: What, titles: Title[], myShares: string[], tmOf: (t: Title) => number | undefined, me?: string): Found | null {
   const all: { t: Title; v: Video }[] = [];
   for (const t of titles) for (const v of t.videos) for (const c of copiesOf(v)) all.push({ t, v: c });
-  const same = all.find((x) => x.v.file.key === w.k);
+  const sameAccount = !!me && w.u === String(me);
+  const same = all.find((x) => x.v.file.key === w.k && (sameAccount || !!shareOf(x.v.file)));
   if (same) return same;
   if (w.so) {
     const chs = new Set(w.ch || []);
-    const mineShared = (w.ch || []).some((c) => myShares.includes(c));
+    const mineShared = sameAccount || (w.ch || []).some((c) => myShares.includes(c));
     const own = mineShared && all.find((x) => !shareOf(x.v.file) && originOf(x.v.file) === w.so);
     if (own) return own;
     const copy = all.find((x) => {
@@ -231,6 +244,12 @@ export interface Target {
 /** Time for a line to get here (Telegram), added to a playing position. */
 export const LATENCY = 0.4;
 
+/**
+ * When a line was sent, on this device's clock: Telegram's time for it (whole seconds: the middle of
+ * that second), unless this device's clock is far off from Telegram's (then when it was read).
+ */
+export const sentAt = (date: number, now: number) => Math.max(now - 3000, Math.min(now, date + 500));
+
 export const targetAt = (t: Target, now: number) => (t.pl ? t.at + LATENCY + Math.max(0, now - t.rx) / 1000 : t.at);
 
 export interface Local {
@@ -254,7 +273,8 @@ export function follow(local: Local, t: Target, now: number, lastFix: number): S
   const want = targetAt(t, now);
   const out: Steps = {};
   if (t.kind === "st") {
-    if (Math.abs(local.time - want) > 1) out.seek = want;
+    // Paused: on the same picture as everyone; playing: within a second (a seek makes it load).
+    if (Math.abs(local.time - want) > (t.pl ? 1 : 0.3)) out.seek = want;
     if (t.pl && local.paused) out.play = true;
     if (!t.pl && !local.paused) out.pause = true;
     return out;

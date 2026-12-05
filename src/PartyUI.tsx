@@ -79,7 +79,7 @@ export function PartyBody({ t, v, onPlay }: { t: Title; v: Video; onPlay?: () =>
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
           They need it in their library too: share it with them (Settings → Share your library), or their own copy of the same movie or
-          episode works. Everyone in the party sees each other's Telegram name.
+          episode works. Everyone in the party can see each other's Telegram accounts.
         </Typography>
         <Button data-nav data-pbtn data-nav-autofocus autoFocus variant="contained" startIcon={<GroupsRounded />} sx={{ mt: 2 }} data-testid="party-start"
           disabled={busy || offline}
