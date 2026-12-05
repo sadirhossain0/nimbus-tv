@@ -11,6 +11,7 @@ import {
   AddRounded, AnimationRounded, AutoFixHighRounded, BackupRounded, CloudSyncRounded, CollectionsBookmarkRounded, DownloadDoneRounded, EventRounded, InfoOutlined, LiveTvRounded,
   LogoutRounded, MovieRounded, PaletteRounded, PlayCircleRounded, SearchRounded, SkipNextRounded, SmartToyRounded, SyncRounded,
   SystemUpdateRounded,
+  PeopleRounded, SwitchAccountRounded,
 } from "@mui/icons-material";
 import { Box, ButtonBase, Chip, InputBase, Typography } from "@mui/material";
 import { rank, type Entry } from "@core/finder";
@@ -18,6 +19,8 @@ import { sync, useLibrary } from "@core/library";
 import { checkForUpdates, useUpdates } from "@core/updates";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTitles } from "./data";
+import { switchProfile, useProfiles } from "./profiles";
+import { useKid } from "./kids";
 import { episodeLabel, type Title, type Video } from "./model";
 import { nativePlayerExists } from "./nativeMedia";
 import { go, section } from "./nav";
@@ -32,7 +35,7 @@ import { Card, GUTTER, progressOf, titleMeta } from "./ui";
 // ---- settings and actions -------------------------------------------------------------------
 
 /** Settings cards: id `tv-setting-<key>` on the Settings page. */
-export type SettingKey = "account" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "subs" | "appearance" | "backup" | "updates" | "links" | "bot";
+export type SettingKey = "account" | "profiles" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "subs" | "appearance" | "backup" | "updates" | "links" | "bot";
 export const settingDomId = (k: SettingKey) => `tv-setting-${k}`;
 
 interface Item extends Entry {
@@ -56,6 +59,7 @@ const SETTINGS: Item[] = [
   setting("skips", "Skip intro & credits", ["skip intro", "skip credits", "autoplay", "next episode", "play next"], <SkipNextRounded />),
   setting("sort", "Sorting downloads", ["auto sort", "organize", "unsorted", "file downloads"], <AutoFixHighRounded />),
   setting("trakt", "Trakt", ["trakt", "scrobble", "watched history", "sync watched", "watchlist", "trakt.tv"], <SyncAltRounded />, traktAvailable),
+  setting("profiles", "Profiles", ["profiles", "profile", "who's watching", "kids", "pin", "users", "family", "add profile"], <PeopleRounded />),
   setting("subs", "Subtitles online", ["subtitles", "opensubtitles", "find subtitles", "download subtitles", "captions", "srt"], <SubtitlesRounded />),
   setting("tmdb", "Movie & show info", ["tmdb", "posters", "artwork", "api key", "metadata", "cast", "ratings"], <InfoOutlined />),
   setting("appearance", "Appearance", ["layout", "home style", "spotlight", "library", "tonight", "classic", "theme"], <PaletteRounded />),
@@ -80,6 +84,7 @@ const ACTIONS: Item[] = [
   act("add", "Add movies & shows", ["upload", "add media", "import", "add videos"], <AddRounded />, () => section({ name: "add" })),
   act("downloads", "Downloads", ["offline", "saved on this device", "watch offline"], <DownloadDoneRounded />, () => section({ name: "downloads" })),
   act("sync", "Sync now", ["refresh", "reload", "new videos"], <SyncRounded />, () => sync()),
+  act("switch-profile", "Switch profile", ["who's watching", "change profile", "profiles", "switch user"], <SwitchAccountRounded />, () => switchProfile(), () => useProfiles.getState().list.length > 1),
   act("update", "Check for updates", ["new version", "update the app"], <CloudSyncRounded />, () => {
     go({ name: "settings", focus: "updates" });
     checkForUpdates();
@@ -90,6 +95,7 @@ const ACTIONS: Item[] = [
 
 export function Search() {
   const titles = useTitles();
+  const kid = useKid();
   const tm = useTmdb();
   const [q, setQ] = useState("");
   useUpdates((s) => s.available); // keep the update action fresh
@@ -107,10 +113,11 @@ export function Search() {
   const query = q.trim();
   const titleHits = useMemo(() => searchTitles(titles, query, infoOf), [titles, query, infoOf]);
   const episodeHits = useMemo(() => searchEpisodes(titles, query, nameOf), [titles, query, nameOf]);
-  const appHits = query ? rank(query, [...ACTIONS, ...SETTINGS].filter((i) => !i.when || i.when()), 6) : [];
+  // Kids profiles: titles only, and the way back to "Who's watching?".
+  const appHits = query ? rank(query, (kid ? ACTIONS.filter((i) => i.key === "a:switch-profile") : [...ACTIONS, ...SETTINGS]).filter((i) => !i.when || i.when()), 6) : [];
   // People in the cast & crew of your titles (from info already loaded).
   const people = useMemo(() => {
-    if (query.length < 2) return [];
+    if (query.length < 2 || kid) return []; // kids: no person pages
     const all = new Map<number, Person & { label: string }>();
     for (const t of titles) {
       const m = tm.matches[t.id];
@@ -118,7 +125,7 @@ export function Search() {
       for (const p of [...(info?.crew || []), ...(info?.cast || [])]) if (p.id && !all.has(p.id)) all.set(p.id, { ...p, label: p.name });
     }
     return rank(query, [...all.values()], 8);
-  }, [titles, tm.matches, tm.info, query]);
+  }, [titles, tm.matches, tm.info, query, kid]);
   const genres = useMemo(() => libraryGenres(titles, infoOf).slice(0, 12), [titles, infoOf]);
   const nothing = query && !titleHits.length && !episodeHits.length && !appHits.length && !people.length;
 

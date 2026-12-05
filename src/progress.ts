@@ -1,5 +1,6 @@
 /**
- * Watch progress kept on this device (finished videos included); synced to Telegram by the player.
+ * Watch progress kept on this device (finished videos included), for the profile watching; synced to
+ * Telegram by the player. The first profile keeps the key it had before profiles.
  *
  * Every change is written to the device at once, so a crash or a closed app keeps the newest
  * position. The screens show `useProgress`, and every change there rebuilds the whole library,
@@ -10,6 +11,7 @@
  */
 import { NS } from "@config";
 import { create } from "zustand";
+import { activeId, MAIN, useProfiles } from "./profiles";
 
 export interface Progress {
   /** Position and duration (s), when it was saved (ms). */
@@ -18,35 +20,44 @@ export interface Progress {
   at: number;
 }
 
-const KEY = `${NS}-watch`;
-/** How many videos are remembered (the most recently watched). */
+const keyFor = (profile: string) => (profile === MAIN ? `${NS}-watch` : `${NS}-watch.${profile}`);
+/** How many videos are remembered per profile (the most recently watched). */
 const KEEP = 3000;
 
-function load(): Record<string, Progress> {
+/** A profile's progress on this device. */
+export function loadProgress(profile = activeId()): Record<string, Progress> {
   try {
-    return JSON.parse(localStorage.getItem(KEY) || "{}");
+    return JSON.parse(localStorage.getItem(keyFor(profile)) || "{}");
   } catch {
     return {};
   }
 }
 
-/** The newest progress on this device, as saved: the playing video's latest position included. */
-let latest = load();
+/** What the screens show (titles are built from it): the watching profile's. */
+export const useProgress = create<{ all: Record<string, Progress>; profile: string }>(() => ({ all: loadProgress(), profile: activeId() }));
 
-/** What the screens show (titles are built from it). */
-export const useProgress = create<{ all: Record<string, Progress> }>(() => ({ all: latest }));
+/** The newest progress of the profile on screen, as saved: the playing video's latest position included. */
+let latest = useProgress.getState().all;
 
-/** Everything saved on this device, with the position of a video playing now (not on screen yet). */
-export const progressNow = () => latest;
+// Another profile watching: its progress.
+useProfiles.subscribe((s) => {
+  if (s.active === useProgress.getState().profile) return;
+  latest = loadProgress(s.active);
+  useProgress.setState({ all: latest, profile: s.active });
+});
 
-function write(all: Record<string, Progress>) {
+/** A profile's progress on this device, with the position of a video playing now (not on screen yet). */
+export const progressNow = (profile = activeId()) => (profile === useProgress.getState().profile ? latest : loadProgress(profile));
+
+function write(profile: string, all: Record<string, Progress>) {
   // The newest KEEP are kept (only sorted when there are more, so saving while playing stays cheap).
-  latest = Object.keys(all).length > KEEP ? Object.fromEntries(Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, KEEP)) : all;
+  const kept = Object.keys(all).length > KEEP ? Object.fromEntries(Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, KEEP)) : all;
   try {
-    localStorage.setItem(KEY, JSON.stringify(latest));
+    localStorage.setItem(keyFor(profile), JSON.stringify(kept));
   } catch {
     /* storage full: still kept in memory */
   }
+  if (profile === useProgress.getState().profile) latest = kept;
 }
 
 /** Put positions held back while playing on screen (nothing happens when there are none). */
@@ -55,12 +66,12 @@ export function showHeldProgress() {
 }
 
 /** While a video plays: saved on the device now, on screen at the next `showHeldProgress` or save. */
-export function holdLocalProgress(key: string, t: number, d: number) {
-  write({ ...latest, [key]: { t, d, at: Date.now() } });
+export function holdLocalProgress(key: string, t: number, d: number, profile = activeId()) {
+  write(profile, { ...progressNow(profile), [key]: { t, d, at: Date.now() } });
 }
 
-export function saveLocalProgress(key: string, t: number, d: number) {
-  saveManyLocalProgress({ [key]: { t, d, at: Date.now() } });
+export function saveLocalProgress(key: string, t: number, d: number, profile = activeId()) {
+  saveManyLocalProgress({ [key]: { t, d, at: Date.now() } }, profile);
 }
 
 /**
@@ -68,16 +79,16 @@ export function saveLocalProgress(key: string, t: number, d: number) {
  * device has for that video doesn't replace it: the titles it was worked out from may not show a
  * position held back while playing. The newest 3000 are kept.
  */
-export function saveManyLocalProgress(entries: Record<string, Progress>) {
-  const all = { ...latest };
+export function saveManyLocalProgress(entries: Record<string, Progress>, profile = activeId()) {
+  const all = { ...progressNow(profile) };
   for (const [key, p] of Object.entries(entries)) if (!all[key] || all[key].at <= p.at) all[key] = p;
-  write(all);
+  write(profile, all);
   showHeldProgress();
 }
 
-export function clearLocalProgress(key: string) {
-  const all = { ...latest };
+export function clearLocalProgress(key: string, profile = activeId()) {
+  const all = { ...progressNow(profile) };
   delete all[key];
-  write(all);
+  write(profile, all);
   showHeldProgress();
 }

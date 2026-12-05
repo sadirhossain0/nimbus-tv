@@ -8,6 +8,7 @@ import { CheckCircleOutlineRounded, CheckCircleRounded } from "@mui/icons-materi
 import { Button, IconButton } from "@mui/material";
 import { titlesNow } from "./data";
 import { hasWatched, isFinished, runtimeOf, type Video } from "./model";
+import { activeId, MAIN } from "./profiles";
 import { progressNow, saveManyLocalProgress, type Progress } from "./progress";
 import { syncTrakt, traktOn, useTrakt } from "./trakt";
 
@@ -22,7 +23,8 @@ let traktTimer: ReturnType<typeof setTimeout> | undefined;
  */
 type Wp = [number, number, number];
 const PENDING_KEY = `${NS}-watch-pending`;
-let pending: Record<string, Wp> = (() => {
+/** By profile, then file. */
+let pending: Record<string, Record<string, Wp>> = (() => {
   try {
     return JSON.parse(localStorage.getItem(PENDING_KEY) || "{}");
   } catch {
@@ -36,30 +38,32 @@ const keep = () => {
     /* storage full: still kept in memory */
   }
 };
-const done = (key: string, wp: Wp) => {
-  if (pending[key] !== wp) return;
-  delete pending[key];
+const done = (profile: string, key: string, wp: Wp) => {
+  if (pending[profile]?.[key] !== wp) return;
+  delete pending[profile][key];
+  if (!Object.keys(pending[profile]).length) delete pending[profile];
   keep();
 };
 
-function send(key: string, wp: Wp) {
-  pending[key] = wp;
+function send(profile: string, key: string, wp: Wp) {
+  (pending[profile] ||= {})[key] = wp;
   keep();
   queue = queue
     .then(async () => {
-      if (pending[key] !== wp) return; // a newer mark for this video is on its way
+      if (pending[profile]?.[key] !== wp) return; // a newer mark for this video is on its way
       const { offline, backend, files, lastSync } = useLibrary.getState();
       // Not before a sync: until then the list is the one saved on this device, maybe out of date.
       if (offline || !backend || !lastSync) return;
       const file = files.find((f) => f.key === key);
-      if (!file) return done(key, wp); // deleted since
+      if (!file) return done(profile, key, wp); // deleted since
       // Played here since the mark (and not saved there yet)? Then that is what goes (the newest,
       // even while it's still held back from the screens by the player).
-      const local = progressNow()[key];
+      const local = progressNow(profile)[key];
       const out: Wp = local && local.at > wp[2] ? [local.t, local.d, local.at] : wp;
-      const there = file.parts[0]?.meta?.wp;
-      if (!there || there[2] < out[2]) await saveWatchProgress(file, out);
-      done(key, wp);
+      const meta = file.parts[0]?.meta;
+      const there = profile === MAIN ? meta?.wp : meta?.wpp?.[profile];
+      if (!there || there[2] < out[2]) await saveWatchProgress(file, out, profile);
+      done(profile, key, wp);
     })
     .catch(() => {});
 }
@@ -72,7 +76,9 @@ useLibrary.subscribe((s, prev) => {
     return;
   }
   // a sync just finished: the list is what Telegram has now
-  if (s.lastSync > prev.lastSync && s.backend && !s.offline) for (const [key, wp] of Object.entries(pending)) send(key, wp);
+  if (s.lastSync > prev.lastSync && s.backend && !s.offline) {
+    for (const [profile, marks] of Object.entries(pending)) for (const [key, wp] of Object.entries(marks)) send(profile, key, wp);
+  }
 });
 
 export function setWatched(videos: Video[], on: boolean) {
@@ -86,14 +92,15 @@ export function setWatched(videos: Video[], on: boolean) {
     // A millisecond apart, as if watched in order, so "next up" is the episode after the last one.
     marks[v.file.key] = on ? { t: d, d, at: now + i } : { t: 0, d: 0, at: now + i };
   });
-  saveManyLocalProgress(marks);
+  const profile = activeId();
+  saveManyLocalProgress(marks, profile);
   for (const v of todo) {
     const m = marks[v.file.key];
-    send(v.file.key, [m.t, m.d, m.at]);
+    send(profile, v.file.key, [m.t, m.d, m.at]);
   }
   // Trakt: finished here and not there yet gets added by the next sync. Unwatched isn't removed from
   // your Trakt history (that would delete plays other apps logged); it just isn't marked again here.
-  if (on && traktOn() && useTrakt.getState().saved?.history !== false) {
+  if (on && profile === MAIN && traktOn() && useTrakt.getState().saved?.history !== false) {
     clearTimeout(traktTimer);
     traktTimer = setTimeout(() => syncTrakt(titlesNow()), 3000);
   }

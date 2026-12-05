@@ -25,6 +25,7 @@ import { copiesOf, episodeLabel, findVideo, fmtTime, isFinished, isStarted, vers
 import { back, replace } from "./nav";
 import { NativeMedia, nativePlayerAvailable } from "./nativeMedia";
 import { holdLocalProgress, saveLocalProgress, showHeldProgress } from "./progress";
+import { activeId } from "./profiles";
 import { SOUNDS, applySound, releaseSound, setSound, soundCode, useSound, wakeSound } from "./sound";
 import { OFFSET_STEP, clampOffset, offsetLabel, saveSubOffset, shiftVtt, subOffset } from "./subTiming";
 import { creditsSure, skipsFor, useSkipPrefs } from "./skips";
@@ -298,13 +299,15 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   // (a stall every few seconds with thousands of videos). Pausing, the end and leaving put it there.
   // Trakt: start / pause / stop for this playback (when connected and scrobbling is on).
   const scrobble = useMemo(() => scrobbler(t, v), [v.file.key]);
+  // Whose progress this is: fixed for the whole visit to the player.
+  const profile = useMemo(() => activeId(), []);
   const pctOf = (el: any) => (el?.duration ? (positionToSave(el) / el.duration) * 100 : 0);
   const saveRemote = (force = false) => {
     const el = media();
     if (!el || !el.duration || !isFinite(el.duration)) return;
     if (!force && Date.now() - lastRemote.current < 120_000) return;
     lastRemote.current = Date.now();
-    saveWatchProgress(v.file, [Math.round(positionToSave(el)), Math.round(el.duration), Date.now()]).catch(() => {});
+    saveWatchProgress(v.file, [Math.round(positionToSave(el)), Math.round(el.duration), Date.now()], profile).catch(() => {});
   };
 
   useEffect(() => {
@@ -343,7 +346,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       if (el.buffered.length) setBuffered(el.buffered.end(el.buffered.length - 1));
       if (Date.now() - lastLocal > 4000 && el.duration) {
         lastLocal = Date.now();
-        holdLocalProgress(v.file.key, positionToSave(el), el.duration);
+        holdLocalProgress(v.file.key, positionToSave(el), el.duration, profile);
         saveRemote();
       }
     };
@@ -359,12 +362,12 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     const onPause = () => {
       setPlaying(false);
       setUi(true);
-      if (el.duration) saveLocalProgress(v.file.key, positionToSave(el), el.duration);
+      if (el.duration) saveLocalProgress(v.file.key, positionToSave(el), el.duration, profile);
       saveRemote(true);
       if (!el.ended) scrobble.paused(pctOf(el));
     };
     const onEnded = () => {
-      saveLocalProgress(v.file.key, el.duration, el.duration);
+      saveLocalProgress(v.file.key, el.duration, el.duration, profile);
       saveRemote(true);
       scrobble.stopped(100);
       if (useSleep.getState().end) {
@@ -402,7 +405,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     return () => {
       // Leaving: this save puts the position (and any held while playing) on the screen below.
       if (el.duration && el.currentTime > 1) {
-        saveLocalProgress(v.file.key, positionToSave(el), el.duration);
+        saveLocalProgress(v.file.key, positionToSave(el), el.duration, profile);
         saveRemote(true);
       } else showHeldProgress();
       // Trakt counts a stop from 80% as watched: say "stop" only when it's finished here too, so a
@@ -545,7 +548,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       return;
     }
     skippedToEnd.current = true;
-    saveLocalProgress(v.file.key, el.duration, el.duration);
+    saveLocalProgress(v.file.key, el.duration, el.duration, profile);
     saveRemote(true);
     if (next) replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true });
     else back();

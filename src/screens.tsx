@@ -37,6 +37,8 @@ import { EpisodeVersions, VersionsCard, VersionsSection } from "./VersionScreens
 import { TraktCard, WatchlistButton, WatchlistRow } from "./TraktCard";
 import { UploadLinksCard } from "./UploadLinksCard";
 import { SubsOnlineCard } from "./SubsOnlineCard";
+import { KidsButton, ProfilesCard } from "./ProfilesUI";
+import { useKid } from "./kids";
 import { disconnectTrakt } from "./trakt";
 
 export function playTitle(t: Title, fromStart = false) {
@@ -242,6 +244,7 @@ export function TitlePage({ id }: { id: string }) {
   const [confirm, setConfirm] = useState(false);
   const [moving, setMoving] = useState(false);
   const allFiles = useLibrary((s) => s.files);
+  const kid = useKid();
   if (!t) return <Loading text="This title isn't in your library any more." />;
   const up = nextUp(t);
   const cur = season ?? up.video.season ?? t.seasons[0];
@@ -265,13 +268,14 @@ export function TitlePage({ id }: { id: string }) {
       <Box sx={{ px: GUTTER, mt: 1 }}>
         <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", mb: 3 }}>
           {up.how === "resume" && <Button data-nav startIcon={<ReplayRounded />} onClick={() => playVideo(t, up.video, true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Start over</Button>}
-          {t.cat === "unsorted" && <Button data-nav data-testid="sort-title" startIcon={<DriveFileMoveRounded />} onClick={() => setMoving(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Move to Movies / Series / Anime</Button>}
-          {t.cat === "unsorted" && <Button data-nav data-testid="sort-open" onClick={() => go({ name: "sort" })} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Sort downloads</Button>}
-          <Button data-nav startIcon={<DeleteOutlineRounded />} onClick={() => setConfirm(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Remove</Button>
+          {!kid && t.cat === "unsorted" && <Button data-nav data-testid="sort-title" startIcon={<DriveFileMoveRounded />} onClick={() => setMoving(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Move to Movies / Series / Anime</Button>}
+          {!kid && t.cat === "unsorted" && <Button data-nav data-testid="sort-open" onClick={() => go({ name: "sort" })} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Sort downloads</Button>}
+          {!kid && <Button data-nav startIcon={<DeleteOutlineRounded />} onClick={() => setConfirm(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Remove</Button>}
           <DownloadButton title={t} videos={t.kind === "movie" ? t.videos : eps} label={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all episodes") : undefined} />
           <MarkWatchedButton videos={t.kind === "movie" ? t.videos : eps} what={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all") : undefined} before={() => setSeason(cur)} />
           <WatchlistButton title={t} />
-          {tmdbOn() && t.cat !== "unsorted" && <Button data-nav data-testid="find-info-button" startIcon={<SearchRounded />} onClick={() => setFinding(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>{info ? "Wrong info?" : "Find info"}</Button>}
+          {!kid && <KidsButton title={t} />}
+          {!kid && tmdbOn() && t.cat !== "unsorted" && <Button data-nav data-testid="find-info-button" startIcon={<SearchRounded />} onClick={() => setFinding(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>{info ? "Wrong info?" : "Find info"}</Button>}
           {subs && <Chip icon={<SubtitlesRounded />} label="Subtitles" variant="outlined" sx={{ alignSelf: "center" }} />}
         </Box>
         {t.kind === "show" && <AiringLine title={t} />}
@@ -298,7 +302,7 @@ export function TitlePage({ id }: { id: string }) {
         )}
         <VersionsSection t={t} />
         {t.kind === "movie" && <CollectionRow title={t} />}
-        <CastRow title={t} />
+        {!kid && <CastRow title={t} />}
       </Box>
       <FindInfo title={t} open={finding} onClose={() => setFinding(false)} />
 
@@ -449,6 +453,7 @@ export function SettingsPage({ focus }: { focus?: string }) {
         <Button data-nav data-nav-autofocus variant="outlined" onClick={() => sync()} disabled={syncing}>{syncing ? "Syncing…" : "Sync now"}</Button>
         <Button data-nav color="error" variant="outlined" startIcon={<LogoutRounded />} onClick={() => { disconnectTrakt(); logout(); }}>{demo ? "Leave demo" : "Log out"}</Button>
       </Box>
+      <Box id={settingDomId("profiles")}><ProfilesCard /></Box>
       <Box id={settingDomId("player")}><PlayerCard /></Box>
       <Box id={settingDomId("skips")}><SkipsCard /></Box>
       <Box id={settingDomId("sort")}><SortCard /></Box>
