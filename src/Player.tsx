@@ -8,7 +8,7 @@
  */
 import { isBackKey, isWebOS, keyOf } from "./remote";
 import {
-  ArrowBackRounded, Forward10Rounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded,
+  ArrowBackRounded, Forward10Rounded, GroupsRounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded,
   PlayArrowRounded, Replay10Rounded, SkipNextRounded, SubtitlesRounded, FastForwardRounded, BedtimeRounded,
 } from "@mui/icons-material";
 import { Box, Button, IconButton, Typography } from "@mui/material";
@@ -39,6 +39,9 @@ import { ACCENT } from "./theme";
 import { canHevc, chooseVersion } from "./versionChoice";
 import { scrobbler } from "./trakt";
 import { pickVersion, versionInfo } from "./versions";
+import { attachPlayer, partiesAvailable, partyCatchUp, partyLocal, partyPlaying, partyStart, useParty } from "./party";
+import { PartyPanel } from "./PartyUI";
+import { kidNow } from "./kids";
 import {
   SLEEP_CHOICES, audioKey, noteAutoplay, noteInteraction, notePlayerOpened, pickAudio, saveShowLang, setSleep, shouldAsk, showLang, sleepLabel, useSleep,
 } from "./watchPrefs";
@@ -268,7 +271,8 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   /** The next episode by itself, unless it's time to ask "Are you still watching?". */
   const autoNext = () => {
     if (!next || asking || sleeping) return;
-    if (prefs.ask && shouldAsk()) {
+    // (Not in a watch party: someone there is awake.)
+    if (prefs.ask && shouldAsk() && !useParty.getState().party) {
       media()?.pause();
       setAsking(true);
       setUi(true);
@@ -312,6 +316,10 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   const scrobble = useMemo(() => scrobbler(t, v), [v.file.key]);
   // Whose progress this is: fixed for the whole visit to the player.
   const profile = useMemo(() => activeId(), []);
+  // Opened by a watch party: start where the party is (and paused, if it is).
+  const start = useMemo(() => partyStart(v.file.key), []);
+  const waitingRef = useRef(true);
+  waitingRef.current = waiting;
   const pctOf = (el: any) => (el?.duration ? (positionToSave(el) / el.duration) * 100 : 0);
   // `el`: the video when leaving (by then `media()` has nothing: the player is gone from the page).
   const saveRemote = (force = false, el = media()) => {
@@ -324,7 +332,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   useEffect(() => {
     const el = media()!;
     const p = v.progress;
-    const resumeAt = !fromStart && p && isStarted(p) ? p.t : 0;
+    const resumeAt = start ? start.at : !fromStart && p && isStarted(p) ? p.t : 0;
     const readAudio = () => {
       const at = (el as any).audioTracks;
       if (at && at.length > 1) {
@@ -343,13 +351,15 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     };
     const onMeta = () => {
       setDur(el.duration);
-      if (resumeAt && resumeAt < el.duration - 5) {
+      if (start) {
+        if (!native && resumeAt) el.currentTime = Math.min(resumeAt, el.duration - 0.25);
+      } else if (resumeAt && resumeAt < el.duration - 5) {
         if (!native) el.currentTime = resumeAt; // the native player already started there
         setToast(`Resumed from ${fmtTime(resumeAt)}`);
         setTimeout(() => setToast(""), 4500);
       }
       readAudio();
-      if (!holdRef.current) el.play().catch(() => setPlaying(false));
+      if (!holdRef.current && start?.pl !== false) el.play().catch(() => setPlaying(false));
     };
     let lastLocal = 0;
     const onTime = () => {
@@ -551,7 +561,8 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   // Skip intros automatically (Settings): once per playback, when playing into the intro.
   const autoSkipped = useRef(false);
   useEffect(() => {
-    if (!prefs.autoSkip || !intro || autoSkipped.current || !inIntro || !playing) return;
+    // (Not in a watch party: everyone's player would jump by itself. Skip intro there is pressed.)
+    if (!prefs.autoSkip || !intro || autoSkipped.current || !inIntro || !playing || useParty.getState().party) return;
     if (time - intro[0] > 3) return; // started (or resumed) in the middle of it: leave it
     autoSkipped.current = true;
     seekTo(intro[1]);
@@ -669,6 +680,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     } else {
       holdRef.current = false;
       media()?.play().catch(() => {});
+      partyCatchUp();
       root.current?.focus();
     }
   };
@@ -684,9 +696,47 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     };
   }, []);
 
+  // ---- watch together: the party moves this player; what you do here moves the party ----------
+  useEffect(() => attachPlayer({
+    key: v.file.key, t, v,
+    local: () => {
+      const el = media();
+      return { paused: !el || el.paused, time: el?.currentTime || 0, buffering: waitingRef.current };
+    },
+    ready: () => {
+      const el = media();
+      return !!el && el.duration > 0 && isFinite(el.duration);
+    },
+    seek: (s) => {
+      const el = media();
+      if (!el) return;
+      el.currentTime = Math.max(0, Math.min(s, (el.duration || s) - 0.25));
+      setTime(el.currentTime);
+    },
+    play: () => {
+      if (!holdRef.current) Promise.resolve(media()?.play()).catch(() => {});
+    },
+    pause: () => media()?.pause(),
+  }), []);
+  const inParty = useParty((s) => !!s.party);
+  const partyCount = useParty((s) => 1 + Object.keys(s.people).length);
+  const partyNote = useParty((s) => s.note);
+  useEffect(() => {
+    if (!partyNote || Date.now() - partyNote.at > 5000) return;
+    setToast(partyNote.text);
+    const id = setTimeout(() => setToast((x) => (x === partyNote.text ? "" : x)), 3500);
+    return () => clearTimeout(id);
+  }, [partyNote]);
+  /** Watch together, in the panel (instead of its options). */
+  const [partyOpen, setPartyOpen] = useState(false);
+
   const toggle = () => {
     const el = media()!;
-    el.paused ? el.play().catch(() => {}) : el.pause();
+    const wasPaused = el.paused;
+    wasPaused ? el.play().catch(() => {}) : el.pause();
+    // Paused here while the party plays (the sleep timer, a refused autoplay): back to where it is.
+    if (wasPaused && partyPlaying()) partyCatchUp();
+    else partyLocal(wasPaused);
     poke();
   };
   const seekTo = (s: number) => {
@@ -694,6 +744,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     if (!el) return; // the player already closed
     el.currentTime = Math.max(0, Math.min(s, (el.duration || s) - 0.25));
     setTime(el.currentTime);
+    partyLocal();
     poke();
   };
   /** Remote-style seeking: each press moves the preview 10 s; the video jumps when you stop. */
@@ -736,7 +787,10 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   };
 
   useEffect(() => {
-    if (!panel) setFinding(false);
+    if (!panel) {
+      setFinding(false);
+      setPartyOpen(false);
+    }
   }, [panel]);
   useEffect(() => {
     if (pickKey && subs.some((s) => s.id === pickKey)) {
@@ -878,6 +932,13 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
           <Typography noWrap sx={{ fontWeight: 800, fontSize: { xs: 18, md: 26 } }}>{t.name}</Typography>
           {t.kind === "show" && <Typography noWrap data-testid="player-episode" sx={{ color: "rgba(255,255,255,0.75)", fontSize: { xs: 14, md: 18 } }}>{episodeLabel(v)} · {v.name}</Typography>}
         </Box>
+        <Box sx={{ flex: 1 }} />
+        {inParty && (
+          <Button data-pbtn data-testid="party-chip" startIcon={<GroupsRounded />} onClick={() => { setPanel(true); setPartyOpen(true); }}
+            sx={{ color: "#fff", bgcolor: "rgba(255,255,255,0.12)", borderRadius: 99, px: 2, flexShrink: 0 }}>
+            Together{partyCount > 1 ? ` · ${partyCount}` : ""}
+          </Button>
+        )}
       </Box>
 
       {toast && (
@@ -1030,7 +1091,9 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
         <Box data-testid="tracks-panel" onClick={() => setPanel(false)} sx={{ position: "absolute", inset: 0, bgcolor: "rgba(0,0,0,0.55)", display: "flex", justifyContent: "flex-end" }}>
           <Box onClick={(e) => e.stopPropagation()} sx={{ width: { xs: "100%", sm: 420 }, height: "100%", bgcolor: "rgba(20,18,28,0.97)", p: 3, overflowY: "auto",
             display: "grid", gridTemplateColumns: audio.length > 1 && subs.length ? { xs: "1fr", md: "1fr" } : "1fr", alignContent: "start", gap: 3 }}>
-            {finding ? (
+            {partyOpen ? (
+              <PartyPanel t={t} v={v} onClose={() => setPartyOpen(false)} />
+            ) : finding ? (
               <FindSubtitles t={t} v={v} onBack={() => setFinding(false)} onSaved={(key, label, remaining) => {
                 setFinding(false);
                 setPickKey(key);
@@ -1097,6 +1160,12 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
                   {SOUNDS.map((o) => <Pill key={o.key} on={sound === o.key} onClick={() => setSound(o.key)} label={o.label} />)}
                 </Box>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75, px: 0.5 }} data-testid="sound-note">{SOUNDS.find((o) => o.key === sound)!.sub}</Typography>
+              </Box>
+            )}
+            {partiesAvailable() && (!kidNow() || inParty) && (
+              <Box data-testid="party-options">
+                <Typography variant="h6" sx={{ mb: 1 }}>Watch together</Typography>
+                <TrackOption label={inParty ? "Watch party: link, who's in it, leave…" : "Start a watch party…"} on={inParty} onClick={() => setPartyOpen(true)} />
               </Box>
             )}
             <Box data-testid="sleep-options">
