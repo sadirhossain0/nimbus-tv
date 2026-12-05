@@ -39,6 +39,7 @@ import { useAllTitles } from "./data";
 import { needsPick, useProfiles } from "./profiles";
 import { useKid } from "./kids";
 import { ProfileButton, WhoIsWatching } from "./ProfilesUI";
+import "./freshness";
 
 let bootPromise: Promise<void> | null = null;
 function boot() {

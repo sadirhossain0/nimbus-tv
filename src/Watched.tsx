@@ -23,10 +23,15 @@ let traktTimer: ReturnType<typeof setTimeout> | undefined;
  */
 type Wp = [number, number, number];
 const PENDING_KEY = `${NS}-watch-pending`;
-/** By profile, then file. */
+/** By profile, then file. (1.6 before profiles kept them by file only: those are the first profile's.) */
 let pending: Record<string, Record<string, Wp>> = (() => {
   try {
-    return JSON.parse(localStorage.getItem(PENDING_KEY) || "{}");
+    const all = JSON.parse(localStorage.getItem(PENDING_KEY) || "{}");
+    const flat = Object.entries(all).filter(([, v]) => Array.isArray(v));
+    if (!flat.length) return all;
+    const out: Record<string, Record<string, Wp>> = Object.fromEntries(Object.entries(all).filter(([, v]) => !Array.isArray(v))) as any;
+    out[MAIN] = { ...out[MAIN], ...(Object.fromEntries(flat) as Record<string, Wp>) };
+    return out;
   } catch {
     return {};
   }
@@ -66,6 +71,12 @@ function send(profile: string, key: string, wp: Wp) {
     })
     .catch(() => {});
 }
+
+/**
+ * Where playback got to, for your other devices: sent like a mark, one edit at a time, so it isn't
+ * lost when the edit fails or the app is closed first (it goes after the next sync instead).
+ */
+export const keepPosition = (profile: string, key: string, wp: Wp) => send(profile, key, wp);
 
 useLibrary.subscribe((s, prev) => {
   if (!s.backend && prev.backend) {
