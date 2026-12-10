@@ -9,6 +9,7 @@ import {
   Box, Button, ButtonBase, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputBase, List, ListItemButton, ListItemText, Typography,
 } from "@mui/material";
 import { APP_NAME, APP_VERSION } from "@config";
+import { ReportCard } from "./ReportCard";
 import { deleteForever, isShared, moveFiles, sync, useLibrary } from "@core/library";
 import { logout } from "@core/session";
 import { useSettings } from "@core/settings";
@@ -545,6 +546,7 @@ export function SettingsPage({ focus }: { focus?: string }) {
       <Box id={settingDomId("appearance")}><AppearanceCard /></Box>
       <Box id={settingDomId("backup")}><BackupCard /></Box>
       <Box id={settingDomId("updates")}><UpdateCard /></Box>
+      <ReportCard />
       <Box id={settingDomId("links")}><UploadLinksCard /></Box>
       <Box id={settingDomId("bot")}><BotCard /></Box>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 4 }}>

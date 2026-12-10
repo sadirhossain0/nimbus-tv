@@ -9,6 +9,8 @@ import { initServiceWorker } from "@core/stream";
 import { loadTransferState } from "@core/transfers";
 import { autoCheck, useUpdates } from "@core/updates";
 import { WhatsNewDialog } from "./WhatsNew";
+import { ProblemLayer } from "./ReportCard";
+import { setWhere } from "@core/problems";
 import { SignIn } from "./SignIn";
 import { useEffect, useState } from "react";
 import { AddMedia } from "./AddMedia";
@@ -245,10 +247,16 @@ export function App() {
   useEffect(() => {
     boot().finally(() => setBooted(true));
   }, []);
+  // For "Report a problem": which screen it happened on (just its name).
+  useEffect(() => {
+    const where = () => { const s = useNav.getState().stack; setWhere(s[s.length - 1]?.name || ""); };
+    where();
+    return useNav.subscribe(where);
+  }, []);
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      {!booted ? <Splash /> : !backend ? <SignIn /> : pick ? <WhoIsWatching /> : <Shell />}
+      <ProblemLayer>{!booted ? <Splash /> : !backend ? <SignIn /> : pick ? <WhoIsWatching /> : <Shell />}</ProblemLayer>
     </ThemeProvider>
   );
 }
