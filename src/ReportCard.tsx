@@ -7,7 +7,9 @@ import { BugReportRounded } from "@mui/icons-material";
 import { Box, Button, Typography } from "@mui/material";
 import QRCode from "qrcode";
 import { useEffect, useState, type ReactNode } from "react";
-import { openReport } from "@core/problems";
+import { addNameSource, openReport } from "@core/problems";
+import { isAndroidApp } from "../nimbus/src/core/android";
+import { useProfiles } from "./profiles";
 import { AppBoundary, ProblemToast, ReportDialog } from "../nimbus/src/ui/ReportProblem";
 import { isWebOS } from "./remote";
 
@@ -27,12 +29,16 @@ function Qr({ url }: { url: string }) {
 }
 const renderQr = (url: string) => <Qr url={url} />;
 
+// profile names are taken out of reports too, like file and people names
+addNameSource(() => useProfiles.getState().list.map((p) => p.n));
+
 /** Around the whole app: the crash screen, the report dialog and the message. */
 export function ProblemLayer({ children }: { children: ReactNode }) {
   return (
     <>
-      <AppBoundary renderQr={renderQr} tv={onTV}>{children}</AppBoundary>
-      <ReportDialog renderQr={renderQr} tv={onTV} />
+      <AppBoundary>{children}</AppBoundary>
+      {/* the Android TV app can open links itself, so it keeps Open on GitHub beside the code */}
+      <ReportDialog renderQr={renderQr} tv={onTV} canOpen={!onTV || isAndroidApp} />
       <ProblemToast bottom={onTV ? 32 : 16} />
     </>
   );
