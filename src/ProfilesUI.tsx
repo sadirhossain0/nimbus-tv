@@ -10,7 +10,7 @@ import { section } from "./nav";
 import {
   addProfile, AVATARS, chooseProfile, deleteProfile, MAIN, MAX_PROFILES, pinOk, setForKids, switchProfile, updateProfile, useProfiles, type Profile,
 } from "./profiles";
-import { kidsStatus, useKidsRules } from "./kids";
+import { KIDS_AGES, type KidsAge, ageLabel, ageOf, kidsStatus, useKidsRules } from "./kids";
 import { dropMyList } from "./mylist";
 import type { Title } from "./model";
 import { focusFirst } from "./spatial";
@@ -92,6 +92,7 @@ function ProfileEditor({ p, onClose }: { p: Profile | null; onClose: () => void 
   const [name, setName] = useState(p?.n || "");
   const [avatar, setAvatar] = useState(p ? p.a : list.length % AVATARS.length);
   const [kid, setKid] = useState(!!p?.kid);
+  const [age, setAge] = useState<KidsAge>(ageOf(p || undefined));
   const [pin, setPin] = useState("");
   const [pinMode, setPinMode] = useState<"keep" | "set" | "remove">("keep");
   const [err, setErr] = useState("");
@@ -103,8 +104,8 @@ function ProfileEditor({ p, onClose }: { p: Profile | null; onClose: () => void 
     setBusy(true);
     setErr("");
     try {
-      if (p) await updateProfile(p.id, { name, avatar, kid, ...(pinMode === "set" ? { pin } : pinMode === "remove" ? { pin: "" } : {}) });
-      else await addProfile({ name, avatar, kid, pin: pinMode === "set" ? pin : undefined });
+      if (p) await updateProfile(p.id, { name, avatar, kid, age, ...(pinMode === "set" ? { pin } : pinMode === "remove" ? { pin: "" } : {}) });
+      else await addProfile({ name, avatar, kid, age, pin: pinMode === "set" ? pin : undefined });
       onClose();
     } catch (e) {
       setErr(errText(e));
@@ -152,6 +153,18 @@ function ProfileEditor({ p, onClose }: { p: Profile | null; onClose: () => void 
               <Typography variant="body2" color="text.secondary">Only movies and shows rated for children, and no settings.</Typography>
             </Box>
             <Switch checked={kid} onChange={(e) => setKid(e.target.checked)} inputProps={{ "data-nav": true, "aria-label": "Kids profile", "data-testid": "profile-kid" } as any} />
+          </Box>
+        )}
+        {!isMain && kid && (
+          <Box>
+            <Typography sx={{ mb: 1 }}>Rated for ages</Typography>
+            <Box role="radiogroup" aria-label="Rated for ages" data-testid="profile-ages" sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+              {KIDS_AGES.map((a) => (
+                <Button key={a.age} data-nav role="radio" aria-checked={a.age === age} data-testid="profile-age" data-age={a.age} onClick={() => setAge(a.age)}
+                  variant={a.age === age ? "contained" : "outlined"}>{a.label}</Button>
+              ))}
+            </Box>
+            <Typography data-testid="profile-age-rated" variant="body2" color="text.secondary" sx={{ mt: 1 }}>{KIDS_AGES.find((a) => a.age === age)!.rated}.</Typography>
           </Box>
         )}
         <Box>
@@ -301,7 +314,7 @@ export function ProfilesCard() {
             <Typography sx={{ flex: 1, fontWeight: 600 }}>
               {p.n}
               <Typography component="span" color="text.secondary" sx={{ ml: 1, fontWeight: 400 }}>
-                {[p.id === active ? "watching now" : "", p.kid ? "kids" : "", p.pin ? "PIN" : ""].filter(Boolean).join(" · ")}
+                {[p.id === active ? "watching now" : "", p.kid ? `kids, ${ageLabel(ageOf(p)).toLowerCase()}` : "", p.pin ? "PIN" : ""].filter(Boolean).join(" · ")}
               </Typography>
             </Typography>
             <Button data-nav data-testid="profile-edit" startIcon={<EditRounded />} disabled={offline} onClick={() => editor.open(p)}>Edit</Button>
@@ -327,14 +340,19 @@ const KIDS_WHY = {
 
 /** Title page, when there's a kids profile: whether kids see this title, and a way to change it. */
 export function KidsButton({ title }: { title: Title }) {
-  const hasKids = useProfiles((s) => s.list.some((p) => p.kid));
+  const kidsList = useProfiles((s) => s.list).filter((p) => p.kid);
   const offline = useLibrary((s) => s.offline);
-  const rules = useKidsRules();
+  const base = useKidsRules();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState("");
-  if (!hasKids) return null;
-  const st = kidsStatus(title, rules);
+  if (!kidsList.length) return null;
+  // Each age the kids profiles have, youngest first; the title page speaks for all of them.
+  const ages = [...new Set(kidsList.map(ageOf))].sort((a, b) => a - b);
+  const each = ages.map((age) => ({ age, st: kidsStatus(title, { ...base, age }) }));
+  const st = each[each.length - 1].st;
+  const some = each.some((x) => x.st.on) && !each.every((x) => x.st.on);
+  const who = (age: KidsAge) => kidsList.filter((p) => ageOf(p) === age).map((p) => p.n).join(", ");
   const set = async (how: "allow" | "hide" | null) => {
     setBusy(true);
     setErr("");
@@ -352,15 +370,23 @@ export function KidsButton({ title }: { title: Title }) {
     <>
       <Button data-nav data-testid="kids-button" data-on={st.on || undefined} startIcon={<ChildCareRounded />} onClick={() => setOpen(true)}
         sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>
-        {st.on ? "Kids can watch" : "Hidden from kids"}
+        {some ? "Older kids can watch" : st.on ? "Kids can watch" : "Hidden from kids"}
       </Button>
       {open && (
         <Dialog open onClose={() => setOpen(false)} PaperProps={{ "data-nav-layer": true, "data-testid": "kids-dialog", sx: { bgcolor: "#16141f", borderRadius: 4 } } as any}>
           <DialogTitle>Kids profiles</DialogTitle>
           <DialogContent>
-            <Typography data-testid="kids-why">{KIDS_WHY[st.why]}.</Typography>
+            {each.length === 1 ? (
+              <Typography data-testid="kids-why">{KIDS_WHY[st.why]}.</Typography>
+            ) : (
+              each.map(({ age, st: s }) => (
+                <Typography key={age} data-testid="kids-who" data-on={s.on || undefined}>
+                  {who(age)} ({ageLabel(age).toLowerCase()}): {s.on ? "can watch" : "hidden"}{s.why === "rating" || s.why === "unrated" ? ` (${s.why === "rating" ? "rated older" : "no age rating"})` : ""}.
+                </Typography>
+              ))
+            )}
             <Typography color="text.secondary" sx={{ mt: 1 }}>
-              Kids profiles see movies and shows rated for children (US G, PG, TV-Y to TV-PG; UK U, PG). Change it for this title here.
+              Kids profiles see movies and shows rated for their age ({ages.map((a) => `${ageLabel(a).toLowerCase()}: ${KIDS_AGES.find((x) => x.age === a)!.rated}`).join("; ")}). Change it for this title here; that counts for every kids profile.
             </Typography>
             {err && <Typography color="warning.main" sx={{ mt: 1 }}>{err}</Typography>}
           </DialogContent>
