@@ -1,5 +1,6 @@
 **Nimbus TV 1.7.0**
 - **Linux:** Nimbus TV for Linux, as a `.deb` (Ubuntu, Debian, Mint…) and an AppImage for any distribution, from the release page.
+- **Trailers:** movie and show pages have a *Trailer* button when TMDB lists one on YouTube (the official trailer first, then a teaser). In the browser it plays over the page (Back or Escape closes it). The Android and Android TV app opens it in the YouTube app, and the Windows and Mac apps open it in your browser, because YouTube won't play inside the app. Titles' TMDB info is fetched once more after updating, to pick up their trailers.
 
 **Nimbus TV 1.6.0**
 - **Upload links:** friends send you movies and episodes through your own Telegram bot; they only need Telegram. Settings → Upload links → *Make a link* shows the link with a QR code to scan with your phone and pass on. Their videos land in Downloads and are sorted into Movies, TV Series or Anime like your other downloads (or go straight into one of them). Links can end after a day, a week or a month, or be turned off. A bot connected in Nimbus shows up here by itself, and the sender gets a 👍 for each video saved.

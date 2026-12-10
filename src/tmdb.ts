@@ -43,13 +43,15 @@ export interface Info {
   next?: Air;
   /** Age ratings by country ("US": "PG-13", "GB": "12A"…), for kids profiles. */
   certs?: Record<string, string>;
+  /** The trailer on YouTube (its video id), when TMDB lists one. */
+  trailer?: { key: string; name: string };
   at: number;
   /** Format of the cached entry; older ones are fetched again. */
   v?: number;
 }
 /** An episode's air date (YYYY-MM-DD, as TMDB gives it). */
 export interface Air { s: number; e: number; name: string; date: string; still?: string }
-const INFO_V = 4;
+const INFO_V = 5;
 /** Shows still being made: their next episode date can change, so they're looked up again daily. */
 export const AIRING = ["Returning Series", "In Production", "Planned", "Pilot"];
 
@@ -156,7 +158,7 @@ export async function loadInfo(m: Match): Promise<Info> {
   if (hit && fresh(hit)) return hit;
   let d: any;
   try {
-    d = await api(`/${m.type}/${m.id}`, { append_to_response: m.type === "movie" ? "credits,release_dates" : "credits,content_ratings" });
+    d = await api(`/${m.type}/${m.id}`, { append_to_response: m.type === "movie" ? "credits,release_dates,videos" : "credits,content_ratings,videos" });
   } catch (e) {
     // Unreachable: the older copy. A refused key isn't hidden behind it (Settings says so).
     if (hit && !(e instanceof TmdbKeyError)) return hit;
@@ -175,11 +177,20 @@ export async function loadInfo(m: Match): Promise<Info> {
     last: m.type === "tv" ? airOf(d.last_episode_to_air) : undefined,
     next: m.type === "tv" ? airOf(d.next_episode_to_air) : undefined,
     certs: certsOf(d),
+    trailer: trailerOf(d),
     at: Date.now(),
     v: INFO_V,
   };
   set(k, info, store).catch(() => {});
   return info;
+}
+
+/** The best trailer TMDB lists: an official YouTube trailer first, then any trailer, then a teaser. */
+function trailerOf(d: any): Info["trailer"] {
+  const yt = (d.videos?.results || []).filter((v: any) => v.site === "YouTube" && /^[\w-]{6,20}$/.test(v.key || ""));
+  const score = (v: any) => (v.type === "Trailer" ? 4 : v.type === "Teaser" ? 1 : -9) + (v.official ? 2 : 0) + (v.iso_639_1 === "en" ? 1 : 0);
+  const best = yt.filter((v: any) => score(v) > 0).sort((a: any, b: any) => score(b) - score(a) || String(b.published_at).localeCompare(String(a.published_at)))[0];
+  return best ? { key: best.key, name: best.name || "Trailer" } : undefined;
 }
 
 /** Age ratings by country: a film's (its cinema release first), a show's. */
