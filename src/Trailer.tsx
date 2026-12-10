@@ -7,6 +7,7 @@ import { CloseRounded, MovieRounded, OpenInNewRounded } from "@mui/icons-materia
 import { Box, Button, Dialog, IconButton } from "@mui/material";
 import { useEffect, useState } from "react";
 import { isAndroidApp } from "../nimbus/src/core/android";
+import { useKid } from "./kids";
 import type { Info } from "./tmdb";
 
 const watchUrl = (key: string) => `https://www.youtube.com/watch?v=${encodeURIComponent(key)}`;
@@ -14,8 +15,10 @@ const inDesktopApp = () => location.protocol === "nimbus:";
 
 export function TrailerButton({ info }: { info: Info | undefined }) {
   const [open, setOpen] = useState(false);
+  // Not for kids profiles: the player links out to YouTube, where anything goes.
+  const kid = useKid();
   const t = info?.trailer;
-  if (!t) return null;
+  if (!t || kid) return null;
   const play = () => {
     if (isAndroidApp) location.href = watchUrl(t.key); // the app opens it in YouTube
     else if (inDesktopApp()) window.open(watchUrl(t.key), "_blank"); // the app opens it in the browser
