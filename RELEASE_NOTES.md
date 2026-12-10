@@ -1,4 +1,5 @@
 **Nimbus TV 1.7.0**
+- **Linux:** Nimbus TV for Linux, as a `.deb` (Ubuntu, Debian, Mint…) and an AppImage for any distribution, from the release page.
 - **Kids profiles by age:** each kids profile can be for kids up to 6 (US G, TV-Y and TV-G; UK U), up to 10 (adds PG and TV-Y7 to TV-PG, as before) or up to 13 (adds PG-13 and UK 12A). Choose it in Settings → Profiles → Edit. A title's page says which kids can watch it (*Older kids can watch*), and *Let kids watch it* or *Hide it from kids* still counts for every kids profile. Older versions of the app treat every kids profile as up to 10.
 
 **Nimbus TV 1.6.0**

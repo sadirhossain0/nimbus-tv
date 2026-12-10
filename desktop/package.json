@@ -2,7 +2,7 @@
   "name": "nimbus-tv-desktop",
   "productName": "Nimbus TV",
   "version": "1.6.0",
-  "description": "Nimbus TV for Windows and Mac: your movies and shows, streamed from your Telegram",
+  "description": "Nimbus TV for Windows, Mac and Linux: your movies and shows, streamed from your Telegram",
   "main": "main.js",
   "private": true,
   "author": "Nimbus",
@@ -13,7 +13,7 @@
     "start": "npm run prepare-web && electron .",
     "dist:win": "npm run prepare-web && electron-builder --win --x64",
     "dist:mac": "npm run prepare-web && electron-builder --mac --arm64 --x64",
-    "dist:linux": "npm run prepare-web && electron-builder --linux"
+    "dist:linux": "npm run prepare-web && electron-builder --linux --x64 --publish never"
   },
   "devDependencies": {
     "electron": "45.5.0",
@@ -60,10 +60,21 @@
     },
     "linux": {
       "target": [
-        "AppImage"
+        "AppImage",
+        "deb"
       ],
       "category": "AudioVideo",
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "executableName": "nimbus-tv",
+      "syncDesktopName": true,
+      "synopsis": "Your movies and shows, streamed from your Telegram",
+      "publish": null,
+      "maintainer": "Nimbus TV <noreply@users.noreply.github.com>"
+    },
+    "deb": {
+      "artifactName": "Nimbus-TV-${version}-linux-${arch}.${ext}"
     }
-  }
+  },
+  "desktopName": "nimbus-tv.desktop",
+  "homepage": "https://github.com/sadirhossain0/nimbus-tv"
 }
