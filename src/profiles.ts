@@ -9,10 +9,11 @@
  */
 import { META_TAG, NS } from "@config";
 import { replaceItems, requireOnline, useLibrary } from "@core/library";
-import type { FileMeta, Profile, RawItem } from "@core/types";
+import type { FileMeta, Profile as CoreProfile, RawItem } from "@core/types";
 import { create } from "zustand";
 
-export type { Profile };
+/** A kids profile's age: titles rated up to 6 or 13 (not set: 10, which older versions use for all). */
+export type Profile = CoreProfile & { age?: 6 | 13 };
 export const MAIN = "main";
 export const MAX_PROFILES = 6;
 const ACTIVE_KEY = `${NS}-profile`;
@@ -40,7 +41,7 @@ function stored(items: RawItem[]) {
 
 /** The profiles; with none saved yet, just the first one, named after the account. */
 function listFrom(items: RawItem[]): Profile[] {
-  const pr = stored(items).current?.meta?.pr || [];
+  const pr = (stored(items).current?.meta?.pr || []) as Profile[];
   const main = pr.find((p) => p.id === MAIN) || { id: MAIN, n: firstName(useLibrary.getState().account?.name) || "Me", a: 0 };
   return [main, ...pr.filter((p) => p.id !== MAIN)];
 }
@@ -139,7 +140,12 @@ export async function pinHash(id: string, pin: string): Promise<string> {
 }
 export const pinOk = async (p: Profile, pin: string) => !p.pin || (await pinHash(p.id, pin)) === p.pin;
 
-export async function addProfile(input: { name: string; avatar: number; kid?: boolean; pin?: string }): Promise<Profile> {
+const setAge = (p: Profile, age: number | undefined) => {
+  if (p.kid && (age === 6 || age === 13)) p.age = age;
+  else delete p.age;
+};
+
+export async function addProfile(input: { name: string; avatar: number; kid?: boolean; age?: number; pin?: string }): Promise<Profile> {
   const list = useProfiles.getState().list;
   if (list.length >= MAX_PROFILES) throw new Error(`Up to ${MAX_PROFILES} profiles.`);
   const n = clean(input.name);
@@ -147,13 +153,14 @@ export async function addProfile(input: { name: string; avatar: number; kid?: bo
   if (list.some((p) => p.n.toLowerCase() === n.toLowerCase())) throw new Error(`There's already a profile called ${n}.`);
   const p: Profile = { id: newId(), n, a: input.avatar };
   if (input.kid) p.kid = 1;
+  setAge(p, input.age);
   if (input.pin) p.pin = await pinHash(p.id, input.pin);
   await save([...list, p]);
   return p;
 }
 
 /** Change a profile; `pin: ""` removes its PIN. */
-export async function updateProfile(id: string, patch: { name?: string; avatar?: number; kid?: boolean; pin?: string }) {
+export async function updateProfile(id: string, patch: { name?: string; avatar?: number; kid?: boolean; age?: number; pin?: string }) {
   const list = useProfiles.getState().list;
   const cur = list.find((p) => p.id === id);
   if (!cur) throw new Error("That profile is gone. It may have been deleted on another device.");
@@ -170,6 +177,7 @@ export async function updateProfile(id: string, patch: { name?: string; avatar?:
     if (patch.kid) next.kid = 1;
     else delete next.kid;
   }
+  if (patch.age !== undefined || !next.kid) setAge(next, patch.age ?? next.age);
   if (patch.pin !== undefined) {
     if (patch.pin) next.pin = await pinHash(id, patch.pin);
     else delete next.pin;
