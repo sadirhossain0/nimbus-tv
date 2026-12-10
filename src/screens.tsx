@@ -1,3 +1,4 @@
+import { TrailerButton } from "./Trailer";
 import {
   AddRounded, CollectionsBookmarkRounded, EventRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
   ReplayRounded, SearchRounded, SubtitlesRounded,
@@ -339,6 +340,7 @@ export function TitlePage({ id }: { id: string }) {
         <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", mb: 3 }}>
           {up.how === "resume" && <Button data-nav startIcon={<ReplayRounded />} onClick={() => playVideo(t, up.video, true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Start over</Button>}
           <MyListButton title={t} />
+          <TrailerButton info={info} />
           {from && <Chip icon={<FolderSharedRounded />} label={from} data-testid="shared-from" variant="outlined" sx={{ alignSelf: "center" }} />}
           {!kid && t.cat === "unsorted" && mine.length > 0 && <Button data-nav data-testid="sort-title" startIcon={<DriveFileMoveRounded />} onClick={() => setMoving(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Move to Movies / Series / Anime</Button>}
           {!kid && t.cat === "unsorted" && mine.length > 0 && <Button data-nav data-testid="sort-open" onClick={() => go({ name: "sort" })} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Sort downloads</Button>}
