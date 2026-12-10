@@ -1,4 +1,5 @@
 **Nimbus TV 1.7.0**
+- **Linux:** Nimbus TV for Linux, as a `.deb` (Ubuntu, Debian, Mint…) and an AppImage for any distribution, from the release page.
 - **Trailers:** movie and show pages have a *Trailer* button when TMDB lists one on YouTube (the official trailer first, then a teaser). In the browser it plays over the page (Back or Escape closes it). The Android and Android TV app opens it in the YouTube app, and the Windows and Mac apps open it in your browser, because YouTube won't play inside the app. Titles' TMDB info is fetched once more after updating, to pick up their trailers.
 
 **Nimbus TV 1.6.0**
