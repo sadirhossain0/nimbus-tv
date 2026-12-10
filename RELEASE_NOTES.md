@@ -1,3 +1,6 @@
+**Nimbus TV 1.7.0**
+- **Linux:** Nimbus TV for Linux, as a `.deb` (Ubuntu, Debian, Mint…) and an AppImage for any distribution, from the release page.
+
 **Nimbus TV 1.6.0**
 - **Upload links:** friends send you movies and episodes through your own Telegram bot; they only need Telegram. Settings → Upload links → *Make a link* shows the link with a QR code to scan with your phone and pass on. Their videos land in Downloads and are sorted into Movies, TV Series or Anime like your other downloads (or go straight into one of them). Links can end after a day, a week or a month, or be turned off. A bot connected in Nimbus shows up here by itself, and the sender gets a 👍 for each video saved.
 - **Mark watched or unwatched:** a movie or a whole season from its page (*Mark watched*), or one episode with the tick next to it. Your other devices see it, Continue watching moves on to the next episode, and watched titles get a tick on their pictures. Marks made offline are kept and sent when you're back online, even after closing the app. With Trakt connected, what you mark watched is added to your Trakt history. Marking something unwatched doesn't remove it from your Trakt history, and Trakt won't mark it watched here again.

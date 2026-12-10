@@ -9,7 +9,7 @@
 # Without them the Android job fails (the other builds are still released): an APK signed with
 # another key can't update the installed app. Once they're added, run this workflow again
 # (Actions → Release → Run workflow): it builds the APK for the latest release from its tag and
-# adds it there. Windows and Mac builds need no secrets.
+# adds it there. Windows, Mac and Linux (AppImage and .deb) builds need no secrets.
 #
 # Optional secrets TELEGRAM_API_ID and TELEGRAM_API_HASH are built into the APK and the
 # installers, so a TV shows the sign-in QR code straight away instead of asking for them once.
@@ -117,7 +117,11 @@ jobs:
             build: npm run dist:win
           - os: macos-latest
             build: npm run dist:mac
+          - os: ubuntu-latest
+            build: npm run dist:linux
     runs-on: ${{ matrix.os }}
+    # A failed Linux build leaves the AppImage out; it doesn't hold up the Windows and Mac release.
+    continue-on-error: ${{ matrix.os == 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
         with: { submodules: true }
@@ -148,6 +152,8 @@ jobs:
           path: |
             desktop/release/*.exe
             desktop/release/*.dmg
+            desktop/release/*.AppImage
+            desktop/release/*.deb
 
   webos:
     needs: version

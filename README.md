@@ -2,8 +2,8 @@
 
 **Nimbus TV** is a streaming-style app for your own movies, TV series and anime. The videos live
 in a private Telegram channel of yours (“Nimbus TV”), so storage is free and unlimited, and
-everything plays straight from Telegram. It runs on Android phones, **Android TV**, Windows, Mac
-and in the browser.
+everything plays straight from Telegram. It runs on Android phones, **Android TV**, Windows, Mac,
+Linux and in the browser.
 
 It's the sister app of [Nimbus](https://github.com/sadirhossain0/nimbus) (your Telegram as a cloud
 drive) and is built on Nimbus's storage engine, which this repository pulls in as a link (see
@@ -110,11 +110,14 @@ From the [latest release](https://github.com/sadirhossain0/nimbus-tv/releases/la
 | Android phone / Android TV | `Nimbus-TV-<version>.apk` |
 | Windows | `Nimbus-TV-Setup-<version>.exe` |
 | Mac (Apple Silicon / Intel) | `Nimbus-TV-<version>-mac-arm64.dmg` / `…-mac-x64.dmg` |
+| Linux (64-bit) | `Nimbus-TV-<version>-linux-amd64.deb` (Ubuntu, Debian…) or `…-linux-x86_64.AppImage` |
 | LG TV (webOS), experimental | `Nimbus-TV-<version>.ipk` |
 | Browser | https://sadirhossain0.github.io/nimbus-tv/ |
 
 On Android TV, install the APK with a file manager or “Send files to TV”, then find Nimbus TV in
 the apps row. On a Mac, the first launch needs right-click → Open (the app isn't notarized).
+On Ubuntu 24.04 and later, use the `.deb`: Ubuntu limits the sandbox the AppImage uses, so it may
+close at once (or start it with `--no-sandbox`).
 
 ### LG TVs (webOS), experimental
 
@@ -218,7 +221,7 @@ download the new installer; the web app reloads into the newest version.
 1. Raise `"version"` in `package.json`, write what's new under a `**Nimbus TV <version>**` heading in
    `RELEASE_NOTES.md` (the release text and the app's *What's new* come from it) and commit.
 2. Push (or merge into `main`).
-3. The **Release** workflow builds the Windows and Mac installers and, if the Android signing
+3. The **Release** workflow builds the Windows, Mac and Linux installers and, if the Android signing
    secrets are set, the APK, and publishes them as release `v<version>`.
 
 **Repository settings (once):**
