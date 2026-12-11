@@ -21,14 +21,16 @@ const check = (ok, what) => {
 let ws;
 let seq = 0;
 const waiting = new Map();
+let appPid = "";
 async function connect() {
-  ws?.close();
+  try { ws?.close(); } catch { /* already closed */ }
   let pid = "";
   for (let i = 0; i < 30 && !pid; i++) {
     await sleep(1000);
     try { pid = adb("shell", "pidof", PKG); } catch { /* not yet */ }
   }
   if (!pid) throw new Error("The app didn't start");
+  appPid = pid;
   let page;
   for (let i = 0; i < 30 && !page; i++) {
     await sleep(1000);
@@ -46,11 +48,21 @@ async function connect() {
     const d = JSON.parse(m.data);
     if (d.id && waiting.has(d.id)) { waiting.get(d.id)(d); waiting.delete(d.id); }
   };
+  // The page reloading (as it can while the app starts) drops the connection: answer what's waiting.
+  ws.onclose = () => {
+    for (const [, r] of waiting) r({ result: { exceptionDetails: { text: "page went away" } } });
+    waiting.clear();
+  };
 }
 async function js(expression) {
+  if (ws.readyState !== WebSocket.OPEN) await connect();
   const id = ++seq;
   ws.send(JSON.stringify({ id, method: "Runtime.evaluate", params: { expression, returnByValue: true, awaitPromise: true } }));
-  const d = await new Promise((r) => waiting.set(id, r));
+  const d = await new Promise((r) => {
+    waiting.set(id, r);
+    // A page that reloaded under the call never answers it.
+    setTimeout(() => waiting.has(id) && (waiting.delete(id), r({ result: { exceptionDetails: { text: "no answer" } } })), 10000);
+  });
   if (d.result?.exceptionDetails) throw new Error(JSON.stringify(d.result.exceptionDetails).slice(0, 400));
   return d.result?.result?.value;
 }
@@ -71,12 +83,15 @@ const resumed = () => adb("shell", "dumpsys", "activity", "activities").split("\
 async function intoApp() {
   const ready = `!!document.querySelector("[data-testid=demo-button], nav, [aria-label=Search]")`;
   await until(ready, 30000);
-  if (await js(`!!document.querySelector("[data-testid=demo-button]")`)) {
-    await js(`document.querySelector("[data-testid=demo-button]").click(), true`);
+  await sleep(1500); // let a start-up reload settle
+  await until(ready, 30000);
+  const step = async (expr) => { try { return await js(expr); } catch { await sleep(1500); return js(expr).catch(() => undefined); } };
+  if (await step(`!!document.querySelector("[data-testid=demo-button]")`)) {
+    await step(`document.querySelector("[data-testid=demo-button]").click(), true`);
     await sleep(4000);
   }
-  await js(`document.querySelector("[data-testid=whats-new-ok]")?.click(), true`);
-  await js(`document.querySelector("[data-testid^=profile-]")?.click(), true`);
+  await step(`document.querySelector("[data-testid=whats-new-ok]")?.click(), true`);
+  await step(`document.querySelector("[data-testid^=profile-]")?.click(), true`);
   await sleep(1000);
 }
 
@@ -114,8 +129,14 @@ adb("shell", "am", "force-stop", PKG);
 await sleep(1500);
 adb("shell", "am", "start", "-n", `${PKG}/app.nimbus.cloud.SearchEntry`, "-a", "android.intent.action.SEARCH", "--es", "query", "trakt");
 await connect();
+const coldPid = appPid;
 await intoApp();
-check((await until(`document.querySelector("[data-testid=tv-search]")?.value === "trakt"`, 15000)) === true, "app closed: it opens on Search with the text");
+const hit = await until(`document.querySelector("[data-testid=tv-search]")?.value === "trakt"`, 20000);
+const seen = await js(`document.querySelector("[data-testid=tv-search]")?.value ?? "(not on Search)"`).catch(() => "(no answer)");
+check(hit === true, `app closed: it opens on Search with the text (${seen})`);
+let nowPid = "";
+try { nowPid = adb("shell", "pidof", PKG); } catch { /* gone */ }
+check(nowPid === coldPid, `…in the same run of the app, no crash (${coldPid} → ${nowPid || "not running"})`);
 
 try {
   adb("shell", "pidof", PKG);
