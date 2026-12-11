@@ -33,7 +33,8 @@ import java.util.regex.Pattern;
  *
  * On top of the pairing code: requests must be addressed to an IP or localhost (no DNS rebinding),
  * a command posted by another web page is refused (Origin), commands are rate-limited per phone,
- * and an address that keeps asking for wrong paths is shut out for a while.
+ * and an address that keeps asking for wrong paths is shut out for a while (50 within 10 minutes;
+ * favicon and the like don't count).
  *
  * Plain java.net, no Android classes, so it runs (and is tested) on any Java.
  */
@@ -52,7 +53,9 @@ public final class RemoteServer {
     private static final String HEAD = "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n";
     private static final int MAX_STREAMS = 8;
     private static final Pattern HOST = Pattern.compile("^(\\d{1,3}(\\.\\d{1,3}){3}|localhost|\\[[0-9a-fA-F:.]+\\])(:\\d{1,5})?$");
-    static final int MISSES = 20; // wrong paths before an address is shut out
+    static final int MISSES = 50; // wrong paths within BLOCK_MS before an address is shut out
+    /** What browsers ask for on their own; not guesses, so not counted. */
+    private static final Pattern HOUSEKEEPING = Pattern.compile("^/(favicon\\.ico|robots\\.txt|apple-touch-icon[\\w.-]*\\.png)$");
     static final long BLOCK_MS = 10 * 60 * 1000L;
     static final double BURST = 40; // commands at once…
     static final double RATE = 20; // …then this many a second
@@ -60,6 +63,7 @@ public final class RemoteServer {
     /** Per address: wrong paths so far, shut out until, and the rate limit's bucket. */
     private static final class Seen {
         int misses;
+        long first;
         long until;
         double tokens = BURST;
         long at = System.currentTimeMillis();
@@ -251,7 +255,12 @@ public final class RemoteServer {
                 respond(out, "204 No Content", null, null);
                 if (running) host.command(new String(body, UTF8));
             } else {
-                synchronized (who) {
+                if (!HOUSEKEEPING.matcher(path).matches()) synchronized (who) {
+                    long now = System.currentTimeMillis();
+                    if (now - who.first > BLOCK_MS) {
+                        who.first = now; // misses only add up within a 10-minute window
+                        who.misses = 0;
+                    }
                     if (++who.misses >= MISSES) {
                         who.until = System.currentTimeMillis() + BLOCK_MS;
                         who.misses = 0;
