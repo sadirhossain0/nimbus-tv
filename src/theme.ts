@@ -2,6 +2,7 @@ import { createTheme } from "@mui/material";
 
 export const ACCENT = "linear-gradient(135deg, #8b5cff 0%, #ff4d7d 100%)";
 export const ACCENT_SOLID = "#9d6bff";
+export const ACCENT_DEEP = "#6f4ee0";
 
 export const theme = createTheme({
   palette: {
@@ -38,5 +39,9 @@ export const theme = createTheme({
     },
     MuiDialog: { styleOverrides: { paper: { backgroundImage: "none", border: "1px solid rgba(255,255,255,0.08)" } } },
     MuiPaper: { styleOverrides: { root: { backgroundImage: "none" } } },
+    // Each screen has one (hidden) h1; visible titles under it are h2, so heading levels never skip.
+    MuiTypography: { defaultProps: { variantMapping: { h3: "h2", h4: "h2", h5: "h2", h6: "h2", subtitle1: "h3", subtitle2: "h3" } } },
+    // Filled accent chips and buttons use a deeper purple so white text on them stays readable (4.5:1).
+    MuiChip: { styleOverrides: { filledPrimary: { backgroundColor: ACCENT_DEEP } } },
   },
 });

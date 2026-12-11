@@ -178,13 +178,13 @@ export function SignIn() {
   }
 
   return (
-    <Box data-testid="tv-signin" sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", px: { xs: 2, md: 6 }, py: 4,
+    <Box component="main" data-testid="tv-signin" sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", px: { xs: 2, md: 6 }, py: 4,
       background: "radial-gradient(70% 60% at 20% 10%, rgba(139,92,255,0.22), transparent 60%), radial-gradient(60% 60% at 90% 90%, rgba(255,77,125,0.16), transparent 60%)" }}>
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1.1fr 0.9fr" }, gap: { xs: 4, md: 8 }, alignItems: "center", maxWidth: 1200, width: "100%" }}>
         <Box>
           <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
             <Box component="img" src="./icon.svg" alt="" sx={{ width: 64, height: 64, borderRadius: 3 }} />
-            <Typography sx={{ fontWeight: 900, fontSize: { xs: 32, md: 44 }, letterSpacing: "-0.02em" }}>Nimbus TV</Typography>
+            <Typography component="h1" sx={{ fontWeight: 900, fontSize: { xs: 32, md: 44 }, letterSpacing: "-0.02em" }}>Nimbus TV</Typography>
           </Box>
           <Typography sx={{ mt: 2, fontSize: { xs: 22, md: 32 }, fontWeight: 800, lineHeight: 1.15 }}>Your movies and shows, streamed from your own Telegram.</Typography>
           {error && <Alert severity="warning" sx={{ mt: 3 }} data-testid="signin-error">{error}</Alert>}
