@@ -130,6 +130,9 @@ below). Which video formats play depends on the TV's own decoders (newer TVs, we
 play most files); the built-in video engine of the Android and computer apps can't run on an LG TV.
 It hasn't been tried on a real LG TV yet.
 
+**Needs webOS 22 or later** (LG TVs from 2022 on). The app is built for the browser engine those TVs
+have (Chromium 87); older TVs (webOS 6 and before, Chromium 79 and older) can't run it.
+
 Coming from the earlier package (which opened the website): sign in once more, since the app now
 keeps its data on the TV instead of under the website's address.
 
