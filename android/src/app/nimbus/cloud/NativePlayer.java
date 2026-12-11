@@ -68,6 +68,12 @@ public class NativePlayer implements HostListener {
     private final ConcurrentHashMap<Integer, Pending> pending = new ConcurrentHashMap<>();
 
     private ExoPlayer player;
+    private VlcPlayer vlc; // the app's own engine, when ExoPlayer can't decode the picture or read the file
+    private String fileKey;
+    private long fileSize;
+    private boolean engineTried; // one switch per open
+    private String exoSaw; // what ExoPlayer found wrong, for the error if the engine fails too
+    private static final String ENGINE_PREFS = "nimbus-engine";
     private FrameLayout frame; // black, fills the screen; the picture sits centred in it
     private SurfaceView surface;
     private float aspect = 0f;
@@ -95,6 +101,10 @@ public class NativePlayer implements HostListener {
         this.activity = activity;
         this.web = web;
         this.root = root;
+        // Test builds only (debuggable): lets CI drive the page in an emulator. Release builds aren't.
+        if ((activity.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
         // The phone remote (Settings → Phone remote) comes with Nimbus TV's native parts.
         remote = new RemoteBridge(activity, web);
         web.addJavascriptInterface(remote, "NimbusRemote");
@@ -105,6 +115,16 @@ public class NativePlayer implements HostListener {
     @JavascriptInterface
     public boolean available() {
         return true;
+    }
+
+    /** The built-in video engine's version (loads it, so a broken engine shows up here). */
+    @JavascriptInterface
+    public String engineVersion() {
+        try {
+            return VlcPlayer.version();
+        } catch (Throwable e) {
+            return "error: " + e;
+        }
     }
 
     /** Start playing a stored file. key: the page's file key; size: bytes; startSec: where to begin. */
@@ -121,6 +141,7 @@ public class NativePlayer implements HostListener {
     public void play() {
         main.post(new Runnable() {
             public void run() {
+                if (vlc != null) vlc.play();
                 if (player != null) player.play();
                 publish();
             }
@@ -131,6 +152,7 @@ public class NativePlayer implements HostListener {
     public void pause() {
         main.post(new Runnable() {
             public void run() {
+                if (vlc != null) vlc.pause();
                 if (player != null) player.pause();
                 publish();
             }
@@ -141,6 +163,7 @@ public class NativePlayer implements HostListener {
     public void seek(final double sec) {
         main.post(new Runnable() {
             public void run() {
+                if (vlc != null) vlc.seek(Math.max(0, (long) (sec * 1000)));
                 if (player != null) player.seekTo(Math.max(0, (long) (sec * 1000)));
                 publish();
             }
@@ -152,6 +175,11 @@ public class NativePlayer implements HostListener {
     public void setAudio(final int group) {
         main.post(new Runnable() {
             public void run() {
+                if (vlc != null) {
+                    vlc.setAudio(group); // the engine's own track id, as listed in state().audio
+                    publish();
+                    return;
+                }
                 if (player == null) return;
                 List<Tracks.Group> groups = player.getCurrentTracks().getGroups();
                 if (group < 0 || group >= groups.size()) return;
@@ -170,7 +198,9 @@ public class NativePlayer implements HostListener {
     public void setSpeed(final double speed) {
         main.post(new Runnable() {
             public void run() {
-                if (player != null) player.setPlaybackSpeed((float) Math.max(0.25, Math.min(4.0, speed)));
+                float sp = (float) Math.max(0.25, Math.min(4.0, speed));
+                if (vlc != null) vlc.setSpeed(sp);
+                if (player != null) player.setPlaybackSpeed(sp);
             }
         });
     }
@@ -247,6 +277,16 @@ public class NativePlayer implements HostListener {
         root.addView(frame, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         web.setBackgroundColor(Color.TRANSPARENT);
         enterFullscreen();
+        fileKey = key;
+        fileSize = size;
+        engineTried = false;
+        exoSaw = null;
+        // A file that needed the engine before starts with it.
+        if (activity.getSharedPreferences(ENGINE_PREFS, Context.MODE_PRIVATE).getBoolean(key, false)) {
+            startEngine(startMs, null);
+            tick(mySession);
+            return;
+        }
 
         // Sound the device can't decode itself (AC-3, E-AC-3, DTS, TrueHD on most phones; MP2 …)
         // goes through the app's own FFmpeg decoder instead of playing silently. "ON": the
@@ -276,12 +316,26 @@ public class NativePlayer implements HostListener {
         player.addListener(new Player.Listener() {
             @Override
             public void onPlayerError(PlaybackException e) {
-                error = e.getErrorCodeName() + (e.getMessage() != null ? ": " + e.getMessage() : "");
+                String why = e.getErrorCodeName() + (e.getMessage() != null ? ": " + e.getMessage() : "");
+                // The file's form or its picture/sound is beyond ExoPlayer: the app's own engine takes
+                // over. Reading errors (Telegram, the network) are not the format's fault, so they show.
+                int c = e.errorCode;
+                boolean format = (c >= 3000 && c < 4000) || (c >= 4000 && c < 5000);
+                if (format && !engineTried) {
+                    switchToEngine(why);
+                    return;
+                }
+                error = why;
                 publish();
             }
 
             @Override
             public void onTracksChanged(Tracks tracks) {
+                // A picture the device can't decode plays as sound only, with no error: switch.
+                if (!engineTried && pictureUnsupported(tracks)) {
+                    switchToEngine("the device can't decode this video's picture (" + videoFormat(tracks) + ")");
+                    return;
+                }
                 publish();
             }
 
@@ -305,8 +359,109 @@ public class NativePlayer implements HostListener {
         tick(mySession);
     }
 
+    private static boolean pictureUnsupported(Tracks tracks) {
+        boolean video = false;
+        for (Tracks.Group g : tracks.getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_VIDEO) continue;
+            video = true;
+            for (int i = 0; i < g.length; i++) if (g.isTrackSupported(i)) return false;
+        }
+        return video;
+    }
+
+    private static String videoFormat(Tracks tracks) {
+        for (Tracks.Group g : tracks.getGroups()) {
+            if (g.getType() == C.TRACK_TYPE_VIDEO) {
+                Format f = g.getTrackFormat(0);
+                return f.sampleMimeType != null ? f.sampleMimeType : f.codecs != null ? f.codecs : "unknown";
+            }
+        }
+        return "unknown";
+    }
+
+    /** ExoPlayer gives up on this file: carry on at the same place with the app's own engine. */
+    private void switchToEngine(final String why) {
+        engineTried = true;
+        exoSaw = why;
+        final int mySession = session;
+        // Not inside ExoPlayer's own callback: it is released here.
+        main.post(new Runnable() {
+            public void run() {
+                if (mySession == session) switchNow(why);
+            }
+        });
+    }
+
+    private void switchNow(String why) {
+        long at = 0;
+        if (player != null) {
+            at = Math.max(0, player.getCurrentPosition());
+            releaseSound();
+            player.release();
+            player = null;
+        }
+        startEngine(at, why);
+    }
+
+    private void startEngine(long startMs, String why) {
+        engineTried = true;
+        if (why != null) exoSaw = why;
+        final int mySession = session;
+        int audioSession = 0;
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            android.media.AudioManager am = (android.media.AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) audioSession = am.generateAudioSessionId();
+        }
+        final String key = fileKey;
+        try {
+            vlc = new VlcPlayer(activity, surface, new VlcPlayer.Reader() {
+                public byte[] read(long start, long end) throws IOException {
+                    return readRange(key, start, end);
+                }
+            }, fileSize, startMs, audioSession, new VlcPlayer.Listener() {
+                public void onVideoAspect(final float a) {
+                    main.post(new Runnable() {
+                        public void run() {
+                            if (mySession != session) return;
+                            aspect = a;
+                            layoutSurface();
+                            if (!isTv()) {
+                                activity.setRequestedOrientation(a >= 1f
+                                        ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                        : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+                            }
+                        }
+                    });
+                }
+
+                public void onFailed(final String engineWhy) {
+                    main.post(new Runnable() {
+                        public void run() {
+                            if (mySession != session) return;
+                            forgetEngine(key);
+                            error = exoSaw != null ? exoSaw : engineWhy;
+                            publish();
+                        }
+                    });
+                }
+            });
+        } catch (IOException e) {
+            vlc = null;
+            error = (exoSaw != null ? exoSaw + "; " : "") + e.getMessage();
+            publish();
+            return;
+        }
+        activity.getSharedPreferences(ENGINE_PREFS, Context.MODE_PRIVATE).edit().putBoolean(key, true).apply();
+        applySound();
+        publish();
+    }
+
+    private void forgetEngine(String key) {
+        activity.getSharedPreferences(ENGINE_PREFS, Context.MODE_PRIVATE).edit().remove(key).apply();
+    }
+
     private void tick(final int mySession) {
-        if (mySession != session || player == null) return;
+        if (mySession != session || (player == null && vlc == null)) return;
         publish();
         main.postDelayed(new Runnable() {
             public void run() {
@@ -316,8 +471,22 @@ public class NativePlayer implements HostListener {
     }
 
     private void publish() {
+        if (vlc != null) {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("open", true);
+                vlc.describe(o);
+                if (error != null) o.put("error", error);
+                state = o.toString();
+            } catch (Exception ignored) {
+            }
+            return;
+        }
         if (player == null) {
-            state = "{\"open\":false}";
+            // Between ExoPlayer giving up and the engine starting, or the engine failed to start.
+            state = frame != null && error != null
+                    ? "{\"open\":true,\"error\":" + JSONObject.quote(error) + "}"
+                    : "{\"open\":false}";
             return;
         }
         try {
@@ -376,6 +545,7 @@ public class NativePlayer implements HostListener {
             vw = Math.round(h * aspect);
         }
         surface.setLayoutParams(new FrameLayout.LayoutParams(vw, vh, Gravity.CENTER));
+        if (vlc != null) vlc.setWindowSize(vw, vh);
     }
 
     private boolean isTv() {
@@ -402,6 +572,10 @@ public class NativePlayer implements HostListener {
     private void release() {
         session++;
         releaseSound();
+        if (vlc != null) {
+            vlc.release();
+            vlc = null;
+        }
         if (player != null) {
             player.release();
             player = null;
@@ -426,8 +600,9 @@ public class NativePlayer implements HostListener {
 
     private void applySound() {
         releaseSound();
-        if (player == null || soundMode == 0 || android.os.Build.VERSION.SDK_INT < 28) return;
-        int id = player.getAudioSessionId();
+        if ((player == null && vlc == null) || soundMode == 0 || android.os.Build.VERSION.SDK_INT < 28) return;
+        int id = vlc != null ? vlc.audioSession() : player.getAudioSessionId();
+        if (id == 0) return;
         if (id == C.AUDIO_SESSION_ID_UNSET) return; // none yet (0 would be the whole device's sound)
         try {
             soundFx = SoundFx.create(id, soundMode);
@@ -481,6 +656,7 @@ public class NativePlayer implements HostListener {
     public void onHostPause() {
         main.post(new Runnable() {
             public void run() {
+                if (vlc != null) vlc.pause();
                 if (player != null) player.pause();
             }
         });
