@@ -72,6 +72,12 @@ export function focusFirst() {
 
 const KEYS: Record<string, Dir> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
+function atEnd(el: HTMLElement, dir: "left" | "right") {
+  if (!(el instanceof HTMLInputElement) || el.selectionStart === null) return false; // textareas: keep the arrows
+  if (el.selectionStart !== el.selectionEnd) return false;
+  return dir === "left" ? el.selectionStart === 0 : el.selectionEnd === el.value.length;
+}
+
 export function installSpatialNav(onBack: () => void) {
   document.addEventListener(
     "keydown",
@@ -87,7 +93,9 @@ export function installSpatialNav(onBack: () => void) {
       }
       const dir = KEYS[key];
       if (!dir) return;
-      if (typing && (dir === "left" || dir === "right")) return; // move the text cursor instead
+      // In a text box Left/Right move the cursor, until it's at that end of the text: then they leave
+      // the box (so the remote can reach a button beside it, like Search's mic).
+      if (typing && (dir === "left" || dir === "right") && !atEnd(t, dir)) return;
       if (t?.closest?.("[data-nav-keys]")) return; // the player handles its own arrows
       const list = candidates();
       const active = document.activeElement as HTMLElement | null;

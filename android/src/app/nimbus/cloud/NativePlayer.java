@@ -118,6 +118,21 @@ public class NativePlayer implements HostListener, PipListener {
         return true;
     }
 
+    /** Voice search with the remote's mic (see VoiceSearch). */
+    @JavascriptInterface
+    public boolean voiceAvailable() {
+        return VoiceSearch.available(activity);
+    }
+
+    @JavascriptInterface
+    public void voiceSearch() {
+        main.post(new Runnable() {
+            public void run() {
+                VoiceSearch.start(activity, web);
+            }
+        });
+    }
+
     /** Android TV home screen: the Play next row (see WatchNext). */
     @JavascriptInterface
     public void watchNext(String json) {

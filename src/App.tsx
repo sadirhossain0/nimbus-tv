@@ -27,6 +27,7 @@ import { resolveAll, useTmdb } from "./tmdb";
 import { UpcomingPage } from "./Upcoming";
 import { PeekSheet } from "./Peek";
 import { focusFirst, installSpatialNav } from "./spatial";
+import { installVoiceKey } from "./voice";
 import { ACCENT, theme } from "./theme";
 import { back } from "./nav";
 import { isWebOS, leaveApp } from "./remote";
@@ -60,6 +61,7 @@ function boot() {
     installSpatialNav(() => back() || (isWebOS ? askToLeave() : leaveApp()));
     keepLocalServer();
     installPhoneRemote();
+    installVoiceKey();
     watchShared();
     watchShares();
     watchParty();
