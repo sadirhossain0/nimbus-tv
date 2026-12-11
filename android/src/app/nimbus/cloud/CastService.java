@@ -116,7 +116,7 @@ public class CastService extends Service {
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, CastService.class).setAction(STOP), flags);
         b.setContentTitle("Casting to " + device)
                 .setContentText("Nimbus TV keeps the film going while your phone is locked.")
-                .setSmallIcon(getApplicationInfo().icon)
+                .setSmallIcon(android.R.drawable.ic_media_play) // a plain status-bar shape (the launcher icon can show blank)
                 .setContentIntent(open)
                 .setOngoing(true)
                 .addAction(new Notification.Action.Builder(null, "Stop casting", stop).build());

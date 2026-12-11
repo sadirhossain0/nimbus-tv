@@ -273,6 +273,8 @@ final class VlcPlayer {
                 break;
             case MediaPlayer.Event.Playing:
                 buffering = false;
+                // Paused before playback had started (libVLC ignores that): pause now, so it doesn't play aloud.
+                if (!wantPlay) mp.pause();
                 break;
             case MediaPlayer.Event.LengthChanged:
                 length = e.getLengthChanged();

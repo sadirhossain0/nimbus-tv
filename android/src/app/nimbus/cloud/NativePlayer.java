@@ -133,13 +133,7 @@ public class NativePlayer implements HostListener, PipListener {
     /** Phones and tablets with the engine: not on a TV (it is the big screen). */
     @JavascriptInterface
     public boolean castAvailable() {
-        if (isTv()) return false;
-        try {
-            VlcPlayer.version();
-            return true;
-        } catch (Throwable e) {
-            return false;
-        }
+        return !isTv();
     }
 
     /** Look for Chromecasts / Google TVs on the Wi-Fi while the device list is open. */
@@ -178,6 +172,7 @@ public class NativePlayer implements HostListener, PipListener {
                 castName = cast.nameOf(r);
                 error = null;
                 if (surface != null) surface.setKeepScreenOn(false);
+                CastService.start(activity, castName); // started from this tap, while the app is in front
                 final int mine = ++session; // the old engine's updates stop
                 startEngine(at, null);
                 tick(mine);
@@ -402,9 +397,11 @@ public class NativePlayer implements HostListener, PipListener {
     // ---- player ---------------------------------------------------------------------------
 
     private void openNow(final String key, final long size, long startMs) {
-        org.videolan.libvlc.RendererItem keep = castTo; // the next episode goes to the same Chromecast
+        // The next episode goes to the same Chromecast, and the service keeps running (with the phone
+        // locked Android wouldn't let it start again).
+        org.videolan.libvlc.RendererItem keep = castTo;
         String keepName = castName;
-        release();
+        release(keep != null);
         castTo = keep;
         castName = keepName;
         final int mySession = ++session;
@@ -600,7 +597,6 @@ public class NativePlayer implements HostListener, PipListener {
             return;
         }
         if (castTo == null) activity.getSharedPreferences(ENGINE_PREFS, Context.MODE_PRIVATE).edit().putBoolean(key, true).apply();
-        else CastService.start(activity, castName);
         applySound();
         publish();
     }
@@ -722,11 +718,15 @@ public class NativePlayer implements HostListener, PipListener {
     }
 
     private void release() {
+        release(false);
+    }
+
+    private void release(boolean keepCasting) {
         session++;
         if (castTo != null) {
             castTo = null;
             castName = null;
-            CastService.stop(activity);
+            if (!keepCasting) CastService.stop(activity);
         }
         releaseSound();
         if (vlc != null) {
