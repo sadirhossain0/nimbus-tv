@@ -40,7 +40,8 @@ import { showUploadNotice, UploadNotice } from "./UploadLinksCard";
 import { SortDownloads } from "./SortScreen";
 import { installNativeBridge } from "./nativeMedia";
 import { installPhoneRemote } from "./phoneRemote";
-import { useAllTitles } from "./data";
+import { openFromHome, useWatchNext } from "./watchNext";
+import { useAllTitles, useTitles } from "./data";
 import { needsPick, useProfiles } from "./profiles";
 import { useKid } from "./kids";
 import { ProfileButton, WhoIsWatching } from "./ProfilesUI";
@@ -199,6 +200,15 @@ function Shell() {
   useAutoArt(titles, true);
   useAutoSkips(titles, true);
   useAutoSort(titles);
+  // Android TV home screen: the Play next row, for whoever is watching; choosing one plays it here.
+  const watching = useTitles();
+  useWatchNext(watching);
+  useEffect(() => openFromHome(watching), [watching]);
+  useEffect(() => {
+    const open = () => openFromHome(watching);
+    window.addEventListener("nimbus-open", open);
+    return () => window.removeEventListener("nimbus-open", open);
+  }, [watching]);
   // Trakt: synced when the app opens (once TMDB has matched some titles).
   const tmdbVersion = useTmdb((s) => s.version);
   useEffect(() => autoSyncTrakt(titles), [titles, tmdbVersion]);

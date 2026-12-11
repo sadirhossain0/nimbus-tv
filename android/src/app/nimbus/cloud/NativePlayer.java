@@ -118,6 +118,12 @@ public class NativePlayer implements HostListener, PipListener {
         return true;
     }
 
+    /** Android TV home screen: the Play next row (see WatchNext). */
+    @JavascriptInterface
+    public void watchNext(String json) {
+        WatchNext.sync(activity.getApplicationContext(), json);
+    }
+
     /** The built-in video engine's version (loads it, so a broken engine shows up here). */
     @JavascriptInterface
     public String engineVersion() {
