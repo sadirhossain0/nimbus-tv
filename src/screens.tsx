@@ -33,7 +33,7 @@ import { EpisodeWatchedButton, MarkWatchedButton } from "./Watched";
 import { go, back, replace } from "./nav";
 import { clearLocalProgress } from "./progress";
 import { ACCENT } from "./theme";
-import { Card, GUTTER, Hero, Img, ProgressLine, Row, progressOf, titleMeta } from "./ui";
+import { Card, GUTTER, Hero, Img, ProgressLine, Row, ROW_MAX, SeeAllCard, TitleGrid, progressOf, titleMeta } from "./ui";
 import { type SettingKey, settingDomId } from "./SearchScreen";
 import { openTitle } from "./Peek";
 import { CollectionRow, CollectionsRow } from "./Collections";
@@ -121,7 +121,8 @@ export function Home() {
           const list = byCat(c.key);
           return list.length ? (
             <Row key={c.key} title={c.label} testid={`row-${c.key}`}>
-              {list.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
+              {list.slice(0, ROW_MAX).map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
+              {list.length > ROW_MAX && <SeeAllCard count={list.length} onClick={() => go({ name: "browse", cat: c.key })} />}
             </Row>
           ) : null;
         })}
@@ -129,7 +130,8 @@ export function Home() {
         <GenreRows titles={titles.filter((t) => t.cat !== "unsorted")} />
         {unsorted.length > 0 && (
           <Row title="Unsorted · from your downloads" testid="row-unsorted">
-            {unsorted.map((t) => <Card key={t.id} title={t} onClick={() => go({ name: "title", id: t.id })} sub="Open to sort into Movies, TV Series or Anime" />)}
+            {unsorted.slice(0, ROW_MAX).map((t) => <Card key={t.id} title={t} onClick={() => go({ name: "title", id: t.id })} sub="Open to sort into Movies, TV Series or Anime" />)}
+            {unsorted.length > ROW_MAX && <SeeAllCard count={unsorted.length} onClick={() => go({ name: "browse", cat: "unsorted" })} />}
           </Row>
         )}
       </Box>
@@ -144,7 +146,7 @@ function SharedRows({ titles }: { titles: Title[] }) {
     <>
       {rows.map((r) => (
         <Row key={r.id} title={r.label} testid="row-shared">
-          {r.titles.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} progress={progressOf(nextUp(t).video)} />)}
+          {r.titles.slice(0, ROW_MAX).map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} progress={progressOf(nextUp(t).video)} />)}
         </Row>
       ))}
     </>
@@ -157,7 +159,7 @@ function MyListRow({ titles }: { titles: Title[] }) {
   if (!list.length) return null;
   return (
     <Row title="My List" testid="row-mylist">
-      {list.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} progress={progressOf(nextUp(t).video)} />)}
+      {list.slice(0, ROW_MAX).map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} progress={progressOf(nextUp(t).video)} />)}
     </Row>
   );
 }
@@ -169,7 +171,7 @@ function BecauseRows({ titles }: { titles: Title[] }) {
     <>
       {rows.map(({ seed, list }) => (
         <Row key={seed.id} title={`Because you watched ${seed.name}`} testid="row-because">
-          {list.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
+          {list.slice(0, ROW_MAX).map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
         </Row>
       ))}
     </>
@@ -240,9 +242,8 @@ export function Browse({ cat }: { cat: Cat }) {
       </Box>
       {cat === "unsorted" && <Box sx={{ mx: { xs: -2, md: "-4vw" } }}><SortBanner /></Box>}
       {list.length ? (
-        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(3, 1fr)", md: "repeat(auto-fill, minmax(260px, 1fr))" }, gap: { xs: 1.5, md: 2.5 } }}>
-          {list.map((t, i) => <Card key={t.id} title={t} width="100%" autofocus={i === 0} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
-        </Box>
+        <TitleGrid items={list} xs={2} sm={3} min={260} gap={[12, 20]} guess={230} key={sort}
+          render={(t, i) => <Card key={t.id} title={t} width="100%" autofocus={i === 0} onClick={() => openTitle(t)} sub={titleMeta(t)} />} />
       ) : (
         <Typography color="text.secondary" sx={{ mt: 6 }}>Nothing here yet.</Typography>
       )}

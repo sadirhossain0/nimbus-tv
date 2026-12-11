@@ -52,12 +52,16 @@ function best(from: DOMRect, dir: Dir, list: HTMLElement[], self: Element | null
 export function focusEl(el: HTMLElement | null) {
   if (!el) return;
   el.focus({ preventScroll: true });
-  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+  // Held-down arrows restart the smooth scroll on every press and it falls behind; once the
+  // focused item is off screen, jump to it instead.
+  const at = el.getBoundingClientRect();
+  const behavior: ScrollBehavior = at.bottom < 0 || at.top > innerHeight ? "auto" : "smooth";
+  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
   // Keep rows aligned the way TV apps do: the focused row slides into view with some context.
   const row = el.closest<HTMLElement>("[data-row]");
   if (row) {
     const r = row.getBoundingClientRect();
-    if (r.top < 70 || r.bottom > innerHeight - 20) row.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (r.top < 70 || r.bottom > innerHeight - 20) row.scrollIntoView({ block: "center", behavior });
   }
 }
 

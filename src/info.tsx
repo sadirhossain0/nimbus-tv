@@ -8,7 +8,7 @@ import { go } from "./nav";
 import { openTitle } from "./Peek";
 import { type Info, type Person, img, searchTmdb, setMatch, setTmdbKey, setTmdbOff, testKey, tmdbKey, tmdbOn, useInfo, useTmdb } from "./tmdb";
 import type { SearchResult } from "./tmdbMatch";
-import { Card, Row, titleMeta } from "./ui";
+import { Card, Row, ROW_MAX, titleMeta } from "./ui";
 
 /** "2010 · ★ 8.4 · Action, Science Fiction · 2h 28m" */
 export function infoLine(t: Title, info?: Info) {
@@ -163,7 +163,7 @@ export function GenreRows({ titles }: { titles: Title[] }) {
     <>
       {rows.map(([g, list]) => (
         <Row key={g} title={g} testid="row-genre">
-          {list.map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} />)}
+          {list.slice(0, ROW_MAX).map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} />)}
         </Row>
       ))}
     </>
