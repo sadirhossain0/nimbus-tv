@@ -13,6 +13,10 @@
       html, body { margin: 0; background: #0b0a10; color: #f4f2fb; }
       body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
       html.native-video, html.native-video body, html.native-video #root { background: transparent !important; }
+      /* Android picture in picture: only the film and its subtitles in the small window */
+      html.native-pip [data-testid=player] > :not([data-testid=native-subtitle]),
+      html.native-pip #root > :not(:has([data-testid=player])) { visibility: hidden !important; }
+      html.native-pip [data-testid=subtitle-text] { font-size: 13px !important; }
     </style>
   </head>
   <body>

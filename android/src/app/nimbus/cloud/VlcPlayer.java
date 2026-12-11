@@ -185,6 +185,11 @@ final class VlcPlayer {
         return audioSession;
     }
 
+    /** Playing, or about to (buffering after a press of Play). */
+    boolean wantsToPlay() {
+        return !closed && wantPlay && !ended;
+    }
+
     /** Fills in the same fields as ExoPlayer's state, so the page can't tell them apart. */
     void describe(JSONObject o) throws Exception {
         long p = closed ? pos : Math.max(0, mp.getTime());

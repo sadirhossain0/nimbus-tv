@@ -628,16 +628,31 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     setTimeout(() => setToast(""), 5000);
   };
 
-  // Picture in picture (web and Windows/Mac; the Android player doesn't offer it yet).
-  const canPip = !native && typeof document !== "undefined" && !!(document as any).pictureInPictureEnabled;
+  // Picture in picture: web and Windows/Mac through the browser; Android phones through the app's
+  // player (leaving the app while a film plays does it too). Not on TVs.
+  const canPip = native ? NativeMedia.pipAvailable() : typeof document !== "undefined" && !!(document as any).pictureInPictureEnabled;
   const togglePip = async () => {
     try {
+      if (native) return native.enterPip();
       if (document.pictureInPictureElement) await document.exitPictureInPicture();
       else await video.current?.requestPictureInPicture();
     } catch {
       /* not allowed right now */
     }
   };
+  useEffect(() => {
+    if (!native) return;
+    // In the small window only the picture and subtitles show.
+    const on = () => (setPip(true), document.documentElement.classList.add("native-pip"));
+    const off = () => (setPip(false), document.documentElement.classList.remove("native-pip"));
+    native.addEventListener("enterpictureinpicture", on);
+    native.addEventListener("leavepictureinpicture", off);
+    return () => {
+      native.removeEventListener("enterpictureinpicture", on);
+      native.removeEventListener("leavepictureinpicture", off);
+      document.documentElement.classList.remove("native-pip");
+    };
+  }, [native]);
   useEffect(() => {
     const el = video.current;
     if (!el) return;
