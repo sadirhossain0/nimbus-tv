@@ -10,6 +10,7 @@ import {
 } from "@mui/material";
 import { APP_NAME, APP_VERSION } from "@config";
 import { ReportCard } from "./ReportCard";
+import { HealthCard } from "./HealthCard";
 import { deleteForever, isShared, moveFiles, sync, useLibrary } from "@core/library";
 import { logout } from "@core/session";
 import { useSettings } from "@core/settings";
@@ -533,6 +534,7 @@ export function SettingsPage({ focus }: { focus?: string }) {
         <Button data-nav data-nav-autofocus variant="outlined" onClick={() => sync()} disabled={syncing}>{syncing ? "Syncing…" : "Sync now"}</Button>
         <Button data-nav color="error" variant="outlined" startIcon={<LogoutRounded />} onClick={() => { disconnectTrakt(); logout(); }}>{demo ? "Leave demo" : "Log out"}</Button>
       </Box>
+      <Box id={settingDomId("health")}><HealthCard /></Box>
       <Box id={settingDomId("profiles")}><ProfilesCard /></Box>
       <Box id={settingDomId("share")}><ShareCard /></Box>
       <Box id={settingDomId("shared")}><SharedWithYouCard /></Box>

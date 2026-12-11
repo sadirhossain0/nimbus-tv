@@ -10,7 +10,7 @@ import {
   LayersRounded,
   LinkRounded,
   SyncAltRounded,
-  AddRounded, AnimationRounded, AutoFixHighRounded, BackupRounded, CloudSyncRounded, CollectionsBookmarkRounded, DownloadDoneRounded, EventRounded, InfoOutlined, LiveTvRounded,
+  AddRounded, AnimationRounded, AutoFixHighRounded, BackupRounded, CloudSyncRounded, CollectionsBookmarkRounded, DownloadDoneRounded, EventRounded, InfoOutlined, LiveTvRounded, MonitorHeartRounded,
   LogoutRounded, MovieRounded, PaletteRounded, PlayCircleRounded, SearchRounded, SkipNextRounded, SmartToyRounded, SyncRounded,
   SystemUpdateRounded,
   PeopleRounded, SwitchAccountRounded,
@@ -44,7 +44,7 @@ const canJoin = () => !!useLibrary.getState().backend?.joinShare;
 // ---- settings and actions -------------------------------------------------------------------
 
 /** Settings cards: id `tv-setting-<key>` on the Settings page. */
-export type SettingKey = "account" | "profiles" | "share" | "shared" | "party" | "remote" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "subs" | "appearance" | "backup" | "updates" | "links" | "bot";
+export type SettingKey = "account" | "health" | "profiles" | "share" | "shared" | "party" | "remote" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "subs" | "appearance" | "backup" | "updates" | "links" | "bot";
 export const settingDomId = (k: SettingKey) => `tv-setting-${k}`;
 
 interface Item extends Entry {
@@ -64,6 +64,7 @@ const setting = (k: SettingKey, label: string, keywords: string[], icon: ReactNo
 
 const SETTINGS: Item[] = [
   setting("account", "Sign out", ["log out", "logout", "leave demo", "account", "switch account"], <LogoutRounded />),
+  setting("health", "Library health", ["health", "status", "connection", "telegram", "cache", "clear cache", "broken files", "missing parts"], <MonitorHeartRounded />),
   setting("player", "Video player", ["device player", "web player", "hevc", "mkv", "audio tracks"], <PlayCircleRounded />, nativePlayerExists),
   setting("skips", "Skip intro & credits", ["skip intro", "skip credits", "autoplay", "next episode", "play next"], <SkipNextRounded />),
   setting("sort", "Sorting downloads", ["auto sort", "organize", "unsorted", "file downloads"], <AutoFixHighRounded />),
