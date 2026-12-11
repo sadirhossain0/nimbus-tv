@@ -13,4 +13,7 @@ desktop/build/
 desktop/main.js
 desktop/preload.js
 desktop/adhoc-sign.cjs
+desktop/engine.js
+desktop/fetch-engine.cjs
+desktop/engine/
 webos/out/

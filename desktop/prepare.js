@@ -1,6 +1,6 @@
 // Gets the desktop app ready to run or package:
 //  - builds the web app (../dist) and copies it to www-tv/
-//  - takes the window shell (main.js, preload.js, adhoc-sign.cjs) from Nimbus (../nimbus/desktop,
+//  - takes the window shell (main.js, preload.js, engine.js, fetch-engine.cjs, adhoc-sign.cjs) from Nimbus (../nimbus/desktop,
 //    the git submodule), so both apps share one desktop shell; package.json says "nimbusFlavor": "tv"
 //  - keeps the version in step with ../package.json
 // NIMBUS_REBUILD=0 skips the web build when ../dist already exists.
@@ -22,7 +22,7 @@ if (!fs.existsSync(path.join(dist, "index.html")) || process.env.NIMBUS_REBUILD 
 const www = path.join(__dirname, "www-tv");
 fs.rmSync(www, { recursive: true, force: true });
 fs.cpSync(dist, www, { recursive: true });
-for (const f of ["main.js", "preload.js", "adhoc-sign.cjs"]) fs.copyFileSync(path.join(shell, f), path.join(__dirname, f));
+for (const f of ["main.js", "preload.js", "engine.js", "fetch-engine.cjs", "adhoc-sign.cjs"]) fs.copyFileSync(path.join(shell, f), path.join(__dirname, f));
 const pkgPath = path.join(__dirname, "package.json");
 const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
 if (pkg.version !== version) {
