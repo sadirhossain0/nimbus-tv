@@ -45,6 +45,8 @@ for f in libs/*; do
     *.aar)
       d="$B/libs/$name"; mkdir -p "$d"; unzip -q -o "$f" -d "$d"
       [ -f "$d/classes.jar" ] && LIB_JARS+=("$d/classes.jar")
+      # Native code (the FFmpeg sound decoder): into the APK's lib/<abi>/, for every kind of device.
+      if [ -d "$d/jni" ]; then mkdir -p "$B/native/lib" && cp -r "$d/jni/." "$B/native/lib/"; fi
       if [ -d "$d/res" ] && [ -n "$(ls -A "$d/res")" ]; then
         "$BT/aapt2" compile --dir "$d/res" -o "$B/libs/$name-res.zip"
         LIB_RES+=("$B/libs/$name-res.zip")
@@ -66,6 +68,8 @@ javac -nowarn -Xlint:none -source 8 -target 8 -bootclasspath "$JAR" -classpath "
 echo "4/6 Converting to Android bytecode"
 "$BT/d8" --release --min-api 24 --lib "$JAR" --output "$B/dex" $(find "$B/classes" -name '*.class') "${LIB_JARS[@]}"
 (cd "$B/dex" && zip -q ../unsigned.apk classes*.dex)
+# Stored uncompressed (zipalign -p page-aligns them), as Android prefers for native libraries.
+if [ -d "$B/native/lib" ]; then (cd "$B/native" && zip -q -0 -r ../unsigned.apk lib); fi
 
 echo "5/6 Aligning"
 "$BT/zipalign" -p -f 4 "$B/unsigned.apk" "$B/aligned.apk"
