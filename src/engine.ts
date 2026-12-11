@@ -106,8 +106,9 @@ async function bestFrame(v: HTMLVideoElement, times: number[], w: number) {
 export async function analyze(src: File | CloudFile, onProgress?: (p: number) => void, signal?: AbortSignal): Promise<EngineResult> {
   const local = src instanceof File;
   const url = local ? URL.createObjectURL(src) : streamUrl(src as CloudFile);
-  const v = await loadVideo(url);
+  let v: HTMLVideoElement | null = null;
   try {
+    v = await loadVideo(url);
     const d = v.duration;
     if (!isFinite(d) || d <= 0) throw new Error("Unknown video length");
     const out: EngineResult = { duration: d, width: v.videoWidth, height: v.videoHeight, sheets: [] };
@@ -143,8 +144,11 @@ export async function analyze(src: File | CloudFile, onProgress?: (p: number) =>
     out.tile = { tw, th, cols: COLS, rows: ROWS, iv, n };
     return out;
   } finally {
-    v.removeAttribute("src");
-    v.load();
+    // Also when the video never loaded: the file's address is let go either way.
+    if (v) {
+      v.removeAttribute("src");
+      v.load();
+    }
     if (local) URL.revokeObjectURL(url);
   }
 }
