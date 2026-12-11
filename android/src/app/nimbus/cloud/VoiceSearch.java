@@ -37,7 +37,8 @@ public class VoiceSearch extends Activity {
     /** Starts listening; the answer arrives on the page as a `nimbus-voice` event. */
     public static void start(Activity from, WebView web) {
         target = new WeakReference<>(web);
-        from.startActivity(new Intent(from, VoiceSearch.class));
+        // Not a "user leaving": that would put a playing film into picture-in-picture.
+        from.startActivity(new Intent(from, VoiceSearch.class).addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION));
     }
 
     @Override

@@ -109,6 +109,13 @@ public class NativePlayer implements HostListener, PipListener {
         // The phone remote (Settings → Phone remote) comes with Nimbus TV's native parts.
         remote = new RemoteBridge(activity, web);
         web.addJavascriptInterface(remote, "NimbusRemote");
+        // The remote's search key: Search in the app (listening, where the device can), not global search.
+        SearchKey.install(activity.getWindow(), new SearchKey.Handler() {
+            public boolean onSearchKey() {
+                NativePlayer.this.web.evaluateJavascript("window.dispatchEvent(new Event('nimbus-search-key'))", null);
+                return true;
+            }
+        });
     }
 
     // ---- called by the page -------------------------------------------------------------

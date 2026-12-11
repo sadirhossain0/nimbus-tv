@@ -5,6 +5,7 @@
  */
 import { create } from "zustand";
 import { current, go } from "./nav";
+import { isWebOS } from "./remote";
 
 const np = () => (window as any).NimbusPlayer;
 const WebSpeech = (): any => (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -12,12 +13,15 @@ const WebSpeech = (): any => (window as any).SpeechRecognition || (window as any
 const desktopApp = () => !!(window as any).NimbusDesktop;
 
 export function voiceAvailable(): boolean {
-  try {
-    if (np()?.voiceAvailable) return !!np().voiceAvailable();
-  } catch {
-    return false;
+  // Inside the Android app only its own recognizer counts (an older app without one: no button).
+  if (np()) {
+    try {
+      return !!np().voiceAvailable?.();
+    } catch {
+      return false;
+    }
   }
-  return !!WebSpeech() && !desktopApp();
+  return !!WebSpeech() && !desktopApp() && !isWebOS;
 }
 
 export type VoiceState = "idle" | "listening" | "error";
@@ -55,9 +59,11 @@ function done(text: string | undefined, error: string | undefined) {
 
 let web: any = null;
 let nativeWaiting = false;
+let nativeTimer: ReturnType<typeof setTimeout> | undefined;
 
 addEventListener("nimbus-voice", (e) => {
   nativeWaiting = false;
+  clearTimeout(nativeTimer);
   const d = (e as CustomEvent).detail || {};
   done(typeof d.text === "string" ? d.text : undefined, d.error);
 });
@@ -68,18 +74,18 @@ export function listen() {
     web?.abort?.();
     return;
   }
-  if (np()?.voiceSearch) {
-    if (nativeWaiting) return;
+  if (np()) {
+    if (!np().voiceSearch || nativeWaiting) return;
     nativeWaiting = true;
     // If the answer never comes (the app was restarted under it), don't block the next press.
-    setTimeout(() => (nativeWaiting = false), 60_000);
+    nativeTimer = setTimeout(() => (nativeWaiting = false), 60_000);
     // The system screen has its own "listening" look; the button just waits for the answer.
     useVoice.setState({ state: "idle", message: "" });
     np().voiceSearch();
     return;
   }
   const R = WebSpeech();
-  if (!R || desktopApp()) return done(undefined, "unavailable");
+  if (!R || desktopApp() || isWebOS) return done(undefined, "unavailable");
   const r = new R();
   web = r;
   r.lang = navigator.language || "en-US";
@@ -107,13 +113,21 @@ export function listen() {
 
 /**
  * The remote's search key (where the system lets the app have it): opens Search and listens.
- * Chrome reports it as "BrowserSearch".
+ * The page sees it as "BrowserSearch"; when it doesn't, the Android app passes it on as
+ * `nimbus-search-key` instead of opening the system's search.
  */
 export function installVoiceKey() {
+  const searchKey = () => {
+    if (current().name !== "search") go({ name: "search" });
+    if (voiceAvailable() && useVoice.getState().state !== "listening") listen();
+  };
   addEventListener("keydown", (e) => {
     if (e.key !== "BrowserSearch" || e.defaultPrevented) return;
     e.preventDefault();
-    if (current().name !== "search") go({ name: "search" });
-    if (voiceAvailable()) listen();
+    if (!e.repeat) searchKey(); // held down: once
   });
+  addEventListener("keyup", (e) => {
+    if (e.key === "BrowserSearch") e.preventDefault();
+  });
+  addEventListener("nimbus-search-key", searchKey);
 }

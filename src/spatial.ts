@@ -78,6 +78,11 @@ function atEnd(el: HTMLElement, dir: "left" | "right") {
   return dir === "left" ? el.selectionStart === 0 : el.selectionEnd === el.value.length;
 }
 
+function sameRow(a: DOMRect, b: DOMRect) {
+  const overlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+  return overlap > Math.min(a.height, b.height) / 2;
+}
+
 export function installSpatialNav(onBack: () => void) {
   document.addEventListener(
     "keydown",
@@ -95,7 +100,8 @@ export function installSpatialNav(onBack: () => void) {
       if (!dir) return;
       // In a text box Left/Right move the cursor, until it's at that end of the text: then they leave
       // the box (so the remote can reach a button beside it, like Search's mic).
-      if (typing && (dir === "left" || dir === "right") && !atEnd(t, dir)) return;
+      const sideways = typing && (dir === "left" || dir === "right");
+      if (sideways && !atEnd(t, dir)) return;
       if (t?.closest?.("[data-nav-keys]")) return; // the player handles its own arrows
       const list = candidates();
       const active = document.activeElement as HTMLElement | null;
@@ -107,6 +113,8 @@ export function installSpatialNav(onBack: () => void) {
       const hint = active.closest<HTMLElement>(`[data-nav-${dir}]`)?.getAttribute(`data-nav-${dir}`);
       const preferred = hint ? list.filter((el) => el.matches(hint)) : [];
       const next = (preferred.length ? best(active.getBoundingClientRect(), dir, preferred, active) : null) || best(active.getBoundingClientRect(), dir, list, active);
+      // Out of a text box sideways: only to something on the same row (a button beside it), never a jump.
+      if (next && sideways && !sameRow(active.getBoundingClientRect(), next.getBoundingClientRect())) return;
       if (next) {
         e.preventDefault();
         focusEl(next);
