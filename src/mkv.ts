@@ -342,3 +342,180 @@ export async function readMkvChapters(src: ByteSource): Promise<Chapter[]> {
   }
   return [];
 }
+
+// ---- titles written inside the file (what Plex reads besides the name) -------------------------
+
+export interface FileTitles {
+  /** The file's own title (MKV Info Title, MP4 ©nam): often "Show - 05" or the film's name. */
+  title?: string;
+  /** Show, season, episode and episode name, when tagged (MKV Tags, MP4 tvsh/tvsn/tves/tven). */
+  show?: string;
+  season?: number;
+  episode?: number;
+  episodeName?: string;
+  year?: number;
+}
+
+const TG = {
+  Info: 0x1549a966, Title: 0x7ba9, Tags: 0x1254c367, Tag: 0x7373, Targets: 0x63c0, TargetTypeValue: 0x68ca,
+  SimpleTag: 0x67c8, TagName: 0x45a3, TagString: 0x4487,
+};
+
+async function parseTags(r: Reader, pos: number, size: number, out: FileTitles) {
+  await each(r, pos, pos + size, async (id, d, s) => {
+    if (id !== TG.Tag) return;
+    let level = 50;
+    const tags: Record<string, string> = {};
+    await each(r, d, d + s, async (id2, d2, s2) => {
+      if (id2 === TG.Targets) {
+        await each(r, d2, d2 + s2, async (id3, d3, s3) => {
+          if (id3 === TG.TargetTypeValue) level = uint(await readBytes(r, d3, s3));
+        });
+      } else if (id2 === TG.SimpleTag) {
+        let name = "";
+        let value = "";
+        await each(r, d2, d2 + s2, async (id3, d3, s3) => {
+          if (id3 === TG.TagName) name = str(await readBytes(r, d3, s3)).trim().toUpperCase();
+          else if (id3 === TG.TagString) value = str(await readBytes(r, d3, s3)).trim();
+        });
+        if (name && value) tags[name] = value;
+      }
+    });
+    const num = (v?: string) => (v && /^\d{1,4}$/.test(v) ? Number(v) : undefined);
+    if (level >= 70) out.show ??= tags.TITLE;
+    else if (level === 60) out.season ??= num(tags.PART_NUMBER);
+    else {
+      out.episode ??= num(tags.PART_NUMBER);
+      if (tags.TITLE && out.show) out.episodeName ??= tags.TITLE;
+      out.year ??= num((tags.DATE_RELEASED || "").slice(0, 4));
+      // Some tools put the show on the episode's tag.
+      out.show ??= tags.SHOW || tags.COLLECTION;
+      if (tags.TITLE && !out.show) out.title ??= tags.TITLE;
+    }
+  });
+}
+
+/** Titles an MKV file carries: Info's Title, and the Tags (read through the SeekHead when at the end). */
+export async function readMkvTitles(src: ByteSource): Promise<FileTitles> {
+  const r = new Reader(src, 256 * 1024);
+  const out: FileTitles = {};
+  let segData = -1;
+  let segEnd = 0;
+  await each(r, 0, src.size, async (id, d, s) => {
+    if (id === ID.Segment) {
+      segData = d;
+      segEnd = Math.min(src.size, d + s);
+      return false;
+    }
+    if (id !== CH.EBML) return false;
+  });
+  if (segData < 0) return out;
+  const later: number[] = [];
+  let tagsDone = false;
+  await each(r, segData, segEnd, async (id, d, s) => {
+    if (id === TG.Info) {
+      await each(r, d, d + s, async (id2, d2, s2) => {
+        if (id2 === TG.Title) out.title = str(await readBytes(r, d2, s2)).trim() || undefined;
+      });
+    } else if (id === TG.Tags) {
+      await parseTags(r, d, s, out);
+      tagsDone = true;
+    } else if (id === CH.SeekHead) {
+      await each(r, d, d + s, async (id2, d2, s2) => {
+        if (id2 !== CH.Seek) return;
+        let sid = 0;
+        let spos = -1;
+        await each(r, d2, d2 + s2, async (id3, d3, s3) => {
+          if (id3 === CH.SeekID) sid = uint(await readBytes(r, d3, s3));
+          else if (id3 === CH.SeekPosition) spos = uint(await readBytes(r, d3, s3));
+        });
+        if (sid === TG.Tags && spos >= 0) later.push(segData + spos);
+      });
+    }
+    if (id === ID.Cluster) return false;
+  });
+  if (!tagsDone) {
+    for (const at of later) {
+      if (at <= 0 || at >= src.size) continue;
+      await each(r, at, Math.min(src.size, at + 16), async (id, d, s) => {
+        if (id === TG.Tags) await parseTags(r, d, Math.min(s, 1024 * 1024), out);
+        return false;
+      });
+    }
+  }
+  return out;
+}
+
+/** Titles an MP4/MOV carries (iTunes-style atoms in moov/udta/meta/ilst, or moov/udta/©nam). */
+export async function readMp4Titles(src: ByteSource): Promise<FileTitles> {
+  const out: FileTitles = {};
+  const fourcc = (b: Uint8Array) => String.fromCharCode(...b); // box types are bytes ("\u00a9nam"), not UTF-8
+  const read = async (pos: number, n: number) => new Uint8Array(await src.slice(pos, Math.min(src.size, pos + n)).arrayBuffer());
+  // Walk the top-level boxes with small reads to find moov (it can be before or after the video).
+  let pos = 0;
+  let moov: [number, number] | null = null;
+  for (let i = 0; i < 64 && pos + 8 <= src.size; i++) {
+    const h = await read(pos, 16);
+    if (h.length < 8) break;
+    const dv = new DataView(h.buffer, h.byteOffset, h.length);
+    let size = dv.getUint32(0);
+    const type = fourcc(h.subarray(4, 8));
+    let head = 8;
+    if (size === 1 && h.length >= 16) {
+      size = Number(dv.getBigUint64(8));
+      head = 16;
+    } else if (size === 0) size = src.size - pos;
+    if (size < head) break;
+    if (type === "moov") {
+      moov = [pos + head, Math.min(size - head, 8 * 1024 * 1024)];
+      break;
+    }
+    pos += size;
+  }
+  if (!moov) return out;
+  const box = await read(moov[0], moov[1]);
+  const dv = new DataView(box.buffer, box.byteOffset, box.length);
+  const kids = (from: number, to: number, fn: (type: string, d: number, e: number) => void) => {
+    let p = from;
+    while (p + 8 <= to) {
+      const size = dv.getUint32(p);
+      const type = fourcc(box.subarray(p + 4, p + 8));
+      if (size < 8 || p + size > to) break;
+      fn(type, p + 8, p + size);
+      p += size;
+    }
+  };
+  const dataOf = (d: number, e: number) => {
+    let v: Uint8Array | null = null;
+    kids(d, e, (t, dd, ee) => {
+      if (t === "data" && ee - dd >= 8) v = box.subarray(dd + 8, ee);
+    });
+    return v as Uint8Array | null;
+  };
+  const text = (b: Uint8Array | null) => (b ? str(b).trim() : "") || undefined;
+  const int = (b: Uint8Array | null) => (b && b.length ? b.reduce((v, x) => v * 256 + x, 0) : undefined);
+  const ilst = (d: number, e: number) => kids(d, e, (t, dd, ee) => {
+    const b = dataOf(dd, ee);
+    if (t === "©nam") out.title ??= text(b);
+    else if (t === "tvsh") out.show ??= text(b);
+    else if (t === "tven") out.episodeName ??= text(b);
+    else if (t === "tvsn") out.season ??= int(b);
+    else if (t === "tves") out.episode ??= int(b);
+    else if (t === "©day") out.year ??= Number(text(b)?.slice(0, 4)) || undefined;
+  });
+  kids(0, box.length, (t, d, e) => {
+    if (t !== "udta") return;
+    kids(d, e, (t2, d2, e2) => {
+      if (t2 === "meta") kids(d2 + 4, e2, (t3, d3, e3) => { if (t3 === "ilst") ilst(d3, e3); }); // meta has 4 bytes of version/flags
+      else if (t2 === "©nam" && e2 - d2 > 4) out.title ??= str(box.subarray(d2 + 4, e2)).trim() || undefined; // QuickTime style: size(2) lang(2) text
+    });
+  });
+  return out;
+}
+
+/** Titles inside a video file, by its kind (MKV/WebM or MP4/MOV); nothing for other kinds. */
+export async function readFileTitles(src: ByteSource, name: string): Promise<FileTitles> {
+  if (/\.(mkv|webm|mka)$/i.test(name)) return readMkvTitles(src);
+  if (/\.(mp4|m4v|mov)$/i.test(name)) return readMp4Titles(src);
+  return {};
+}

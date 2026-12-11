@@ -9,7 +9,8 @@
 import { addItem, moveFiles, sync, uploadSmall, useLibrary } from "@core/library";
 import { assemble, parseCaption } from "@core/meta";
 import { TelegramBackend } from "@core/telegramBackend";
-import type { CloudFile, FileMeta, MediaDetails, RawItem } from "@core/types";
+import { copyHint, registerCopyPlacer, resumeCopies } from "@core/chatCopy";
+import type { ChatTopic, CloudFile, FileMeta, MediaDetails, RawItem } from "@core/types";
 import { folderFor } from "./adder";
 import type { Cat } from "./model";
 import { isVideoName, parseName } from "./parse";
@@ -74,6 +75,13 @@ export async function findSources(): Promise<Source[]> {
 // Chats are read a page at a time (videos, and files that are videos, e.g. MKVs sent as files).
 const cursors = new Map<string, { video?: number; file?: number; seen: Map<string, ImportVideo> }>();
 
+/** A group's topics (General first), or none. */
+export async function sourceTopics(sourceId: string): Promise<ChatTopic[]> {
+  const b = useLibrary.getState().backend;
+  if (!sourceId.startsWith("chat:") || !b?.chatTopics) return [];
+  return b.chatTopics(sourceId.slice(5)).catch(() => []);
+}
+
 function sourceBackend(sourceId: string) {
   const b = useLibrary.getState().backend as TelegramBackend;
   if (sourceId === "saved") return new TelegramBackend(b.client, "saved");
@@ -88,8 +96,8 @@ const usable = (f: CloudFile) => {
 };
 
 /** Videos in a source, and how many can't be copied (split into parts). */
-export async function listVideos(sourceId: string, more = false): Promise<{ videos: ImportVideo[]; split: number; more?: boolean }> {
-  if (sourceId.startsWith("chat:")) return listChatVideos(sourceId.slice(5), more);
+export async function listVideos(sourceId: string, more = false, topic?: number): Promise<{ videos: ImportVideo[]; split: number; more?: boolean }> {
+  if (sourceId.startsWith("chat:")) return listChatVideos(sourceId.slice(5), more, topic);
   const items = sourceId === "demo" ? await demoItems() : await sourceBackend(sourceId).list();
   const vids = assemble(items).files.filter(isVideo);
   const mine = useLibrary.getState().files;
@@ -129,15 +137,16 @@ async function syncNow() {
   await sync();
 }
 
-async function listChatVideos(chatId: string, more: boolean) {
+async function listChatVideos(chatId: string, more: boolean, topic?: number) {
   const b = useLibrary.getState().backend;
   if (!b?.chatMedia) return { videos: [], split: 0 };
-  let c = cursors.get(chatId);
-  if (!c || !more) cursors.set(chatId, (c = { seen: new Map() }));
+  const ck = `${chatId}:${topic || 0}`;
+  let c = cursors.get(ck);
+  if (!c || !more) cursors.set(ck, (c = { seen: new Map() }));
   const mine = useLibrary.getState().files;
   const pages = await Promise.all((["video", "file"] as const).map(async (kind) => {
     if (more && c![kind] === undefined) return [];
-    const page = await b.chatMedia!(chatId, { kind, before: more ? c![kind] : undefined });
+    const page = await b.chatMedia!(chatId, { kind, before: more ? c![kind] : undefined, topic });
     c![kind] = page.next;
     return page.items;
   }));
@@ -301,3 +310,21 @@ async function demoCopy(videos: ImportVideo[]) {
   }
   db.close();
 }
+
+// "Import all" from a chat runs as a copy job (core/chatCopy): it keeps going after a restart. Each
+// video is filed like a picked one; with no show name, a group's topic names the show.
+registerCopyPlacer((job, f) => {
+  const place = (job.extra || {}) as Partial<Placement>;
+  const cat = place.cat || "movies";
+  const topicShow = job.perTopic && f.topic && f.topic !== 1 ? job.topics[f.topic] || "" : "";
+  const show = place.show || topicShow;
+  // A name that says nothing ("N-4294968973.mp4"), or no episode number for a show (even in a
+  // topic: which episode would it be?): to the inbox with where it came from, where the library
+  // scan works out what it is, rather than a made-up show or a guessed episode.
+  const p = parseName(f.name);
+  const nameless = !/[a-z]{3}/i.test(p.title.replace(/^[a-z]-/i, ""));
+  if ((!show && nameless) || (cat !== "movies" && p.episode === undefined)) return { p: "/Downloads", hn: copyHint(job, f) };
+  const { folder, md } = placeOf({ name: f.name }, { cat, show });
+  return { p: folder, md };
+});
+export { resumeCopies };

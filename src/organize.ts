@@ -20,6 +20,7 @@ import { useAdder } from "./adder";
 import type { Title, Video } from "./model";
 import { useNav } from "./nav";
 import { identify, isInbox, placeFor, settle, type Guess, type Search } from "./sortGuess";
+import { markScanned, scanFile, wasScanned } from "./libraryScan";
 import { searchTmdb, tmdbOn, useTmdb } from "./tmdb";
 
 export { identify, isInbox, settle, type Guess };
@@ -164,18 +165,31 @@ export async function sortStep(titles: Title[]) {
   const auto = useSortPref.getState().on;
   const fresh = (v: Video) => (failedAt.get(v.file.key) || 0) < Date.now() - 10 * 60_000;
   const ready = (v: Video) => { const g = guesses[v.file.key]; return !!g && settle(g, titles, matches).sure; };
+  // Not sure from its name: look inside the file once (also videos guessed before the scan existed).
+  const scanDue = (v: Video) => { const g = guesses[v.file.key]; return v.file.key in guesses && (!g || !g.sure) && !wasScanned(v.file.key); };
   const target =
     (auto && list.find((v) => fresh(v) && ready(v))) ||
-    list.find((v) => fresh(v) && (!(v.file.key in guesses) || (withTmdb && guesses[v.file.key] && !guesses[v.file.key]!.checked)));
+    list.find((v) => fresh(v) && (!(v.file.key in guesses) || (withTmdb && guesses[v.file.key] && !guesses[v.file.key]!.checked))) ||
+    list.find((v) => fresh(v) && scanDue(v));
   if (!target) return;
   working = true;
   useGuesses.setState({ busy: true });
   try {
     let g = guesses[target.file.key];
     if (g === undefined || (withTmdb && g && !g.checked)) {
-      g = await identify(target.file.name, withTmdb ? search : undefined);
+      // (Found inside the file before TMDB was on: looked at again the same way, now with TMDB.)
+      g = g?.via ? (await scanFile(target.file, withTmdb ? search : undefined)) ?? g : await identify(target.file.name, withTmdb ? search : undefined);
       if (g && withTmdb) g.checked = true;
       useGuesses.setState((s) => ({ guesses: { ...s.guesses, [target.file.key]: g ?? null } }));
+    }
+    if ((!g || !g.sure) && !wasScanned(target.file.key)) {
+      const found = await scanFile(target.file, withTmdb ? search : undefined);
+      markScanned(target.file.key);
+      if (found && (!g || found.sure || (!g.tm && found.tm))) {
+        if (withTmdb) found.checked = true;
+        g = found;
+        useGuesses.setState((s) => ({ guesses: { ...s.guesses, [target.file.key]: found } }));
+      }
     }
     if (g && auto && settle(g, titles, matches).sure) await fileVideo(target, g, titles, matches);
     backoff = 60_000;
