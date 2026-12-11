@@ -171,8 +171,10 @@ function press(key: string) {
 
 /** Puts text into a field the way typing would (React only notices it through the native setter). */
 function typeInto(el: HTMLInputElement | HTMLTextAreaElement, text: string) {
-  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-  Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, text);
+  const area = el instanceof HTMLTextAreaElement;
+  const proto = area ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  // A one-line box would silently drop line breaks and run the lines together; keep them apart.
+  Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, area ? text : text.replace(/\s*[\r\n]+\s*/g, " ").trim());
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
