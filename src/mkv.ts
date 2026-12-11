@@ -198,6 +198,7 @@ export async function readMkvSubtitles(blob: Blob, onProgress?: (p: number) => v
         const start = ((clusterTime + time) * scale) / 1e6;
         if (id.value === ID.Block) group = { track: tn.value, start, data };
         else {
+          finishGroup(); // a Block still waiting for its BlockGroup to end (another track's cue)
           group = { track: tn.value, start, data };
           finishGroup();
         }
