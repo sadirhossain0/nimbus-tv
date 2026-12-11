@@ -77,6 +77,7 @@ function friendly(e: any) {
 
 export function SignIn() {
   const [keys, setKeys] = useState<Keys | null>(findKeys);
+  const [ownKeys, setOwnKeys] = useState(false);
   const nimbus = useRef(nimbusLogin()).current;
   const [qr, setQr] = useState<string | null>(null);
   const [status, setStatus] = useState("");
@@ -104,7 +105,7 @@ export function SignIn() {
 
   // The QR sign-in runs as long as this screen is open; each code lasts about 30 s.
   useEffect(() => {
-    if (!keys || phone) return;
+    if (!keys || phone || ownKeys) return;
     let live = true;
     let twoStep: string | null = null;
     const client = makeClient(keys.apiId, keys.apiHash);
@@ -164,7 +165,7 @@ export function SignIn() {
       live = false;
       client.disconnect().catch(() => {});
     };
-  }, [keys, phone]);
+  }, [keys, phone, ownKeys]);
 
   if (phone) {
     return (
@@ -214,7 +215,7 @@ export function SignIn() {
         </Box>
 
         <Card sx={{ p: { xs: 3, md: 4 }, borderRadius: 5, bgcolor: "rgba(23,21,31,0.9)" }}>
-          {keys ? (
+          {keys && !ownKeys ? (
             <>
               <Typography variant="h5" sx={{ display: "flex", alignItems: "center", gap: 1 }}><QrCode2Rounded /> Scan to sign in</Typography>
               <Box sx={{ mt: 2.5, mx: "auto", width: "min(100%, 300px)", aspectRatio: "1", borderRadius: 3, bgcolor: "#fff", display: "grid", placeItems: "center", overflow: "hidden" }}>
@@ -222,18 +223,21 @@ export function SignIn() {
               </Box>
               <Typography sx={{ mt: 2.5 }}>On your phone, open <b>Telegram → Settings → Devices → Link Desktop Device</b> and point it at this code.</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>The code refreshes by itself. Nimbus TV gets its own sign-in, which you can end in Telegram any time.</Typography>
-              {/API ID/.test(error) && keys.from === "tv" && (
-                <Button data-nav sx={{ mt: 1.5 }} onClick={() => {
-                  localStorage.removeItem(`${NS}-api-id`);
-                  localStorage.removeItem(`${NS}-api-hash`);
-                  setError("");
-                  setQr(null);
-                  setKeys(findKeys());
-                }}>Enter different API keys</Button>
-              )}
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} data-testid="keys-source">
+                {KEY_SOURCE[keys.from]}{" "}
+                <Box component="button" data-nav data-testid="use-own-keys" onClick={() => setOwnKeys(true)}
+                  sx={{ all: "unset", cursor: "pointer", color: "#fff", textDecoration: "underline", "&:focus-visible": { outline: "2px solid #fff", outlineOffset: 2 } }}>
+                  {keys.from === "tv" ? "Enter different ones" : "Use my own"}
+                </Box>
+              </Typography>
             </>
           ) : (
-            <KeysForm onSave={(k) => setKeys(k)} />
+            <KeysForm onCancel={keys ? () => setOwnKeys(false) : undefined} onSave={(k) => {
+              setError("");
+              setQr(null);
+              setOwnKeys(false);
+              setKeys(k);
+            }} />
           )}
         </Card>
       </Box>
@@ -254,7 +258,14 @@ export function SignIn() {
   );
 }
 
-function KeysForm({ onSave }: { onSave: (k: Keys) => void }) {
+/** Which API ID the QR sign-in uses, said plainly (the user's own always wins over the others). */
+const KEY_SOURCE: Record<Keys["from"], string> = {
+  tv: "Signing in with the API ID you entered on this device.",
+  build: "Signing in with the API ID built into this copy of Nimbus TV.",
+  nimbus: "Signing in with the API ID from your Nimbus app on this device.",
+};
+
+function KeysForm({ onSave, onCancel }: { onSave: (k: Keys) => void; onCancel?: () => void }) {
   const [id, setId] = useState("");
   const [hash, setHash] = useState("");
   const ok = /^\d+$/.test(id) && hash.trim().length >= 20;
@@ -272,6 +283,7 @@ function KeysForm({ onSave }: { onSave: (k: Keys) => void }) {
         localStorage.setItem(`${NS}-api-hash`, hash.trim());
         onSave({ apiId: Number(id), apiHash: hash.trim(), from: "tv" });
       }}>Show QR code</Button>
+      {onCancel && <Button data-nav sx={{ ml: 1 }} onClick={onCancel}>Cancel</Button>}
     </>
   );
 }
