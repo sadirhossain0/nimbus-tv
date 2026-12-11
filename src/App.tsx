@@ -29,7 +29,8 @@ import { PeekSheet } from "./Peek";
 import { focusFirst, installSpatialNav } from "./spatial";
 import { ACCENT, theme } from "./theme";
 import { back } from "./nav";
-import { leaveApp } from "./remote";
+import { isWebOS, leaveApp } from "./remote";
+import { askToLeave, ExitPrompt, keepLocalServer } from "./webos";
 import { useWide } from "./ui";
 import { useAutoArt } from "./autoart";
 import { useAutoSkips } from "./autoskips";
@@ -54,7 +55,9 @@ function boot() {
   return (bootPromise ||= (async () => {
     installHistory();
     installNativeBridge();
-    installSpatialNav(() => back() || leaveApp());
+    // LG asks apps to confirm before Back leaves them.
+    installSpatialNav(() => back() || (isWebOS ? askToLeave() : leaveApp()));
+    keepLocalServer();
     installPhoneRemote();
     watchShared();
     watchShares();
@@ -229,6 +232,7 @@ function Shell() {
       <PeekSheet />
       <UploadNotice />
       {!player && <PartyBar />}
+      <ExitPrompt />
     </Box>
   );
 }

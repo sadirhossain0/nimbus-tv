@@ -1,0 +1,51 @@
+# Builds the LG TV package the way a release does (the whole app inside, served by the package's
+# own service) and tries it in a browser: the launcher starts the service, a film streams through
+# the service worker, Back asks before leaving, and the app opens with the server stopped.
+# It can't stand in for a real LG TV; the package is kept as an artifact to install on one.
+name: LG package test
+
+on:
+  pull_request:
+    paths:
+      - "webos/**"
+      - "src/webos.tsx"
+      - "src/remote.ts"
+      - "nimbus"
+      - ".github/workflows/webos-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  webos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Build the package
+        run: |
+          npm ci
+          npm run build
+          bash webos/build-ipk.sh
+      - name: The service is plain ES5 (webOS 1-4 run Node.js 0.10 / 0.12)
+        run: npx --yes eslint@8.57.0 --no-eslintrc --env node --parser-options=ecmaVersion:5 webos/service/service.js webos/service/server.js
+      - name: Try it
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          npm install --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+          mkdir -p pkg shots
+          (cd pkg && ar x ../webos/out/Nimbus-TV-*.ipk && tar xzf data.tar.gz)
+          test -f pkg/usr/palm/services/io.github.sadirhossain0.nimbustv.server/www/index.html
+          ffmpeg -loglevel error -f lavfi -i testsrc=duration=20:size=640x360:rate=25 -c:v libx264 -pix_fmt yuv420p -movflags +faststart Plain.Film.2001.mp4
+          SHOTS=shots node webos/package-test.cjs pkg Plain.Film.2001.mp4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lg-package
+          path: |
+            webos/out/*.ipk
+            shots/*.png

@@ -1,0 +1,86 @@
+// Tries the LG package the way a TV runs it: the launcher (a file:// page) asks the package's service
+// to start, the app opens from http://127.0.0.1:47917, its service worker streams a film, Back asks
+// "Exit Nimbus TV?", and the app still opens once the server has stopped.
+// The service's server.js runs here under Node; LG's own service glue (webos-service) can't, so the
+// launcher's call to the service is answered by starting server.js directly.
+// Usage: node webos/package-test.cjs <unpacked .ipk folder> <a small .mp4>
+const { chromium } = require("playwright");
+const path = require("path");
+const ID = "io.github.sadirhossain0.nimbustv";
+const P = path.resolve(process.argv[2], "usr/palm");
+const SAMPLE = path.resolve(process.argv[3]);
+const SHOTS = process.env.SHOTS || require("os").tmpdir();
+const srv = require(path.join(P, "services", ID + ".server", "server.js"));
+const www = path.join(P, "services", ID + ".server", "www");
+let server = null, ok = 0, bad = 0;
+const check = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); c ? ok++ : bad++; };
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, userAgent: "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 Chrome/94.0 Safari/537.36 WebAppManager" });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on("pageerror", (e) => errs.push(String(e)));
+  await page.route("**/webOSTV.js", (r) => r.fulfill({ body: "", contentType: "text/javascript" }));
+  await page.exposeFunction("nodeStart", () => new Promise((res) => {
+    if (server) return res({ returnValue: true });
+    srv.start(www, null, (err, s) => { server = s; res(err ? { returnValue: false, errorText: err.code } : { returnValue: true }); });
+  }));
+  await page.addInitScript(() => {
+    if (location.protocol !== "file:") return;
+    window.webOS = { platformBack() { window.__back = 1; }, service: { request(uri, o) {
+      window.__uri = uri + o.method;
+      window.nodeStart().then((r) => (r.returnValue ? o.onSuccess(r) : o.onFailure(r)));
+    } } };
+  });
+  await page.goto("file://" + path.join(P, "applications", ID, "index.html"));
+  await page.waitForURL("http://127.0.0.1:47917/?webos=1", { timeout: 20000 });
+  check(true, "launcher started the service and opened the app on 127.0.0.1:47917");
+  await page.getByTestId("demo-button").click({ timeout: 30000 });
+  await page.waitForTimeout(4000);
+  const sw = await page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return !!r?.active; });
+  check(sw, "service worker installed on the local origin");
+  await page.reload();
+  await page.waitForTimeout(3000);
+  const ctl = await page.evaluate(() => !!navigator.serviceWorker.controller);
+  check(ctl, "service worker controls the page after reload");
+  // Add a small film through the app's own Add screen, then play it.
+  await page.getByText("Add", { exact: true }).first().click();
+  await page.getByTestId("add-cat-movies").click();
+  await page.getByTestId("add-input").setInputFiles(SAMPLE);
+  await page.getByTestId("add-start").click();
+  await page.waitForTimeout(12000);
+  await page.screenshot({ path: path.join(SHOTS, "after-upload.png") });
+  await page.getByText("Movies", { exact: true }).first().click();
+  await page.waitForTimeout(2000);
+  await page.getByText(/Plain Film/i).first().click();
+  await page.waitForTimeout(2000);
+  const play = page.getByRole("button", { name: /^(Play|Resume)/ }).first();
+  if (await play.count()) await play.click();
+  await page.waitForTimeout(8000);
+  const v = await page.evaluate(() => { const v = document.querySelector("video"); return v ? { t: v.currentTime, src: v.currentSrc, err: v.error && v.error.code } : null; });
+  console.log("video:", JSON.stringify(v));
+  check(!!v && v.t > 0.5 && v.src.includes("/__stream/"), "a video streams through the service worker");
+  await page.screenshot({ path: path.join(SHOTS, "playing.png") });
+  // Back on the first screen asks before leaving (LG's rule); Cancel keeps the app open.
+  await page.evaluate(() => history.length);
+  const back = () => page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "GoBack", keyCode: 461, bubbles: true })));
+  await page.goto("http://127.0.0.1:47917/?webos=1");
+  await page.waitForTimeout(3000);
+  for (let i = 0; i < 4 && !(await page.getByTestId("exit-prompt").count()); i++) { await back(); await page.waitForTimeout(700); }
+  check(await page.getByText("Exit Nimbus TV?").isVisible(), "Back on the first screen asks \"Exit Nimbus TV?\"");
+  await page.screenshot({ path: path.join(SHOTS, "exit.png") });
+  await page.getByTestId("exit-cancel").click();
+  await page.waitForTimeout(800);
+  check(!(await page.getByText("Exit Nimbus TV?").isVisible()), "Cancel keeps the app open");
+  // Server gone (TV stopped the service): the app still opens from the cache.
+  await new Promise((r) => server.close(r));
+  await page.goto("http://127.0.0.1:47917/?webos=1").catch((e) => console.log("nav", e.message));
+  await page.waitForTimeout(4000);
+  const up = await page.evaluate(() => document.body.innerText.length > 50);
+  check(up, "app opens with the server stopped (cached by the service worker)");
+  await page.screenshot({ path: path.join(SHOTS, "offline.png") });
+  check(errs.length === 0, "no page errors" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));
+  await browser.close();
+  console.log(`${ok}/${ok + bad} passed`);
+  process.exit(bad ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -159,10 +159,23 @@ jobs:
     needs: version
     if: needs.version.outputs.exists == 'false'
     runs-on: ubuntu-latest
+    env:
+      VITE_TG_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+      VITE_TG_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+      VITE_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+      VITE_TRAKT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+      VITE_OPENSUBTITLES_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
     steps:
       - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      # The whole app goes inside the package (it no longer opens the website).
       - name: Build the LG webOS package
-        run: bash webos/build-ipk.sh
+        run: |
+          npm ci
+          npm run build
+          bash webos/build-ipk.sh
       - uses: actions/upload-artifact@v4
         with: { name: webos, path: webos/out/*.ipk }
 

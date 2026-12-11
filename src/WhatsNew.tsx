@@ -5,7 +5,8 @@
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from "@mui/material";
 import { APP_NAME, APP_VERSION } from "@config";
 import { noteBlocks, type Inline } from "@core/releaseNotes";
-import { dismissUpdate, installUpdate, updateLabel, useUpdates, type Change } from "@core/updates";
+import { dismissUpdate, updateLabel, useUpdates, type Change } from "@core/updates";
+import { installUpdateHere } from "./webos";
 import { closeWhatsNew, currentNotes, takeWhatsNew, useWhatsNew, showWhatsNew } from "@core/whatsNew";
 import { useEffect, useState } from "react";
 
@@ -80,7 +81,7 @@ export function WhatsNewDialog() {
           <>
             <Button data-nav data-testid="skip-version" color="inherit" onClick={() => { dismissUpdate(offer.version); closeWhatsNew(); }}>Skip this version</Button>
             <Button data-nav onClick={closeWhatsNew}>Not now</Button>
-            <Button data-nav data-nav-autofocus autoFocus data-testid="whats-new-update" variant="contained" onClick={async () => setMsg(await installUpdate(offer))} disabled={u.progress !== null}>{updateLabel(u.progress)}</Button>
+            <Button data-nav data-nav-autofocus autoFocus data-testid="whats-new-update" variant="contained" onClick={async () => setMsg(await installUpdateHere(offer))} disabled={u.progress !== null}>{updateLabel(u.progress)}</Button>
           </>
         ) : (
           <Button data-nav data-nav-autofocus autoFocus data-testid="whats-new-ok" variant="contained" onClick={closeWhatsNew}>Got it</Button>

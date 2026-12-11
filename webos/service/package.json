@@ -1,0 +1,7 @@
+{
+  "name": "io.github.sadirhossain0.nimbustv.server",
+  "version": "1.0.0",
+  "description": "Serves Nimbus TV from inside the package",
+  "main": "service.js",
+  "private": true
+}
