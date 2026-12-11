@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
+import java.util.regex.Pattern;
 
 /**
  * The phone remote's little web server, while it's switched on in Nimbus TV's Settings. A phone on
@@ -29,6 +30,10 @@ import java.util.concurrent.Semaphore;
  *   GET  /<code>         the remote page
  *   GET  /<code>/events  what's on screen, as server-sent events
  *   POST /<code>/cmd     a command (JSON, at most 4 KB), handed to the app, which checks it
+ *
+ * On top of the pairing code: requests must be addressed to an IP or localhost (no DNS rebinding),
+ * a command posted by another web page is refused (Origin), commands are rate-limited per phone,
+ * and an address that keeps asking for wrong paths is shut out for a while.
  *
  * Plain java.net, no Android classes, so it runs (and is tested) on any Java.
  */
@@ -46,6 +51,21 @@ public final class RemoteServer {
     private static final Charset LATIN1 = Charset.forName("ISO-8859-1");
     private static final String HEAD = "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n";
     private static final int MAX_STREAMS = 8;
+    private static final Pattern HOST = Pattern.compile("^(\\d{1,3}(\\.\\d{1,3}){3}|localhost|\\[[0-9a-fA-F:.]+\\])(:\\d{1,5})?$");
+    static final int MISSES = 20; // wrong paths before an address is shut out
+    static final long BLOCK_MS = 10 * 60 * 1000L;
+    static final double BURST = 40; // commands at once…
+    static final double RATE = 20; // …then this many a second
+
+    /** Per address: wrong paths so far, shut out until, and the rate limit's bucket. */
+    private static final class Seen {
+        int misses;
+        long until;
+        double tokens = BURST;
+        long at = System.currentTimeMillis();
+    }
+
+    private final ConcurrentHashMap<String, Seen> seen = new ConcurrentHashMap<String, Seen>();
 
     private final Host host;
     private final String base;
@@ -181,23 +201,48 @@ public final class RemoteServer {
             int q = path.indexOf('?');
             if (q >= 0) path = path.substring(0, q);
             int length = 0;
+            String hostHeader = "";
+            String origin = null;
             for (int i = 0; i < 100; i++) {
                 String h = readLine(in);
                 if (h == null || h.isEmpty()) break;
                 int c = h.indexOf(':');
-                if (c > 0 && h.substring(0, c).trim().equalsIgnoreCase("content-length")) {
+                if (c <= 0) continue;
+                String name = h.substring(0, c).trim();
+                String value = h.substring(c + 1).trim();
+                if (name.equalsIgnoreCase("content-length")) {
                     try {
-                        length = Integer.parseInt(h.substring(c + 1).trim());
+                        length = Integer.parseInt(value);
                     } catch (NumberFormatException e) {
                         length = -1;
                     }
+                } else if (name.equalsIgnoreCase("host")) hostHeader = value;
+                else if (name.equalsIgnoreCase("origin")) origin = value;
+            }
+            Seen who = who(sock);
+            synchronized (who) {
+                if (who.until > System.currentTimeMillis()) {
+                    respond(out, "429 Too Many Requests", null, null);
+                    return;
                 }
+            }
+            if (!HOST.matcher(hostHeader).matches()) {
+                respond(out, "403 Forbidden", null, null);
+                return;
             }
             if (method.equals("GET") && (path.equals(base) || path.equals(base + "/"))) {
                 respond(out, "200 OK", "text/html; charset=utf-8", host.page());
             } else if (method.equals("GET") && path.equals(base + "/events")) {
                 stream(sock, in, out);
             } else if (method.equals("POST") && path.equals(base + "/cmd")) {
+                if (origin != null && !origin.equals("http://" + hostHeader)) {
+                    respond(out, "403 Forbidden", null, null);
+                    return;
+                }
+                if (!take(who)) {
+                    respond(out, "429 Too Many Requests", null, null);
+                    return;
+                }
                 if (length < 0 || length > 4096) {
                     respond(out, "413 Payload Too Large", null, null);
                     return;
@@ -206,10 +251,39 @@ public final class RemoteServer {
                 respond(out, "204 No Content", null, null);
                 if (running) host.command(new String(body, UTF8));
             } else {
+                synchronized (who) {
+                    if (++who.misses >= MISSES) {
+                        who.until = System.currentTimeMillis() + BLOCK_MS;
+                        who.misses = 0;
+                    }
+                }
                 respond(out, "404 Not Found", null, null);
             }
         } catch (IOException ignored) {
             // the phone went away
+        }
+    }
+
+    private Seen who(Socket sock) {
+        InetAddress a = sock.getInetAddress();
+        String ip = a == null ? "?" : a.getHostAddress();
+        if (seen.size() > 1000) seen.clear();
+        Seen g = seen.get(ip);
+        if (g != null) return g;
+        Seen fresh = new Seen();
+        Seen prev = seen.putIfAbsent(ip, fresh);
+        return prev != null ? prev : fresh;
+    }
+
+    /** One command's worth of the rate limit; false when this phone is sending too fast. */
+    private static boolean take(Seen g) {
+        synchronized (g) {
+            long now = System.currentTimeMillis();
+            g.tokens = Math.min(BURST, g.tokens + (now - g.at) / 1000.0 * RATE);
+            g.at = now;
+            if (g.tokens < 1) return false;
+            g.tokens -= 1;
+            return true;
         }
     }
 
