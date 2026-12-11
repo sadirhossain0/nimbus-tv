@@ -9,7 +9,7 @@
 import { addItem, moveFiles, sync, uploadSmall, useLibrary } from "@core/library";
 import { assemble, parseCaption } from "@core/meta";
 import { TelegramBackend } from "@core/telegramBackend";
-import { registerCopyPlacer, resumeCopies } from "@core/chatCopy";
+import { copyHint, registerCopyPlacer, resumeCopies } from "@core/chatCopy";
 import type { ChatTopic, CloudFile, FileMeta, MediaDetails, RawItem } from "@core/types";
 import { folderFor } from "./adder";
 import type { Cat } from "./model";
@@ -318,10 +318,12 @@ registerCopyPlacer((job, f) => {
   const cat = place.cat || "movies";
   const topicShow = job.perTopic && f.topic && f.topic !== 1 ? job.topics[f.topic] || "" : "";
   const show = place.show || topicShow;
-  // A name that says nothing ("N-4294968973.mp4", no episode for a show): to the inbox, where
-  // sorting identifies it, rather than a made-up show per file.
+  // A name that says nothing ("N-4294968973.mp4"), or no episode number for a show (even in a
+  // topic: which episode would it be?): to the inbox with where it came from, where the library
+  // scan works out what it is, rather than a made-up show or a guessed episode.
   const p = parseName(f.name);
-  if (!show && (!/[a-z]{3}/i.test(p.title.replace(/^[a-z]-/i, "")) || (cat !== "movies" && p.episode === undefined))) return { p: "/Downloads" };
+  const nameless = !/[a-z]{3}/i.test(p.title.replace(/^[a-z]-/i, ""));
+  if ((!show && nameless) || (cat !== "movies" && p.episode === undefined)) return { p: "/Downloads", hn: copyHint(job, f) };
   const { folder, md } = placeOf({ name: f.name }, { cat, show });
   return { p: folder, md };
 });
