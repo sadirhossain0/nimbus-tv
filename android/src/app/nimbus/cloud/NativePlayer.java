@@ -72,6 +72,10 @@ public class NativePlayer implements HostListener, PipListener {
     private String fileKey;
     private long fileSize;
     private boolean engineTried; // one switch per open
+    // Casting (phones): the device the film plays on, through the engine; null when playing here.
+    private Cast cast;
+    private org.videolan.libvlc.RendererItem castTo;
+    private String castName;
     private String exoSaw; // what ExoPlayer found wrong, for the error if the engine fails too
     private static final String ENGINE_PREFS = "nimbus-engine";
     private FrameLayout frame; // black, fills the screen; the picture sits centred in it
@@ -109,6 +113,12 @@ public class NativePlayer implements HostListener, PipListener {
         // The phone remote (Settings → Phone remote) comes with Nimbus TV's native parts.
         remote = new RemoteBridge(activity, web);
         web.addJavascriptInterface(remote, "NimbusRemote");
+        // The "Stop casting" button in the notification.
+        CastService.onStop = new Runnable() {
+            public void run() {
+                castStop();
+            }
+        };
     }
 
     // ---- called by the page -------------------------------------------------------------
@@ -116,6 +126,112 @@ public class NativePlayer implements HostListener, PipListener {
     @JavascriptInterface
     public boolean available() {
         return true;
+    }
+
+    // ---- casting (phones) -----------------------------------------------------------------
+
+    /** Phones and tablets with the engine: not on a TV (it is the big screen). */
+    @JavascriptInterface
+    public boolean castAvailable() {
+        if (isTv()) return false;
+        try {
+            VlcPlayer.version();
+            return true;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    /** Look for Chromecasts / Google TVs on the Wi-Fi while the device list is open. */
+    @JavascriptInterface
+    public void castScan(final boolean on) {
+        main.post(new Runnable() {
+            public void run() {
+                try {
+                    if (cast == null) cast = new Cast(activity);
+                    cast.scan(on);
+                } catch (Throwable ignored) {
+                    // the engine couldn't start: the list stays empty
+                }
+            }
+        });
+    }
+
+    /** [{id, name, type}] found so far. */
+    @JavascriptInterface
+    public String castDevices() {
+        Cast c = cast;
+        return c == null ? "[]" : c.devices();
+    }
+
+    /** Move what's playing to that device, from where it is now. */
+    @JavascriptInterface
+    public void castStart(final String id) {
+        main.post(new Runnable() {
+            public void run() {
+                if (cast == null || frame == null || fileKey == null) return;
+                org.videolan.libvlc.RendererItem r = cast.device(id);
+                if (r == null) return;
+                long at = position();
+                releaseEngines();
+                castTo = r;
+                castName = cast.nameOf(r);
+                error = null;
+                if (surface != null) surface.setKeepScreenOn(false);
+                final int mine = ++session; // the old engine's updates stop
+                startEngine(at, null);
+                tick(mine);
+            }
+        });
+    }
+
+    /** Back to playing here, paused where the cast was. */
+    @JavascriptInterface
+    public void castStop() {
+        main.post(new Runnable() {
+            public void run() {
+                if (castTo == null) return;
+                long at = position();
+                String key = fileKey;
+                long size = fileSize;
+                releaseEngines();
+                castTo = null;
+                castName = null;
+                CastService.stop(activity);
+                if (key == null) return;
+                openNow(key, size, at);
+                if (vlc != null) vlc.pause();
+                if (player != null) player.pause();
+                publish();
+            }
+        });
+    }
+
+    /** Where playback is, in ms. Main thread. */
+    private long position() {
+        if (player != null) return Math.max(0, player.getCurrentPosition());
+        if (vlc != null) {
+            try {
+                JSONObject o = new JSONObject();
+                vlc.describe(o);
+                return Math.max(0, (long) (o.optDouble("pos", 0) * 1000));
+            } catch (Exception ignored) {
+            }
+        }
+        return 0;
+    }
+
+    /** Stops the engines but keeps the player's screen. */
+    private void releaseEngines() {
+        releaseSound();
+        if (vlc != null) {
+            vlc.release();
+            vlc = null;
+        }
+        if (player != null) {
+            player.release();
+            player = null;
+        }
     }
 
     /** Android TV home screen: the Play next row (see WatchNext). */
@@ -286,7 +402,11 @@ public class NativePlayer implements HostListener, PipListener {
     // ---- player ---------------------------------------------------------------------------
 
     private void openNow(final String key, final long size, long startMs) {
+        org.videolan.libvlc.RendererItem keep = castTo; // the next episode goes to the same Chromecast
+        String keepName = castName;
         release();
+        castTo = keep;
+        castName = keepName;
         final int mySession = ++session;
         error = null;
         aspect = 0f;
@@ -295,7 +415,7 @@ public class NativePlayer implements HostListener, PipListener {
         frame.setFocusable(false);
         surface = new SurfaceView(activity);
         surface.setFocusable(false);
-        surface.setKeepScreenOn(true);
+        surface.setKeepScreenOn(castTo == null); // casting: the phone may sleep
         frame.addView(surface, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
         frame.addOnLayoutChangeListener(relayout);
         root.addView(frame, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -305,8 +425,8 @@ public class NativePlayer implements HostListener, PipListener {
         fileSize = size;
         engineTried = false;
         exoSaw = null;
-        // A file that needed the engine before starts with it.
-        if (activity.getSharedPreferences(ENGINE_PREFS, Context.MODE_PRIVATE).getBoolean(key, false)) {
+        // A file that needed the engine before starts with it; so does everything while casting.
+        if (castTo != null || activity.getSharedPreferences(ENGINE_PREFS, Context.MODE_PRIVATE).getBoolean(key, false)) {
             startEngine(startMs, null);
             tick(mySession);
             return;
@@ -462,20 +582,25 @@ public class NativePlayer implements HostListener, PipListener {
                     main.post(new Runnable() {
                         public void run() {
                             if (mySession != session) return;
-                            forgetEngine(key);
-                            error = exoSaw != null ? exoSaw : engineWhy;
+                            if (castTo != null) {
+                                error = castName + " couldn't play this file, or the connection to it was lost.";
+                            } else {
+                                forgetEngine(key);
+                                error = exoSaw != null ? exoSaw : engineWhy;
+                            }
                             publish();
                         }
                     });
                 }
-            });
+            }, castTo != null ? cast.vlc() : null, castTo);
         } catch (IOException e) {
             vlc = null;
             error = (exoSaw != null ? exoSaw + "; " : "") + e.getMessage();
             publish();
             return;
         }
-        activity.getSharedPreferences(ENGINE_PREFS, Context.MODE_PRIVATE).edit().putBoolean(key, true).apply();
+        if (castTo == null) activity.getSharedPreferences(ENGINE_PREFS, Context.MODE_PRIVATE).edit().putBoolean(key, true).apply();
+        else CastService.start(activity, castName);
         applySound();
         publish();
     }
@@ -501,6 +626,7 @@ public class NativePlayer implements HostListener, PipListener {
                 o.put("open", true);
                 vlc.describe(o);
                 o.put("pip", inPip);
+                if (castName != null) o.put("cast", castName);
                 if (error != null) o.put("error", error);
                 state = o.toString();
             } catch (Exception ignored) {
@@ -597,6 +723,11 @@ public class NativePlayer implements HostListener, PipListener {
 
     private void release() {
         session++;
+        if (castTo != null) {
+            castTo = null;
+            castName = null;
+            CastService.stop(activity);
+        }
         releaseSound();
         if (vlc != null) {
             vlc.release();
@@ -684,6 +815,7 @@ public class NativePlayer implements HostListener, PipListener {
             public void run() {
                 // In the small window the film keeps playing; it stops when the app is really left.
                 if (android.os.Build.VERSION.SDK_INT >= 24 && activity.isInPictureInPictureMode()) return;
+                if (castTo != null) return; // on the Chromecast it carries on with the phone locked
                 if (vlc != null) vlc.pause();
                 if (player != null) player.pause();
                 publish();
@@ -713,7 +845,7 @@ public class NativePlayer implements HostListener, PipListener {
         // Leaving the app (Home, recent apps) while a film plays: it carries on in a small window.
         boolean playing = vlc != null ? vlc.wantsToPlay()
                 : player != null && player.getPlayWhenReady() && player.getPlaybackState() != Player.STATE_ENDED;
-        if (playing) enterPipNow();
+        if (playing && castTo == null) enterPipNow();
     }
 
     @Override
@@ -741,6 +873,7 @@ public class NativePlayer implements HostListener, PipListener {
         // The small window was swiped away (or the app left without it): stop playing.
         main.post(new Runnable() {
             public void run() {
+                if (castTo != null) return; // casting carries on; the notification stops it
                 if (vlc != null) vlc.pause();
                 if (player != null) player.pause();
                 publish();
@@ -751,6 +884,7 @@ public class NativePlayer implements HostListener, PipListener {
     @Override
     public void onHostDestroy() {
         release();
+        if (cast != null) cast.release();
         remote.stopServer();
     }
 

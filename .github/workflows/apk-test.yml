@@ -50,7 +50,8 @@ jobs:
           retention-days: 14
 
   # The app's own video engine (libVLC) in an Android emulator: files ExoPlayer can't play must switch
-  # to it and really play (time moves, a picture, seeking, both sound tracks). A debuggable build, so
+  # to it and really play (time moves, a picture, seeking, both sound tracks). Then casting's native
+  # side, as far as it goes without a Chromecast. A debuggable build, so
   # the test can reach the page; it isn't kept.
   engine:
     runs-on: ubuntu-latest
@@ -97,4 +98,6 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: node android/engine-test.mjs android/nimbus-tv.apk samples
+          script: |
+            node android/engine-test.mjs android/nimbus-tv.apk samples
+            node android/cast-test.mjs android/nimbus-tv.apk
