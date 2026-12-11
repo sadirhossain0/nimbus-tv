@@ -237,6 +237,10 @@ function Shell() {
       {!player && (wide ? <Rail route={below} /> : <Tabs route={below} />)}
       <WhatsNewDialog />
       <Box component="main" sx={{ display: player ? "none" : "block" }}>
+        {/* A heading for screen readers; the screen's visible title follows as h2. */}
+        <Typography component="h1" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>
+          {`Nimbus TV: ${below.name}`}
+        </Typography>
         <Screen route={below} />
       </Box>
       {player && <Player titleId={player.titleId} fileKey={player.key} fromStart={player.fromStart} auto={player.auto} />}
