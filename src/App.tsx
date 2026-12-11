@@ -13,7 +13,7 @@ import { resumeCopies } from "./importer";
 import { ProblemLayer } from "./ReportCard";
 import { setWhere } from "@core/problems";
 import { SignIn } from "./SignIn";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AddMedia } from "./AddMedia";
 import { installHistory, section, useNav, type Route } from "./nav";
 import { Player } from "./Player";
@@ -93,6 +93,8 @@ const NAV: { route: Route; label: string; Icon: any; match: (r: Route) => boolea
   { route: { name: "settings" }, label: "Settings", Icon: SettingsRounded, match: (r) => r.name === "settings" },
 ];
 
+const SHORT = "@media (max-height: 640px)";
+
 /** TVs and computers: a slim rail on the left, like TV apps. */
 /** Kids profiles don't get Add or Settings. */
 const KIDS_OFF = new Set(["Add", "Settings"]);
@@ -106,22 +108,26 @@ function Rail({ route }: { route: Route }) {
   const items = useNavItems();
   return (
     <Box component="nav" sx={{ position: "fixed", left: 0, top: 0, bottom: 0, width: 88, zIndex: 20, display: "flex", flexDirection: "column", alignItems: "center", gap: 0.5, py: 3,
+      // Every item must be reachable on a 720p TV (960×540 here): compact when short, and it scrolls if still too tall.
+      overflowY: "auto", scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" },
+      [SHORT]: { py: 1.5, gap: 0.25 },
       background: "linear-gradient(90deg, rgba(11,10,16,0.96) 0%, rgba(11,10,16,0.75) 70%, transparent 100%)" }}>
-      <Box component="img" src="./icon.svg" alt="" sx={{ width: 40, height: 40, mb: 2, borderRadius: 1.5 }} />
-      <Box sx={{ mb: 1.5 }}><ProfileButton /></Box>
+      <Box component="img" src="./icon.svg" alt="" sx={{ width: 40, height: 40, mb: 2, borderRadius: 1.5, flexShrink: 0, [SHORT]: { width: 30, height: 30, mb: 1 } }} />
+      <Box sx={{ mb: 1.5, flexShrink: 0, [SHORT]: { mb: 0.75 } }}><ProfileButton /></Box>
       {items.map((n) => {
         const on = n.match(route);
         return (
           <ButtonBase key={n.label} data-nav data-testid={`nav-${n.label.toLowerCase().replace(/ /g, "-")}`} onClick={() => section(n.route)} aria-label={n.label}
-            sx={{ width: 68, py: 1, borderRadius: 2.5, flexDirection: "column", gap: 0.25, color: on ? "#fff" : "rgba(255,255,255,0.55)",
-              "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.1)", color: "#fff", outline: "2px solid #fff" },
+            sx={{ width: 68, py: 1, borderRadius: 2.5, flexDirection: "column", gap: 0.25, flexShrink: 0, color: on ? "#fff" : "rgba(255,255,255,0.55)",
+              "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.1)", color: "#fff", outline: "2px solid #fff", outlineOffset: -2 },
+              [SHORT]: { py: 0.5 },
               ...(n.label === "Settings" ? { mt: "auto" } : {}) }}>
             <Box sx={{ position: "relative", display: "grid", placeItems: "center" }}>
-              <n.Icon sx={{ fontSize: 28 }} />
+              <n.Icon sx={{ fontSize: 28, [SHORT]: { fontSize: 24 } }} />
               {update && n.label === "Settings" && <Box data-testid="update-dot" sx={{ position: "absolute", top: -2, right: -4, width: 9, height: 9, borderRadius: "50%", bgcolor: "#ff4d7d" }} />}
               {on && <Box sx={{ position: "absolute", bottom: -6, width: 18, height: 3, borderRadius: 2, background: ACCENT }} />}
             </Box>
-            <Typography sx={{ fontSize: 11, fontWeight: 700, mt: 0.5 }}>{n.label}</Typography>
+            <Typography sx={{ fontSize: 11, fontWeight: 700, mt: 0.5, [SHORT]: { mt: 0.25 } }}>{n.label}</Typography>
           </ButtonBase>
         );
       })}
@@ -227,9 +233,12 @@ function Shell() {
   // The screen under the player stays mounted, so Back returns to exactly where you were.
   const below = [...stack].reverse().find((r) => r.name !== "player")!;
 
+  const mainRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (player) return;
     window.scrollTo({ top: 0 });
+    // A short fade into the new screen (opacity only: cheap on TVs, and fixed layers don't move).
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) mainRef.current?.animate?.([{ opacity: 0.35 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
     const id = setTimeout(focusFirst, 60);
     return () => clearTimeout(id);
   }, [route]);
@@ -238,9 +247,9 @@ function Shell() {
     <Box sx={{ minHeight: "100dvh", pl: wide ? "88px" : 0, pb: wide ? 0 : "72px" }}>
       {!player && (wide ? <Rail route={below} /> : <Tabs route={below} />)}
       <WhatsNewDialog />
-      <Box component="main" sx={{ display: player ? "none" : "block" }}>
+      <Box component="main" ref={mainRef} sx={{ display: player ? "none" : "block" }}>
         {/* A heading for screen readers; the screen's visible title follows as h2. */}
-        <Typography component="h1" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>
+        <Typography component="h1" sx={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, m: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>
           {`Nimbus TV: ${below.name}`}
         </Typography>
         <Screen route={below} />
