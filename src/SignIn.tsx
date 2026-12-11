@@ -49,10 +49,11 @@ export function nimbusLogin(): NimbusLogin | null {
   return { apiId: Number(s.apiId), apiHash: String(s.apiHash), session: String(s.session), name: acct?.name || "your Telegram account" };
 }
 
-function findKeys(): Keys | null {
+/** The API ID to sign in with: your own if you entered one, otherwise the next one found. */
+function findKeys(skipOwn = false): Keys | null {
   const tvId = Number(localStorage.getItem(`${NS}-api-id`));
   const tvHash = localStorage.getItem(`${NS}-api-hash`) || "";
-  if (tvId && tvHash.length >= 20) return { apiId: tvId, apiHash: tvHash, from: "tv" };
+  if (!skipOwn && tvId && tvHash.length >= 20) return { apiId: tvId, apiHash: tvHash, from: "tv" };
   const env = (import.meta as any).env || {};
   if (Number(env.VITE_TG_API_ID) && String(env.VITE_TG_API_HASH || "").length >= 20) return { apiId: Number(env.VITE_TG_API_ID), apiHash: String(env.VITE_TG_API_HASH), from: "build" };
   const n = nimbusLogin();
@@ -232,7 +233,7 @@ export function SignIn() {
               </Typography>
             </>
           ) : (
-            <KeysForm onCancel={keys ? () => setOwnKeys(false) : undefined} onSave={(k) => {
+            <KeysForm onCancel={keys ? () => setOwnKeys(false) : undefined} fallback={findKeys(true)?.from} onSave={(k) => {
               setError("");
               setQr(null);
               setOwnKeys(false);
@@ -265,7 +266,7 @@ const KEY_SOURCE: Record<Keys["from"], string> = {
   nimbus: "Signing in with the API ID from your Nimbus app on this device.",
 };
 
-function KeysForm({ onSave, onCancel }: { onSave: (k: Keys) => void; onCancel?: () => void }) {
+function KeysForm({ onSave, onCancel, fallback }: { onSave: (k: Keys) => void; onCancel?: () => void; fallback?: Keys["from"] }) {
   const [id, setId] = useState("");
   const [hash, setHash] = useState("");
   const ok = /^\d+$/.test(id) && hash.trim().length >= 20;
@@ -284,6 +285,14 @@ function KeysForm({ onSave, onCancel }: { onSave: (k: Keys) => void; onCancel?: 
         onSave({ apiId: Number(id), apiHash: hash.trim(), from: "tv" });
       }}>Show QR code</Button>
       {onCancel && <Button data-nav sx={{ ml: 1 }} onClick={onCancel}>Cancel</Button>}
+      {fallback && localStorage.getItem(`${NS}-api-id`) && (
+        <Button data-nav data-testid="forget-own-keys" sx={{ display: "block", mt: 1.5, px: 0 }} onClick={() => {
+          localStorage.removeItem(`${NS}-api-id`);
+          localStorage.removeItem(`${NS}-api-hash`);
+          const k = findKeys();
+          if (k) onSave(k);
+        }}>{fallback === "build" ? "Use the API ID built into Nimbus TV instead" : "Use the API ID from Nimbus instead"}</Button>
+      )}
     </>
   );
 }
