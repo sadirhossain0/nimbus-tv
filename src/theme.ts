@@ -37,6 +37,10 @@ export const theme = createTheme({
     MuiIconButton: {
       styleOverrides: { root: { "&:focus-visible, &.Mui-focusVisible": { outline: "3px solid #fff", outlineOffset: 2 } } },
     },
+    // Labels stay on the border, never over the text: on a TV the value can arrive without the field
+    // noticing (the phone remote, the TV's own keyboard, autofill), which left a floating label on top of it.
+    MuiInputLabel: { defaultProps: { shrink: true } },
+    MuiOutlinedInput: { defaultProps: { notched: true } },
     MuiDialog: { styleOverrides: { paper: { backgroundImage: "none", border: "1px solid rgba(255,255,255,0.08)" } } },
     MuiPaper: { styleOverrides: { root: { backgroundImage: "none" } } },
     // Each screen has one (hidden) h1; visible titles under it are h2, so heading levels never skip.

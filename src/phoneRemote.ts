@@ -46,14 +46,16 @@ export const remoteAvailable = () => !!host();
 /** The port tried first; the address on the phone keeps working when the app gets it again. */
 export const REMOTE_PORT = 8679;
 const KEY = "nimbustv-remote";
-type Saved = { on: boolean; token: string; port: number };
+/** A code no phone has used for this long is replaced, so an old photo of the QR code stops working. */
+export const CODE_UNUSED_MS = 30 * 24 * 60 * 60 * 1000;
+type Saved = { on: boolean; token: string; port: number; used: number };
 
 function saved(): Saved {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
-    return { on: !!s.on, token: typeof s.token === "string" ? s.token : "", port: Number(s.port) || REMOTE_PORT };
+    return { on: !!s.on, token: typeof s.token === "string" ? s.token : "", port: Number(s.port) || REMOTE_PORT, used: Number(s.used) || 0 };
   } catch {
-    return { on: false, token: "", port: REMOTE_PORT };
+    return { on: false, token: "", port: REMOTE_PORT, used: 0 };
   }
 }
 function save(p: Partial<Saved>) {
@@ -85,11 +87,12 @@ export const useRemote = create<RemoteState>(() => ({ on: saved().on, running: f
 async function start() {
   const h = host();
   if (!h) return;
-  let { token, port } = saved();
-  if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) {
+  let { token, port, used } = saved();
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(token) || (used && Date.now() - used > CODE_UNUSED_MS)) {
     token = newToken();
-    save({ token });
-  }
+    save({ token, used: Date.now() });
+  } else if (!used) save({ used: Date.now() }); // a code from before this was counted: from now
+
   useRemote.setState({ busy: true, error: "" });
   try {
     const r = await h.start(token, port);
@@ -117,7 +120,7 @@ export async function setRemoteOn(on: boolean) {
 
 /** A new code: phones that scanned the old one can't steer the app any more. */
 export async function newRemoteCode() {
-  save({ token: newToken() });
+  save({ token: newToken(), used: Date.now() });
   if (useRemote.getState().on) await start();
 }
 
@@ -270,6 +273,7 @@ export function installPhoneRemote() {
     useRemote.setState({ clients: n });
     clearInterval(timer);
     if (n > 0) {
+      save({ used: Date.now() });
       publish(true);
       // Only while a phone is connected: keeps it up to date (focus, typing, play/pause).
       timer = setInterval(() => publish(), 400);

@@ -6,6 +6,7 @@
  */
 import { useEffect } from "react";
 import { go } from "./nav";
+import { searchFor } from "./voice";
 import { continueWatching, nextUp, type Title } from "./model";
 import { img, useTmdb } from "./tmdb";
 
@@ -84,6 +85,14 @@ let pending = "";
 export function openFromHome(titles: Title[]) {
   const taken: string = (window as any).NimbusAndroid?.takeOpen?.() || "";
   if (taken) pending = taken;
+  // "Search for … on Nimbus TV" from the Assistant or another app (see SearchEntry).
+  if (pending.startsWith("search:")) {
+    const q = pending.slice(7);
+    pending = "";
+    if (q) searchFor(q);
+    else go({ name: "search" });
+    return;
+  }
   if (!pending.startsWith("play:")) return;
   const id = pending.slice(5);
   const t = titles.find((x) => x.id === id || x.legacyIds?.includes(id));

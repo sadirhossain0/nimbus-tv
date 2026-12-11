@@ -10,18 +10,19 @@ import {
   LayersRounded,
   LinkRounded,
   SyncAltRounded,
-  AddRounded, AnimationRounded, AutoFixHighRounded, BackupRounded, CloudSyncRounded, CollectionsBookmarkRounded, DownloadDoneRounded, EventRounded, InfoOutlined, LiveTvRounded,
+  AddRounded, AnimationRounded, AutoFixHighRounded, BackupRounded, CloudSyncRounded, CollectionsBookmarkRounded, DownloadDoneRounded, EventRounded, InfoOutlined, LiveTvRounded, MonitorHeartRounded,
   LogoutRounded, MovieRounded, PaletteRounded, PlayCircleRounded, SearchRounded, SkipNextRounded, SmartToyRounded, SyncRounded,
   SystemUpdateRounded,
   PeopleRounded, SwitchAccountRounded,
   PhonelinkRounded,
   GroupsRounded,
+  MicRounded,
 } from "@mui/icons-material";
-import { Box, ButtonBase, Chip, InputBase, Typography } from "@mui/material";
+import { Box, ButtonBase, Chip, IconButton, InputBase, Tooltip, Typography } from "@mui/material";
 import { rank, type Entry } from "@core/finder";
 import { sync, useLibrary } from "@core/library";
 import { checkForUpdates, useUpdates } from "@core/updates";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTitles } from "./data";
 import { switchProfile, useProfiles } from "./profiles";
 import { useKid } from "./kids";
@@ -37,6 +38,7 @@ import { remoteAvailable } from "./phoneRemote";
 import { partiesAvailable } from "./party";
 import { PersonChip } from "./info";
 import { Card, GUTTER, progressOf, titleMeta } from "./ui";
+import { listen, useSpoken, useVoice, voiceAvailable } from "./voice";
 
 const canShare = () => !!useLibrary.getState().backend?.createShare;
 const canJoin = () => !!useLibrary.getState().backend?.joinShare;
@@ -44,7 +46,7 @@ const canJoin = () => !!useLibrary.getState().backend?.joinShare;
 // ---- settings and actions -------------------------------------------------------------------
 
 /** Settings cards: id `tv-setting-<key>` on the Settings page. */
-export type SettingKey = "account" | "profiles" | "share" | "shared" | "party" | "remote" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "subs" | "appearance" | "backup" | "updates" | "links" | "bot";
+export type SettingKey = "account" | "health" | "profiles" | "share" | "shared" | "party" | "remote" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "subs" | "appearance" | "backup" | "updates" | "links" | "bot";
 export const settingDomId = (k: SettingKey) => `tv-setting-${k}`;
 
 interface Item extends Entry {
@@ -64,6 +66,7 @@ const setting = (k: SettingKey, label: string, keywords: string[], icon: ReactNo
 
 const SETTINGS: Item[] = [
   setting("account", "Sign out", ["log out", "logout", "leave demo", "account", "switch account"], <LogoutRounded />),
+  setting("health", "Library health", ["health", "status", "connection", "telegram", "cache", "clear cache", "broken files", "missing parts"], <MonitorHeartRounded />),
   setting("player", "Video player", ["device player", "web player", "hevc", "mkv", "audio tracks"], <PlayCircleRounded />, nativePlayerExists),
   setting("skips", "Skip intro & credits", ["skip intro", "skip credits", "autoplay", "next episode", "play next"], <SkipNextRounded />),
   setting("sort", "Sorting downloads", ["auto sort", "organize", "unsorted", "file downloads"], <AutoFixHighRounded />),
@@ -106,12 +109,24 @@ const ACTIONS: Item[] = [
 
 // ---- the screen -------------------------------------------------------------------------------
 
+let spokenTaken = 0;
+
 export function Search() {
   const titles = useTitles();
   const kid = useKid();
   const tm = useTmdb();
   const [q, setQ] = useState("");
   useUpdates((s) => s.available); // keep the update action fresh
+  // Voice search (and "search for …" from outside the app) fills the box.
+  const spoken = useSpoken();
+  useEffect(() => {
+    if (spoken.n === spokenTaken) return;
+    spokenTaken = spoken.n;
+    setQ(spoken.text);
+  }, [spoken.n, spoken.text]);
+  const voice = useVoice();
+  const [canTalk] = useState(voiceAvailable);
+  useEffect(() => () => useVoice.setState((v) => (v.state === "error" ? { state: "idle", message: "" } : v)), []);
 
   const infoOf = useMemo(() => (t: Title): SearchInfo | undefined => {
     const m = tm.matches[t.id];
@@ -165,7 +180,25 @@ export function Search() {
         <SearchRounded sx={{ fontSize: 30, color: "text.secondary" }} />
         <InputBase autoFocus fullWidth placeholder="Titles, episodes, actors, genres, settings" value={q} onChange={(e) => setQ(e.target.value)}
           inputProps={{ "data-nav": true, "data-nav-autofocus": true, "data-testid": "tv-search", "aria-label": "Search" }} sx={{ fontSize: { xs: 20, md: 26 } }} />
+        {canTalk && (
+          <Tooltip title={voice.state === "listening" ? "Stop listening" : "Search by voice"}>
+            <IconButton data-nav data-testid="search-voice" onClick={listen} aria-pressed={voice.state === "listening"}
+              aria-label={voice.state === "listening" ? "Stop listening" : "Search by voice"}
+              sx={{ color: voice.state === "listening" ? "#fff" : "text.secondary", bgcolor: voice.state === "listening" ? "error.main" : "transparent",
+                "&:hover, &:focus-visible": { bgcolor: voice.state === "listening" ? "error.dark" : "rgba(255,255,255,0.14)", outline: "2px solid #fff" },
+                "@keyframes nimbus-listen": { "0%": { boxShadow: "0 0 0 0 rgba(244,67,54,0.6)" }, "100%": { boxShadow: "0 0 0 14px rgba(244,67,54,0)" } },
+                animation: voice.state === "listening" ? "nimbus-listen 1.2s ease-out infinite" : "none",
+                "@media (prefers-reduced-motion: reduce)": { animation: "none" } }}>
+              <MicRounded sx={{ fontSize: 30 }} />
+            </IconButton>
+          </Tooltip>
+        )}
       </Box>
+      {(voice.state === "listening" || voice.message) && (
+        <Typography role="status" data-testid="search-voice-status" sx={{ mt: -2, mb: 3, color: voice.state === "error" ? "warning.light" : "text.secondary" }}>
+          {voice.state === "listening" ? "Listening… say a title, actor or genre." : voice.message}
+        </Typography>
+      )}
 
       <Box ref={results}>
       {!query && genres.length > 0 && (
