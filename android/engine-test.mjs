@@ -90,8 +90,10 @@ async function load(name) {
     for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); window.__samples[${JSON.stringify(name)}] = u; return u.length; })()`);
 }
 
+const sizes = {};
 async function play(name, expectEngine) {
   const size = await load(name);
+  sizes[name] = size;
   await js(`NimbusPlayer.open(${JSON.stringify(name)}, ${size}, 0), true`);
   const s = await until((s) => s.open && s.pos > 1.5 && (s.w || 0) > 0, 45000, name);
   check(!s.error, `${name}: no error${s.error ? ` (${s.error})` : ""}`);
@@ -135,6 +137,22 @@ await sleep(1000);
 
 // 4. Opening the DivX 3 file again starts straight with the engine.
 s = await play("divx3.mkv", true);
+// 5. Looking for Chromecasts mid-film (a second engine instance for that) doesn't disturb it.
+if (await js("typeof NimbusPlayer.castScan === 'function'")) {
+  const before = (await state()).pos;
+  await js("NimbusPlayer.castScan(true), true");
+  await sleep(4000);
+  const during = await state();
+  await js("NimbusPlayer.castScan(false), true");
+  check(!during.error && during.pos > before + 1, `looking for TVs mid-film: it keeps playing (${before}s → ${during.pos}s)`);
+}
+await js("NimbusPlayer.close(), true");
+await sleep(1500);
+// 6. Paused straight after opening (as "Stop casting" does): it stays silent and still, not playing aloud.
+await js(`NimbusPlayer.open("divx3.mkv", ${sizes["divx3.mkv"]}, 0); NimbusPlayer.pause(); true`);
+await sleep(6000);
+s = await state();
+check(s.open && s.playWhenReady === false && s.pos < 1, `paused right after opening: stays paused (at ${s.pos}s, playWhenReady ${s.playWhenReady})`);
 await js("NimbusPlayer.close(), true");
 await sleep(1500);
 check(JSON.parse(await js("NimbusPlayer.state()")).open === false, "closes cleanly");

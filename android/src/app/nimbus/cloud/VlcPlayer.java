@@ -11,6 +11,7 @@ import org.json.JSONObject;
 import org.videolan.libvlc.LibVLC;
 import org.videolan.libvlc.Media;
 import org.videolan.libvlc.MediaPlayer;
+import org.videolan.libvlc.RendererItem;
 import org.videolan.libvlc.interfaces.IVLCVout;
 
 import java.io.BufferedReader;
@@ -61,6 +62,7 @@ final class VlcPlayer {
     private final ServerSocket server;
     private final Set<Socket> sockets = Collections.synchronizedSet(new HashSet<Socket>());
     private final LibVLC vlc;
+    private final boolean ownVlc;
     private final MediaPlayer mp;
     private final int audioSession;
 
@@ -77,6 +79,15 @@ final class VlcPlayer {
     /** Main thread. Throws if libVLC can't start on this device. */
     VlcPlayer(Activity activity, SurfaceView surface, Reader reader, long size, long startMs, int audioSession,
               Listener listener) throws IOException {
+        this(activity, surface, reader, size, startMs, audioSession, listener, null, null);
+    }
+
+    /**
+     * Casting: plays through `shared` (the instance that found the device, kept by Cast) to `renderer`,
+     * which libVLC streams to, converting what it can't play.
+     */
+    VlcPlayer(Activity activity, SurfaceView surface, Reader reader, long size, long startMs, int audioSession,
+              Listener listener, LibVLC shared, RendererItem renderer) throws IOException {
         this.reader = reader;
         this.size = size;
         this.listener = listener;
@@ -107,13 +118,15 @@ final class VlcPlayer {
         opts.add("--no-lua");
         // Test builds: libVLC explains itself in the device log.
         if ((activity.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) opts.add("-vv");
+        ownVlc = shared == null;
         try {
-            vlc = new LibVLC(activity.getApplicationContext(), opts);
+            vlc = shared != null ? shared : new LibVLC(activity.getApplicationContext(), opts);
         } catch (Throwable e) {
             closeServer();
             throw new IOException("The video engine couldn't start: " + e);
         }
         mp = new MediaPlayer(vlc);
+        if (renderer != null) mp.setRenderer(renderer); // before playing: the picture and sound go there
         IVLCVout vout = mp.getVLCVout();
         vout.setVideoView(surface);
         vout.attachViews(new IVLCVout.OnNewVideoLayoutListener() {
@@ -260,6 +273,8 @@ final class VlcPlayer {
                 break;
             case MediaPlayer.Event.Playing:
                 buffering = false;
+                // Paused before playback had started (libVLC ignores that): pause now, so it doesn't play aloud.
+                if (!wantPlay) mp.pause();
                 break;
             case MediaPlayer.Event.LengthChanged:
                 length = e.getLengthChanged();
@@ -300,7 +315,7 @@ final class VlcPlayer {
                 try {
                     mp.stop();
                     mp.release();
-                    vlc.release();
+                    if (ownVlc) vlc.release();
                 } catch (Throwable ignored) {
                 }
             }

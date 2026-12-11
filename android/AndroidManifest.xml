@@ -8,6 +8,14 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Android TV home screen: the "Play next" row (Watch Next) -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
+    <!-- Casting to a Chromecast / Google TV from a phone: finding it on the Wi-Fi, and keeping the
+         film going (its bytes come from Telegram through the app) while the phone is locked. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Runs on phones, tablets and Android TV (no touchscreen needed; the remote is enough). -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -20,6 +28,7 @@
         </intent>
     </queries>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
 
     <application
         android:label="Nimbus TV"
@@ -69,5 +78,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- Casting: "Casting to …" with a Stop button, while the film plays on the Chromecast. -->
+        <service
+            android:name="app.nimbus.cloud.CastService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

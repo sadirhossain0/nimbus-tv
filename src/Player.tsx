@@ -8,7 +8,7 @@
  */
 import { isBackKey, isWebOS, keyOf } from "./remote";
 import {
-  ArrowBackRounded, Forward10Rounded, GroupsRounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded,
+  ArrowBackRounded, CastConnectedRounded, CastRounded, Forward10Rounded, GroupsRounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded,
   PlayArrowRounded, Replay10Rounded, SkipNextRounded, SubtitlesRounded, FastForwardRounded, BedtimeRounded,
 } from "@mui/icons-material";
 import { Box, Button, IconButton, Typography } from "@mui/material";
@@ -26,6 +26,7 @@ import { useWatchNext } from "./recommend";
 import { titleMeta } from "./ui";
 import { back, replace } from "./nav";
 import { NativeMedia, nativePlayerAvailable } from "./nativeMedia";
+import { CastPanel } from "./CastPanel";
 import { EngineMedia, describeVideo, engineAvailable, engineReady } from "@core/engine";
 import { holdLocalProgress, saveLocalProgress, showHeldProgress } from "./progress";
 import { activeId } from "./profiles";
@@ -303,12 +304,16 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   const nextRef = useRef<HTMLButtonElement>(null);
   const [markStart, setMarkStart] = useState<number | null>(null);
   const [pip, setPip] = useState(false);
+  // Casting (Android phones): the TV it plays on, or "".
+  const [casting, setCasting] = useState("");
+  const castingRef = useRef("");
+  castingRef.current = casting;
 
   const poke = () => {
     setUi(true);
     clearTimeout(hideTimer.current);
     hideTimer.current = setTimeout(() => {
-      if (!media()?.paused && !panel) setUi(false);
+      if (!media()?.paused && !panel && !castingRef.current) setUi(false);
     }, 3500);
   };
 
@@ -408,6 +413,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     const onErr = async () => {
       if (isNetworkOff() && !isOffline(v.file.key))
         return setError("You're offline, and this video isn't downloaded. Connect to the internet to watch it, or pick one from Downloads.");
+      if (native?.cast) return setError((el as any).error?.message || `${native.cast} couldn't play this video.`);
       if (native) return setError(`This device can't play this video${(el as any).error?.message ? ` (${(el as any).error.message})` : ""}.`);
       // Say what's actually in the file, so it isn't a guess.
       if (engine && !(await engineReady()))
@@ -652,6 +658,21 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       native.removeEventListener("leavepictureinpicture", off);
       document.documentElement.classList.remove("native-pip");
     };
+  }, [native]);
+  const canCast = useMemo(() => !!native && NativeMedia.castAvailable(), [native]);
+  const [castOpen, setCastOpen] = useState(false);
+  useEffect(() => {
+    if (!panel) setCastOpen(false);
+  }, [panel]);
+  useEffect(() => {
+    if (!native) return;
+    const changed = () => {
+      setCasting(native.cast);
+      setError(""); // a new place to play: a past failure no longer applies
+      setUi(true);
+    };
+    native.addEventListener("castchange", changed);
+    return () => native.removeEventListener("castchange", changed);
   }, [native]);
   useEffect(() => {
     const el = video.current;
@@ -932,12 +953,26 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
         </Box>
       )}
 
+      {casting && !error && (
+        <Box data-testid="casting" sx={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", p: 3, textAlign: "center", bgcolor: "#0b0a10", pointerEvents: "none" }}>
+          <Box>
+            <CastConnectedRounded sx={{ fontSize: 64, color: ACCENT, mb: 1 }} />
+            <Typography variant="h5" sx={{ fontWeight: 800 }}>Playing on {casting}</Typography>
+            <Typography color="text.secondary" sx={{ mt: 0.5 }}>Use these controls. You can lock your phone.</Typography>
+            <Button data-pbtn data-testid="cast-stop" variant="outlined" onClick={() => native?.stopCasting()}
+              sx={{ mt: 2.5, pointerEvents: "auto", color: "#fff", borderColor: "rgba(255,255,255,0.5)" }}>Stop casting</Button>
+          </Box>
+        </Box>
+      )}
+
       {error && (
         <Box sx={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", p: 3, textAlign: "center", bgcolor: "rgba(0,0,0,0.8)" }}>
           <Box sx={{ maxWidth: 560 }}>
             <Typography variant="h5" sx={{ mb: 1 }}>Can't play this video</Typography>
             <Typography color="text.secondary">{error}</Typography>
-            {other ? (
+            {casting ? (
+              <Button data-pbtn autoFocus data-testid="cast-stop-error" variant="contained" sx={{ mt: 3 }} onClick={() => native?.stopCasting()}>Play on this phone instead</Button>
+            ) : other ? (
               <Box sx={{ mt: 3, display: "flex", gap: 1.5, justifyContent: "center", flexWrap: "wrap" }}>
                 <Button data-pbtn autoFocus data-testid="try-other-version" variant="contained" onClick={() => {
                   // This file can't be decoded here: this device plays the other copy from now on. (Offline: just this time.)
@@ -1025,7 +1060,12 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
             </Typography>
           )}
           {speed !== 1 && <Typography data-testid="speed-label" sx={{ fontWeight: 800, color: "rgba(255,255,255,0.85)" }}>{speed}×</Typography>}
-          {canPip && <IconButton data-pbtn onClick={togglePip} aria-label="Picture in picture" aria-pressed={pip} sx={{ color: "#fff" }}><PictureInPictureAltRounded sx={{ fontSize: 30 }} /></IconButton>}
+          {canCast && (
+            <IconButton data-pbtn data-testid="cast-button" onClick={() => { setCastOpen(true); setPanel(true); }} aria-label={casting ? `Playing on ${casting}` : "Play on a TV"} aria-pressed={!!casting} sx={{ color: "#fff" }}>
+              {casting ? <CastConnectedRounded sx={{ fontSize: 30 }} /> : <CastRounded sx={{ fontSize: 30 }} />}
+            </IconButton>
+          )}
+          {canPip && !casting && <IconButton data-pbtn onClick={togglePip} aria-label="Picture in picture" aria-pressed={pip} sx={{ color: "#fff" }}><PictureInPictureAltRounded sx={{ fontSize: 30 }} /></IconButton>}
           <IconButton data-pbtn data-testid="tracks-button" onClick={() => setPanel(true)} aria-label="Audio, subtitles and speed" sx={{ color: "#fff" }}><SubtitlesRounded sx={{ fontSize: 32 }} /></IconButton>
           <IconButton data-pbtn onClick={fullscreen} aria-label="Full screen" sx={{ color: "#fff", display: native ? "none" : { xs: "none", sm: "inline-flex" } }}>{fs ? <FullscreenExitRounded sx={{ fontSize: 32 }} /> : <FullscreenRounded sx={{ fontSize: 32 }} />}</IconButton>
         </Box>
@@ -1120,7 +1160,9 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
         <Box data-testid="tracks-panel" onClick={() => setPanel(false)} sx={{ position: "absolute", inset: 0, bgcolor: "rgba(0,0,0,0.55)", display: "flex", justifyContent: "flex-end" }}>
           <Box onClick={(e) => e.stopPropagation()} sx={{ width: { xs: "100%", sm: 420 }, height: "100%", bgcolor: "rgba(20,18,28,0.97)", p: 3, overflowY: "auto",
             display: "grid", gridTemplateColumns: audio.length > 1 && subs.length ? { xs: "1fr", md: "1fr" } : "1fr", alignContent: "start", gap: 3 }}>
-            {partyOpen ? (
+            {castOpen && native ? (
+              <CastPanel media={native} casting={casting} onClose={() => { setCastOpen(false); setPanel(false); }} />
+            ) : partyOpen ? (
               <PartyPanel t={t} v={v} onClose={() => setPartyOpen(false)} />
             ) : finding ? (
               <FindSubtitles t={t} v={v} onBack={() => setFinding(false)} onSaved={(key, label, remaining) => {

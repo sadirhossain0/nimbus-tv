@@ -60,6 +60,8 @@ interface NativeState {
   buffering?: boolean;
   ended?: boolean;
   pip?: boolean;
+  /** Casting: the device's name. */
+  cast?: string;
   error?: string;
   audio?: { i: number; label: string; lang: string; sel: boolean; ok?: boolean }[];
 }
@@ -71,6 +73,7 @@ export class NativeMedia extends EventTarget {
   private wasPaused = true;
   private wasBuffering = false;
   private wasPip = false;
+  private wasCast = "";
   private endedSent = false;
   private errorSent = false;
   private lastAudio = "";
@@ -129,6 +132,10 @@ export class NativeMedia extends EventTarget {
     if (!!s.buffering !== this.wasBuffering) {
       this.wasBuffering = !!s.buffering;
       this.fire(s.buffering ? "waiting" : "playing");
+    }
+    if ((s.cast || "") !== this.wasCast) {
+      this.wasCast = s.cast || "";
+      this.fire("castchange");
     }
     if (!!s.pip !== this.wasPip) {
       this.wasPip = !!s.pip;
@@ -203,6 +210,36 @@ export class NativeMedia extends EventTarget {
   }
   /** Night mode / Clear voices (0 normal, 1 night, 2 voices); Android 9+, apps built before 1.5 don't have it. */
   /** Picture in picture on phones (Android 8+); apps built before 1.7 don't have it. */
+  // ---- casting (phones): to a Chromecast / Google TV, through the app's engine ----
+  static castAvailable() {
+    try {
+      return !!(np() as any)?.castAvailable?.();
+    } catch {
+      return false;
+    }
+  }
+  static castScan(on: boolean) {
+    (np() as any)?.castScan?.(on);
+  }
+  static castDevices(): { id: string; name: string; type: string }[] {
+    try {
+      return JSON.parse((np() as any)?.castDevices?.() || "[]");
+    } catch {
+      return [];
+    }
+  }
+  castTo(id: string) {
+    this.errorSent = false;
+    (np() as any)?.castStart?.(id);
+  }
+  stopCasting() {
+    this.errorSent = false;
+    (np() as any)?.castStop?.();
+  }
+  /** The device it's playing on, or "". */
+  get cast() {
+    return this.s.cast || "";
+  }
   static pipAvailable() {
     const p = np() as any;
     return typeof p?.enterPip === "function" && !!p.pipAvailable?.();
