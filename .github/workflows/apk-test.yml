@@ -1,0 +1,48 @@
+# Builds the Android / Android TV APK for a pull request that changes the native player, and keeps it
+# as an artifact (Actions → this run → Artifacts) to install on a phone or TV and try before a release.
+# Signed with the release key, so it installs over the released app. Also checks the FFmpeg sound
+# decoder is inside for every kind of device.
+name: APK test build
+
+on:
+  pull_request:
+    paths: ["android/**", ".github/workflows/apk-test.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      VITE_TG_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+      VITE_TG_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+      VITE_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+      VITE_TRAKT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+      VITE_OPENSUBTITLES_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Build APK
+        run: |
+          npm ci
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;35.0.0" > /dev/null
+          android/build-apk.sh
+      - name: The FFmpeg sound decoder is inside, for every kind of device
+        run: |
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            unzip -l android/nimbus-tv.apk | grep -q "lib/$abi/libffmpegJNI.so" || { echo "::error::missing lib/$abi/libffmpegJNI.so"; exit 1; }
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nimbus-tv-apk
+          path: android/nimbus-tv.apk
+          retention-days: 14

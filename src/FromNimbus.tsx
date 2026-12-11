@@ -1,8 +1,10 @@
-import { CheckBoxOutlineBlankRounded, CheckBoxRounded, CheckCircleRounded, CloudDownloadRounded } from "@mui/icons-material";
-import { Box, Button, ButtonBase, CircularProgress, TextField, Typography } from "@mui/material";
+import { CheckBoxOutlineBlankRounded, CheckBoxRounded, CheckCircleRounded, CloudDownloadRounded, LibraryAddRounded } from "@mui/icons-material";
+import { Box, Button, ButtonBase, CircularProgress, LinearProgress, TextField, Typography } from "@mui/material";
 import { useLibrary } from "@core/library";
+import { copyProgress, dismissCopy, pauseCopy, resumeCopy, startCopyAll, stopCopy, useCopyJobs } from "@core/chatCopy";
+import type { ChatTopic } from "@core/types";
 import { useEffect, useMemo, useState } from "react";
-import { type ImportVideo, type Source, findSources, importVideos, listVideos, placeOf } from "./importer";
+import { type ImportVideo, type Source, findSources, importVideos, listVideos, placeOf, sourceTopics } from "./importer";
 import type { Cat } from "./model";
 import { ACCENT } from "./theme";
 
@@ -23,6 +25,8 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
   const [show, setShow] = useState("");
   const [step, setStep] = useState("");
   const [result, setResult] = useState<{ done: number; asked: number } | null>(null);
+  const [topics, setTopics] = useState<ChatTopic[]>([]);
+  const [topic, setTopic] = useState<number | undefined>();
 
   useEffect(() => {
     findSources().then(
@@ -35,12 +39,17 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
   }, []);
 
   useEffect(() => {
+    setTopics([]);
+    setTopic(undefined);
+    if (source) sourceTopics(source).then(setTopics);
+  }, [source]);
+  useEffect(() => {
     if (!source) return;
     setList(null);
     setPicked(new Set());
     setError("");
-    listVideos(source).then(setList, (e) => setError(`Couldn't read it: ${e?.errorMessage || e?.message || e}`));
-  }, [source]);
+    listVideos(source, false, topic).then(setList, (e) => setError(`Couldn't read it: ${e?.errorMessage || e?.message || e}`));
+  }, [source, topic]);
 
   const shown = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -63,7 +72,7 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
   const loadMore = async () => {
     setLoadingMore(true);
     try {
-      setList(await listVideos(source, true));
+      setList(await listVideos(source, true, topic));
     } catch (e: any) {
       setError(String(e?.errorMessage || e?.message || e));
     } finally {
@@ -79,12 +88,12 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
       const done = await importVideos(source, chosen, { cat, show }, setStep);
       setResult({ done, asked: chosen.length });
       setPicked(new Set());
-      listVideos(source).then(setList, () => {});
+      listVideos(source, false, topic).then(setList, () => {});
     } catch (e: any) {
       setError(String(e?.errorMessage || e?.message || e));
       // Some may have arrived: show them as already here, so trying again copies only the rest.
       setPicked(new Set());
-      listVideos(source).then(setList, () => {});
+      listVideos(source, false, topic).then(setList, () => {});
     } finally {
       setStep("");
     }
@@ -133,12 +142,50 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
         </Box>
       )}
 
+      {src?.group === "chat" && topics.length > 0 && (
+        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", mb: 1.5, alignItems: "center" }} data-testid="tv-topics">
+          <Typography variant="body2" color="text.secondary" sx={{ mr: 0.5 }}>Topics:</Typography>
+          {[{ id: 0, title: "All" }, ...topics].map((t) => {
+            const on = (topic || 0) === t.id;
+            return (
+              <Button key={t.id} data-nav data-testid="tv-topic" size="small" variant={on ? "contained" : "outlined"} onClick={() => setTopic(t.id || undefined)}
+                sx={on ? { background: ACCENT, color: "#fff" } : { borderColor: "rgba(255,255,255,0.2)", color: "#fff" }}>
+                {t.title}
+              </Button>
+            );
+          })}
+        </Box>
+      )}
+      {src?.group === "chat" && <ImportJobs chatId={source.slice(5)} />}
+
       {list && (
         <>
           <Typography data-testid="nimbus-count" variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
             {list.videos.length ? `${list.videos.length}${list.more ? "+" : ""} video${list.videos.length === 1 ? "" : "s"} in ${where}` : `No videos in ${where} that can be copied.`}
             {list.split > 0 && ` · ${list.split} over 2 GB can't be copied (they're stored in parts) — add those from the file instead.`}
           </Typography>
+          {src?.group === "chat" && list.videos.length > 0 && (
+            <Box sx={{ mb: 1.5, p: 1.5, borderRadius: 2, background: "rgba(255,255,255,0.05)" }}>
+              {cat !== "movies" && (
+                <TextField size="small" label={topics.length && !topic ? "Show name (empty: each topic is a show, or read from file names)" : "Show name (empty: read it from each file name)"}
+                  value={show} onChange={(e) => setShow(e.target.value)} sx={{ mb: 1.25, maxWidth: 560 }} fullWidth inputProps={{ "data-nav": true, "data-testid": "import-all-show" }} />
+              )}
+              <Button data-nav data-testid="import-all" startIcon={<LibraryAddRounded />} disabled={offline}
+                onClick={() => {
+                  const t = topics.find((x) => x.id === topic);
+                  startCopyAll({
+                    chatId: source.slice(5), title: src.label, kind: "all", only: "video", topic, topics, folder: "/",
+                    perTopic: cat !== "movies" && !topic && topics.length > 0, extra: { cat, show: show || (cat !== "movies" && t && t.id !== 1 ? t.title : "") },
+                  });
+                }}
+                sx={{ background: ACCENT, color: "#fff", px: 2.5 }}>
+                Import every video from {topic ? topics.find((x) => x.id === topic)?.title || "this topic" : "this chat"}
+              </Button>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                All of them, not only the ones loaded here. It keeps going in the background, carries on after a restart, and never copies a video twice.
+              </Typography>
+            </Box>
+          )}
           {list.videos.length > 8 && (
             <TextField size="small" label="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} sx={{ mb: 1.5, maxWidth: 420 }} fullWidth
               inputProps={{ "data-nav": true, "data-testid": "nimbus-filter" }} />
@@ -208,6 +255,47 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
       )}
       {error && <Typography color="error" sx={{ mt: 2 }} data-testid="nimbus-error">{error}</Typography>}
       <Button data-nav sx={{ mt: 2 }} onClick={onClose}>Close</Button>
+    </Box>
+  );
+}
+
+/** "Import every video" jobs for this chat: progress, pause, resume, stop. */
+function ImportJobs({ chatId }: { chatId: string }) {
+  const account = useLibrary((s) => s.account?.id);
+  const jobs = useCopyJobs((s) => s.jobs).filter((j) => j.chatId === chatId && (!account || !j.account || j.account === account));
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!jobs.some((j) => j.state === "waiting")) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  });
+  if (!jobs.length) return null;
+  return (
+    <Box sx={{ mb: 2, display: "flex", flexDirection: "column", gap: 1 }}>
+      {jobs.map((j) => {
+        const n = `${j.copied} video${j.copied === 1 ? "" : "s"} added`;
+        const text = j.state === "done" ? `Done · ${n}`
+          : j.state === "paused" ? `Paused · ${n}`
+          : j.state === "waiting" ? `Telegram asked to slow down · going on in ${Math.max(1, Math.ceil(((j.waitUntil || now) - now) / 1000))} s · ${n}`
+          : j.state === "error" ? j.error || "Stopped"
+          : `Importing… ${n}`;
+        const p = copyProgress(j);
+        return (
+          <Box key={j.id} data-testid="import-job" data-state={j.state} sx={{ p: 1.5, borderRadius: 2, border: "1px solid rgba(255,255,255,0.12)" }}>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+              <Typography sx={{ flex: 1, minWidth: 200 }} data-testid="import-job-status">
+                <b>{j.topic && j.topics[j.topic] ? `${j.title} · ${j.topics[j.topic]}` : j.title}</b> — {text}
+              </Typography>
+              {(j.state === "running" || j.state === "waiting") && <Button data-nav size="small" onClick={() => pauseCopy(j.id)}>Pause</Button>}
+              {(j.state === "paused" || j.state === "error") && <Button data-nav size="small" onClick={() => resumeCopy(j.id)}>Resume</Button>}
+              <Button data-nav size="small" onClick={() => (j.state === "done" ? dismissCopy(j.id) : stopCopy(j.id))}>{j.state === "done" ? "Hide" : "Stop"}</Button>
+            </Box>
+            {j.state !== "done" && j.state !== "error" && (
+              <LinearProgress sx={{ mt: 1 }} variant={p === null ? "indeterminate" : "determinate"} value={(p || 0) * 100} />
+            )}
+          </Box>
+        );
+      })}
     </Box>
   );
 }

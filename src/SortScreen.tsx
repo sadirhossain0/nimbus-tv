@@ -80,6 +80,7 @@ function WaitingRow({ v, g, titles, autofocus }: { v: Video; g: Guess | null | u
         {g && (
           <Typography variant="body2" sx={{ mt: 0.25 }}>
             → {catLabel(g.cat)}
+            {g.via && <Box component="span" sx={{ color: "text.secondary" }} data-testid="sort-via"> · Found from {g.via}</Box>}
             {g.why && <Box component="span" sx={{ color: "text.secondary" }}> · {g.why}</Box>}
           </Typography>
         )}
