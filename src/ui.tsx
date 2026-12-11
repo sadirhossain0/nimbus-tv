@@ -1,6 +1,7 @@
 import { InfoOutlined, PlayArrowRounded } from "@mui/icons-material";
 import { Box, ButtonBase, Button, Typography, useMediaQuery } from "@mui/material";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { Chunks, useWidth } from "../nimbus/src/ui/Chunks";
 import { img, useInfo } from "./tmdb";
 import { infoLine } from "./info";
 import { titleVideo, useVideoPicture } from "./art";
@@ -109,6 +110,55 @@ export function Row({ title, children, testid }: { title: string; children: Reac
         {children}
       </Box>
     </Box>
+  );
+}
+
+/** Home rows show this many titles; the rest are one "See all" away. */
+export const ROW_MAX = 30;
+
+/** The last card of a long row: opens the full list. */
+export function SeeAllCard({ count, onClick, testid }: { count: number; onClick: () => void; testid?: string }) {
+  return (
+    <ButtonBase data-nav onClick={onClick} data-testid={testid || "see-all"} aria-label={`See all ${count}`} focusRipple={false}
+      sx={{ width: CARD_W, flexShrink: 0, aspectRatio: "16 / 9", alignSelf: "flex-start", borderRadius: 2.5, bgcolor: "rgba(255,255,255,0.06)",
+        border: "1px solid rgba(255,255,255,0.14)", display: "grid", placeItems: "center", outline: "none", transition: "transform .18s ease, box-shadow .18s ease",
+        "&:hover, &:focus-visible": { transform: "scale(1.06)", zIndex: 2, boxShadow: "0 0 0 3px #fff, 0 22px 44px rgba(0,0,0,0.65)" } }}>
+      <Box sx={{ textAlign: "center" }}>
+        <Typography sx={{ fontWeight: 800, fontSize: { xs: 18, md: 22 } }}>See all</Typography>
+        <Typography color="text.secondary">{count} titles</Typography>
+      </Box>
+    </ButtonBase>
+  );
+}
+
+/**
+ * A grid of titles that stays fast with thousands of them: only the rows near the screen are drawn
+ * (a screen or two either side, so the remote always has a neighbour to move to).
+ * Columns follow the same rules as the plain grids: `xs` and `sm` fixed, wider screens as many as fit `min`.
+ */
+export function TitleGrid<T>({ items, xs, sm, min, gap, guess, render }: {
+  items: T[]; xs: number; sm: number; min: number;
+  /** Gap in px on phones and on wider screens. */
+  gap: [number, number];
+  /** About how tall one row is, before it's measured. */
+  guess: number;
+  render: (item: T, index: number) => ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const w = useWidth(box);
+  const vw = typeof window === "undefined" ? 1280 : window.innerWidth;
+  const g = vw < 900 ? gap[0] : gap[1];
+  const cols = vw < 600 ? xs : vw < 900 ? sm : Math.max(1, Math.floor((w + g) / (min + g)));
+  return (
+    <div ref={box} data-testid="title-grid">
+      {w > 0 && (
+        <Chunks items={items} size={60} cols={cols} guess={guess / cols} render={(part, start) => (
+          <Box sx={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: `${g}px`, pb: `${g}px` }}>
+            {part.map((x, i) => render(x, start + i))}
+          </Box>
+        )} />
+      )}
+    </div>
   );
 }
 

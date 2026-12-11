@@ -21,7 +21,7 @@ import { openTitle as peekOrOpen } from "./Peek";
 import { playTitle, playVideo } from "./screens";
 import { ACCENT } from "./theme";
 import { img, useInfo, useTmdb } from "./tmdb";
-import { Card, GUTTER, Img, ProgressLine, progressOf, playLabel, titleMeta, usePicture, useWide, WatchedBadge } from "./ui";
+import { Card, GUTTER, Img, ProgressLine, progressOf, playLabel, ROW_MAX, SeeAllCard, TitleGrid, titleMeta, usePicture, useWide, WatchedBadge } from "./ui";
 
 export type Layout = "classic" | "spotlight" | "library" | "tonight";
 const KEY = `${NS}-layout`;
@@ -141,12 +141,13 @@ export function SpotlightHome({ titles }: { titles: Title[] }) {
       <Box sx={{ position: { xs: "relative", md: "absolute" }, left: 0, right: 0, bottom: { md: "3vh" }, mt: { xs: 3, md: 0 } }}>
         <Box sx={{ px: GUTTER, mb: 1 }}><Chips items={chips} value={filter} onChange={(k) => setFilter(k as SpotFilter)} testid="spot-filter" /></Box>
         <Box data-row data-testid="spot-strip" sx={{ display: "flex", gap: { xs: 1.25, md: 1.75 }, overflowX: "auto", px: GUTTER, py: 1.5, scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}>
-          {list.map((t) => (
+          {list.slice(0, ROW_MAX * 2).map((t) => (
             <StripItem key={t.id} onSelect={() => setSelId(t.id)} selected={t.id === sel.id}>
               <Card title={t} onClick={() => pickTitle(t)} sub={titleMeta(t)} progress={progressOf(nextUp(t).video)}
                 width={{ xs: "42vw", sm: "28vw", md: "clamp(200px, 15vw, 300px)" }} />
             </StripItem>
           ))}
+          {list.length > ROW_MAX * 2 && (filter === "movies" || filter === "series" || filter === "anime") && <SeeAllCard count={list.length} onClick={() => go({ name: "browse", cat: filter })} />}
           {!list.length && <Typography color="text.secondary" sx={{ py: 3 }}>Nothing here yet.</Typography>}
         </Box>
       </Box>
@@ -322,9 +323,8 @@ export function LibraryHome({ titles }: { titles: Title[] }) {
           <Chips items={sortChips} value={sort} onChange={(k) => setSort(k as "added" | "az" | "year")} testid="lib-sort" />
         </Box>
         {!wide && <Box sx={{ mb: 2 }}><Chips items={lists.map((l) => ({ key: l.key, label: l.label }))} value={list} onChange={setList} testid="lib-chip" /></Box>}
-        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(3, minmax(0, 1fr))", sm: "repeat(4, minmax(0, 1fr))", md: "repeat(auto-fill, minmax(150px, 1fr))" }, gap: { xs: 1.25, md: 2 } }}>
-          {shown.map((t) => <Poster key={t.id} t={t} selected={wide && t.id === sel?.id} onSelect={() => setSelId(t.id)} />)}
-        </Box>
+        <TitleGrid items={shown} xs={3} sm={4} min={150} gap={[10, 16]} guess={270} key={`${list}:${sort}`}
+          render={(t) => <Poster key={t.id} t={t} selected={wide && t.id === sel?.id} onSelect={() => setSelId(t.id)} />} />
         {!shown.length && <Typography color="text.secondary" sx={{ py: 6 }}>Nothing in this list yet.</Typography>}
       </Box>
       {wide && sel && <Box sx={{ width: 340, flex: "0 0 auto", position: "sticky", top: 24 }}><Details t={sel} /></Box>}
