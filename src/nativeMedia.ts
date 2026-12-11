@@ -59,6 +59,7 @@ interface NativeState {
   playWhenReady?: boolean;
   buffering?: boolean;
   ended?: boolean;
+  pip?: boolean;
   error?: string;
   audio?: { i: number; label: string; lang: string; sel: boolean; ok?: boolean }[];
 }
@@ -69,6 +70,7 @@ export class NativeMedia extends EventTarget {
   private metaSent = false;
   private wasPaused = true;
   private wasBuffering = false;
+  private wasPip = false;
   private endedSent = false;
   private errorSent = false;
   private lastAudio = "";
@@ -127,6 +129,10 @@ export class NativeMedia extends EventTarget {
     if (!!s.buffering !== this.wasBuffering) {
       this.wasBuffering = !!s.buffering;
       this.fire(s.buffering ? "waiting" : "playing");
+    }
+    if (!!s.pip !== this.wasPip) {
+      this.wasPip = !!s.pip;
+      this.fire(s.pip ? "enterpictureinpicture" : "leavepictureinpicture");
     }
     if (s.ended && !this.endedSent) {
       this.endedSent = true;
@@ -196,6 +202,18 @@ export class NativeMedia extends EventTarget {
     if (typeof p.setSpeed === "function") p.setSpeed(r);
   }
   /** Night mode / Clear voices (0 normal, 1 night, 2 voices); Android 9+, apps built before 1.5 don't have it. */
+  /** Picture in picture on phones (Android 8+); apps built before 1.7 don't have it. */
+  static pipAvailable() {
+    const p = np() as any;
+    return typeof p?.enterPip === "function" && !!p.pipAvailable?.();
+  }
+  enterPip() {
+    (np() as any)?.enterPip?.();
+  }
+  /** In the small window right now. */
+  get pip() {
+    return !!this.s.pip;
+  }
   static soundAvailable() {
     const p = np() as any;
     return typeof p?.setSound === "function" && !!p.soundAvailable?.();

@@ -56,7 +56,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Bytes come from Telegram through the page: the player asks window.__nimbusRange(id, key, start, end),
  * the page answers rangeData(id, base64) — the same reader, cache and offline copies as the web player.
  */
-public class NativePlayer implements HostListener {
+public class NativePlayer implements HostListener, PipListener {
     private static final int CHUNK = 1024 * 1024;
     private static final String PAGE_BG = "#0B0A10";
 
@@ -82,6 +82,7 @@ public class NativePlayer implements HostListener {
     private volatile String error = null;
     private volatile int session = 0;
     private volatile int soundMode = 0;
+    private volatile boolean inPip = false;
     private Object soundFx; // android.media.audiofx.DynamicsProcessing (Android 9+)
     private final RemoteBridge remote;
 
@@ -176,6 +177,23 @@ public class NativePlayer implements HostListener {
     }
 
     /** Night mode and Clear voices need Android 9 (the audio effect they use). */
+    /** Picture in picture: phones and tablets on Android 8+, not TVs. */
+    @JavascriptInterface
+    public boolean pipAvailable() {
+        return android.os.Build.VERSION.SDK_INT >= 26 && !isTv()
+                && activity.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE);
+    }
+
+    /** Shrink the video into a small window over other apps. */
+    @JavascriptInterface
+    public void enterPip() {
+        main.post(new Runnable() {
+            public void run() {
+                enterPipNow();
+            }
+        });
+    }
+
     @JavascriptInterface
     public boolean soundAvailable() {
         return android.os.Build.VERSION.SDK_INT >= 28;
@@ -326,6 +344,7 @@ public class NativePlayer implements HostListener {
             o.put("playWhenReady", player.getPlayWhenReady());
             o.put("buffering", player.getPlaybackState() == Player.STATE_BUFFERING);
             o.put("ended", player.getPlaybackState() == Player.STATE_ENDED);
+            o.put("pip", inPip);
             if (error != null) o.put("error", error);
             JSONArray audio = new JSONArray();
             List<Tracks.Group> groups = player.getCurrentTracks().getGroups();
@@ -476,7 +495,54 @@ public class NativePlayer implements HostListener {
     public void onHostPause() {
         main.post(new Runnable() {
             public void run() {
+                // In the small window the film keeps playing; it stops when the app is really left.
+                if (player != null && !(android.os.Build.VERSION.SDK_INT >= 24 && activity.isInPictureInPictureMode())) player.pause();
+            }
+        });
+    }
+
+    // ---- picture in picture (phones) -------------------------------------------------------
+
+    private void enterPipNow() {
+        if (player == null || !pipAvailable()) return;
+        try {
+            android.app.PictureInPictureParams.Builder b = new android.app.PictureInPictureParams.Builder();
+            if (aspect > 0f) {
+                // Android allows shapes between 1:2.39 and 2.39:1.
+                float a = Math.max(1f / 2.39f, Math.min(2.39f, aspect));
+                b.setAspectRatio(new android.util.Rational(Math.round(a * 1000), 1000));
+            }
+            activity.enterPictureInPictureMode(b.build());
+        } catch (Throwable ignored) {
+            // the device or its settings don't allow it
+        }
+    }
+
+    @Override
+    public void onHostUserLeave() {
+        // Leaving the app (Home, recent apps) while a film plays: it carries on in a small window.
+        if (player != null && player.getPlayWhenReady() && player.getPlaybackState() != Player.STATE_ENDED) enterPipNow();
+    }
+
+    @Override
+    public void onHostPipChanged(boolean pip) {
+        inPip = pip;
+        if (surface == null) return;
+        if (pip) {
+            surface.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        } else {
+            layoutSurface();
+        }
+        publish();
+    }
+
+    @Override
+    public void onHostStop() {
+        // The small window was swiped away (or the app left without it): stop playing.
+        main.post(new Runnable() {
+            public void run() {
                 if (player != null) player.pause();
+                publish();
             }
         });
     }
