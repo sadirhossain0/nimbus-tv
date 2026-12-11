@@ -72,6 +72,9 @@ const v = await js("NimbusPlayer.engineVersion()");
 check(typeof v === "string" && !v.startsWith("error") && v.length > 0, `the engine loads (libVLC ${v})`);
 
 // The samples go into the page; the player reads them through the same bridge as Telegram files.
+// The app puts in its own __nimbusRange while it starts (App boot). On a slow emulator the WebView
+// can be reachable before that, so wait for it; otherwise the app's would replace the test's.
+for (let i = 0; i < 60 && !(await js("typeof window.__nimbusRange === 'function'")); i++) await sleep(500);
 await js(`window.__samples = {}; window.__nimbusRange = (id, key, start, end) => {
   const b = window.__samples[key];
   const s = b.slice(start, end);
