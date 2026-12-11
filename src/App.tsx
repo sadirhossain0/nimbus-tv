@@ -7,7 +7,7 @@ import { setNetworkOff } from "@core/offline";
 import { restore } from "@core/session";
 import { initServiceWorker } from "@core/stream";
 import { loadTransferState } from "@core/transfers";
-import { autoCheck, useUpdates } from "@core/updates";
+import { autoCheck, confirmStarted, useUpdates } from "@core/updates";
 import { WhatsNewDialog } from "./WhatsNew";
 import { resumeCopies } from "./importer";
 import { ProblemLayer } from "./ReportCard";
@@ -65,6 +65,7 @@ function boot() {
     watchParty();
     await initServiceWorker();
     await loadTransferState();
+    confirmStarted(); // new screens that came over the air started fine
     setTimeout(autoCheck, 5000);
     try {
       await restore();
