@@ -17,4 +17,8 @@ grep -v '^#' libs.txt | while read -r sum url; do
     exit 1
   fi
 done
+# Anything no longer listed (an older version) goes, so two versions never end up in the app.
+for f in libs/*; do
+  grep -q "/$(basename "$f")\$" libs.txt || { echo "Removing $f (not in libs.txt)"; rm -f "$f"; }
+done
 echo "Libraries ready ($(ls libs | wc -l) files)"

@@ -248,7 +248,12 @@ public class NativePlayer implements HostListener {
         web.setBackgroundColor(Color.TRANSPARENT);
         enterFullscreen();
 
-        DefaultRenderersFactory renderers = new DefaultRenderersFactory(activity).setEnableDecoderFallback(true);
+        // Sound the device can't decode itself (AC-3, E-AC-3, DTS, TrueHD on most phones; MP2 …)
+        // goes through the app's own FFmpeg decoder instead of playing silently. "ON": the
+        // device's decoders first, FFmpeg only for what they can't do.
+        DefaultRenderersFactory renderers = new DefaultRenderersFactory(activity)
+                .setEnableDecoderFallback(true)
+                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON);
         player = new ExoPlayer.Builder(activity, renderers)
                 .setTrackSelector(new DefaultTrackSelector(activity))
                 .setAudioAttributes(AudioAttributes.DEFAULT, true)
