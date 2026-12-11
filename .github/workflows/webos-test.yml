@@ -40,8 +40,8 @@ jobs:
           mkdir -p pkg shots
           (cd pkg && ar x ../webos/out/Nimbus-TV-*.ipk && tar xzf data.tar.gz)
           test -f pkg/usr/palm/services/io.github.sadirhossain0.nimbustv.server/www/index.html
-          ffmpeg -loglevel error -f lavfi -i testsrc=duration=20:size=640x360:rate=25 -c:v libx264 -pix_fmt yuv420p -movflags +faststart Plain.Film.2001.mp4
-          SHOTS=shots node webos/package-test.cjs pkg Plain.Film.2001.mp4
+          ffmpeg -loglevel error -f lavfi -i testsrc=duration=20:size=640x360:rate=25 -c:v libvpx-vp9 -b:v 300k sample.webm
+          SHOTS=shots node webos/package-test.cjs pkg sample.webm
       - uses: actions/upload-artifact@v4
         if: always()
         with:

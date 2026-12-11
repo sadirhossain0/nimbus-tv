@@ -3,13 +3,14 @@
 // "Exit Nimbus TV?", and the app still opens once the server has stopped.
 // The package's service.js runs here under Node with a stand-in for LG's webos-service module (which
 // only exists on a TV), and the launcher's luna:// call is passed to the command it registered.
-// Usage: node webos/package-test.cjs <unpacked .ipk folder> <a small .mp4>
+// Usage: node webos/package-test.cjs <unpacked .ipk folder> <a small .webm>
 const { chromium } = require("playwright");
 const path = require("path");
 const ID = "io.github.sadirhossain0.nimbustv";
 const P = path.resolve(process.argv[2], "usr/palm");
-// The film is added as "Plain.Film.2001.mp4", whatever the sample is called, so it shows as Plain Film.
-const SAMPLE = path.join(require("fs").mkdtempSync(path.join(require("os").tmpdir(), "lgtest-")), "Plain.Film.2001.mp4");
+// The film is added as "Plain.Film.2001.<ext>", whatever the sample is called, so it shows as Plain Film.
+// (Use WebM/VP9: the open-source Chromium that Playwright downloads can't decode H.264.)
+const SAMPLE = path.join(require("fs").mkdtempSync(path.join(require("os").tmpdir(), "lgtest-")), "Plain.Film.2001" + path.extname(process.argv[3]));
 require("fs").copyFileSync(path.resolve(process.argv[3]), SAMPLE);
 const SHOTS = process.env.SHOTS || require("os").tmpdir();
 const SVC = path.join(P, "services", ID + ".server");
