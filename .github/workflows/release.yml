@@ -179,8 +179,47 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: webos, path: webos/out/*.ipk }
 
+  # The app's screens on their own (no engines): the installed Android and computer apps fetch this
+  # in the background and use it from the next start, without a new installer or APK. The name
+  # carries the native level it needs ("nativeLevel" in package.json); an app that offers less gets a
+  # full update. Built with the same keys as the other builds, or they'd be lost by updating.
+  web:
+    needs: version
+    if: needs.version.outputs.exists == 'false'
+    runs-on: ubuntu-latest
+    env:
+      VITE_TG_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+      VITE_TG_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+      VITE_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+      VITE_TRAKT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+      VITE_OPENSUBTITLES_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Build the screens bundle
+        run: |
+          V=$(node -p "require('./package.json').version")
+          L=$(node -p "require('./package.json').nativeLevel")
+          # The screens must not need more than this release's own apps offer (the shell is Nimbus's).
+          D=$(sed -n 's/^const NATIVE_LEVEL = \([0-9]*\);.*/\1/p' nimbus/desktop/main.js)
+          A=$(sed -n 's/.*static final int NATIVE_LEVEL = \([0-9]*\);.*/\1/p' nimbus/android/src/app/nimbus/cloud/MainActivity.java)
+          if [ "$L" != "$D" ] || [ "$L" != "$A" ]; then
+            echo "::error::nativeLevel in package.json ($L) must equal NATIVE_LEVEL in nimbus/desktop/main.js ($D) and MainActivity.java ($A)"
+            exit 1
+          fi
+          npm ci
+          npm run build
+          node -e "require('fs').writeFileSync('dist/bundle.json', JSON.stringify({ version: '$V', native: $L }))"
+          mkdir -p out
+          (cd dist && zip -qrX "../out/Nimbus-TV-web-$V-n$L.zip" .)
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: web, path: out/* }
+
   publish:
-    needs: [version, android, desktop, webos]
+    needs: [version, android, desktop, webos, web]
     if: always() && needs.version.outputs.exists == 'false' && needs.desktop.result == 'success'
     runs-on: ubuntu-latest
     steps:

@@ -593,14 +593,14 @@ function BotCard() {
 }
 
 function UpdateCard() {
-  const { checking, latest, available, error, dismissed, progress } = useUpdates();
+  const { checking, latest, available, error, dismissed, progress, ready } = useUpdates();
   const auto = useSettings((s) => s.autoUpdate);
   const [msg, setMsg] = useState("");
   return (
     <Box data-testid="tv-update" sx={{ mt: 4, p: 3, borderRadius: 3, bgcolor: "rgba(255,255,255,0.04)", border: "1px solid", borderColor: "divider" }}>
       <Typography variant="h6">App updates</Typography>
       <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-        {checking ? "Checking…" : available && latest ? `Nimbus TV ${latest.version} is available.` : latest ? `You're up to date (${APP_VERSION}).` : `${APP_NAME} ${APP_VERSION} · ${platformLabel()}`}
+        {checking ? "Checking…" : ready ? `Nimbus TV ${ready} is ready. Restart to start using it.` : progress !== null ? `Downloading the update… ${Math.round(progress * 100)}%` : available && latest ? `Nimbus TV ${latest.version} is available.` : latest ? `You're up to date (${APP_VERSION}).` : `${APP_NAME} ${APP_VERSION} · ${platformLabel()}`}
       </Typography>
       {error && <Typography color="warning.main" sx={{ mt: 1 }}>{error}</Typography>}
       <Box sx={{ display: "flex", gap: 1.5, mt: 2 }}>
