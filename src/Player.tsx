@@ -26,6 +26,7 @@ import { useWatchNext } from "./recommend";
 import { titleMeta } from "./ui";
 import { back, replace } from "./nav";
 import { NativeMedia, nativePlayerAvailable } from "./nativeMedia";
+import { EngineMedia, describeVideo, engineAvailable, engineReady } from "@core/engine";
 import { holdLocalProgress, saveLocalProgress, showHeldProgress } from "./progress";
 import { activeId } from "./profiles";
 import { keepPosition } from "./Watched";
@@ -172,7 +173,10 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   const video = useRef<HTMLVideoElement>(null);
   // Android / Android TV: ExoPlayer behind the page (all decoders, audio tracks); elsewhere <video>.
   const native = useMemo(() => (nativePlayerAvailable() ? new NativeMedia(v.file.key, v.file.size) : null), [v.file.key]);
-  const media = (): any => native || video.current;
+  // Windows / Mac / Linux: the app's own engine converts what this computer can't play (DivX, AVI,
+  // AC-3/DTS sound, 10-bit, HEVC without the codec), switching mid-way when needed.
+  const engine = useMemo(() => (!native && engineAvailable() ? new EngineMedia(() => video.current, v.file) : null), [v.file.key]);
+  const media = (): any => native || engine || video.current;
   const [cues, setCues] = useState<{ start: number; end: number; text: string }[]>([]);
   const root = useRef<HTMLDivElement>(null);
   const src = useMemo(() => streamUrl(v.file), [v.file.key]);
@@ -333,6 +337,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     const el = media()!;
     const p = v.progress;
     const resumeAt = start ? start.at : !fromStart && p && isStarted(p) ? p.t : 0;
+    engine?.attach(resumeAt);
     const readAudio = () => {
       const at = (el as any).audioTracks;
       if (at && at.length > 1) {
@@ -400,12 +405,20 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       else if (!next) back();
       // Autoplay off: stay on the last picture with "Play next episode" showing.
     };
-    const onErr = () =>
-      setError(isNetworkOff() && !isOffline(v.file.key)
-        ? "You're offline, and this video isn't downloaded. Connect to the internet to watch it, or pick one from Downloads."
-        : native
-        ? `This device can't play this video${(el as any).error?.message ? ` (${(el as any).error.message})` : ""}.`
-        : "This video's format can't be played here. Many MKV files with HEVC (x265) video don't play in browsers; the Android, Android TV and Windows/Mac apps play more formats.");
+    const onErr = async () => {
+      if (isNetworkOff() && !isOffline(v.file.key))
+        return setError("You're offline, and this video isn't downloaded. Connect to the internet to watch it, or pick one from Downloads.");
+      if (native) return setError(`This device can't play this video${(el as any).error?.message ? ` (${(el as any).error.message})` : ""}.`);
+      // Say what's actually in the file, so it isn't a guess.
+      if (engine && !(await engineReady()))
+        return setError("This app's video engine is missing, so it can only play what this computer plays by itself. Reinstall Nimbus TV to get it back.");
+      const inside = engine ? await describeVideo(v.file).catch(() => null) : null;
+      setError(
+        engine
+          ? `This video couldn't be played${inside ? `: it's ${inside}` : ""}. It may be damaged or only partly uploaded. Try another copy if there is one.`
+          : "This video's format can't be played here. Many MKV files with HEVC (x265) video don't play in browsers; the Android, Android TV and Windows/Mac apps play more formats.",
+      );
+    };
     const onWait = () => setWaiting(true);
     const onPlaying = () => setWaiting(false);
     el.addEventListener("loadedmetadata", onMeta);
@@ -454,6 +467,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       el.removeEventListener("canplay", onPlaying);
       el.removeEventListener("audiotrackschange", readAudio);
       native?.close();
+      engine?.close();
     };
   }, [src]);
 
