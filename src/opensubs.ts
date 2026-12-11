@@ -189,3 +189,41 @@ export async function saveSubtitle(v: Video, r: OsResult): Promise<{ key: string
   });
   return { key: `m:${raw.src}:${raw.id}`, label, remaining: d.remaining };
 }
+
+// ---- what a video is, from its fingerprint ---------------------------------------------------
+
+export interface HashMatch {
+  kind: "movie" | "show";
+  title: string;
+  year?: number;
+  /** TMDB id of the film, or of the show for an episode. */
+  tm?: number;
+  season?: number;
+  episode?: number;
+  episodeName?: string;
+}
+
+/**
+ * Which film or episode this exact file is, by its OpenSubtitles hash (how Plex and Kodi match a
+ * file by its content). Only when every subtitle made for this hash says the same thing: a hash
+ * can also bring up other videos.
+ */
+export async function identifyByHash(file: CloudFile, hash?: string): Promise<HashMatch | null> {
+  if (!osAvailable()) return null;
+  const moviehash = hash || (await videoHash(file));
+  if (!moviehash) return null;
+  const res = await call<{ data: any[] }>(`/subtitles?${query({ moviehash })}`);
+  const seen = new Map<string, HashMatch>();
+  for (const d of res?.data || []) {
+    const a = d.attributes || {};
+    const f = a.feature_details;
+    if (!a.moviehash_match || !f) continue;
+    const ep = /episode/i.test(f.feature_type || "") || f.episode_number != null;
+    const m: HashMatch = ep
+      ? { kind: "show", title: String(f.parent_title || f.title || "").trim(), tm: f.parent_tmdb_id || undefined, season: f.season_number ?? 1, episode: f.episode_number ?? undefined, episodeName: f.title || undefined, year: f.year || undefined }
+      : { kind: "movie", title: String(f.title || f.movie_name || "").trim(), tm: f.tmdb_id || undefined, year: f.year || undefined };
+    if (!m.title) continue;
+    seen.set(m.kind === "show" ? `s:${m.tm || m.title.toLowerCase()}:${m.season}:${m.episode}` : `m:${m.tm || m.title.toLowerCase()}`, m);
+  }
+  return seen.size === 1 ? [...seen.values()][0] : null;
+}
