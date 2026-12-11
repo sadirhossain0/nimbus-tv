@@ -53,7 +53,10 @@ export function PhoneRemoteCard() {
               {clients === 0 ? "No phone connected" : clients === 1 ? "1 phone connected" : `${clients} phones connected`}
             </Typography>
             <Button data-nav variant="outlined" sx={{ mt: 2 }} disabled={busy} onClick={() => void newRemoteCode()} data-testid="remote-new-code">New code</Button>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>A new code disconnects every phone that scanned the old one.</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} data-testid="remote-code-note">
+              Anyone on this network who has the code can steer Nimbus TV, so only show it to people you trust. A new code disconnects every
+              phone that scanned the old one, and the code changes by itself after a month without use.
+            </Typography>
             {desktop && (
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} data-testid="remote-firewall">
                 If the phone can't open it: when {desktop === "win32" ? "Windows" : "your computer"} asks whether Nimbus TV may accept connections, allow it

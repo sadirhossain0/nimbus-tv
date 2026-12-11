@@ -113,6 +113,13 @@ public class NativePlayer implements HostListener, PipListener {
         // The phone remote (Settings → Phone remote) comes with Nimbus TV's native parts.
         remote = new RemoteBridge(activity, web);
         web.addJavascriptInterface(remote, "NimbusRemote");
+        // The remote's search key: Search in the app (listening, where the device can), not global search.
+        SearchKey.install(activity.getWindow(), new SearchKey.Handler() {
+            public boolean onSearchKey() {
+                NativePlayer.this.web.evaluateJavascript("window.dispatchEvent(new Event('nimbus-search-key'))", null);
+                return true;
+            }
+        });
         // The "Stop casting" button in the notification.
         CastService.onStop = new Runnable() {
             public void run() {
@@ -227,6 +234,21 @@ public class NativePlayer implements HostListener, PipListener {
             player.release();
             player = null;
         }
+    }
+
+    /** Voice search with the remote's mic (see VoiceSearch). */
+    @JavascriptInterface
+    public boolean voiceAvailable() {
+        return VoiceSearch.available(activity);
+    }
+
+    @JavascriptInterface
+    public void voiceSearch() {
+        main.post(new Runnable() {
+            public void run() {
+                VoiceSearch.start(activity, web);
+            }
+        });
     }
 
     /** Android TV home screen: the Play next row (see WatchNext). */
