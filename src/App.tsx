@@ -9,6 +9,7 @@ import { initServiceWorker } from "@core/stream";
 import { loadTransferState } from "@core/transfers";
 import { autoCheck, useUpdates } from "@core/updates";
 import { WhatsNewDialog } from "./WhatsNew";
+import { resumeCopies } from "./importer";
 import { ProblemLayer } from "./ReportCard";
 import { setWhere } from "@core/problems";
 import { SignIn } from "./SignIn";
@@ -202,6 +203,7 @@ function Shell() {
   useEffect(() => {
     onUploadSaved((n, folder, from) => showUploadNotice(`${n === 1 ? "A file" : `${n} files`} from ${from} arrived in ${folder}`));
     watchUploadBot();
+    resumeCopies(); // "import all" from a chat carries on where it stopped
   }, []);
   const route = stack[stack.length - 1];
   const wide = useWide();

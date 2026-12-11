@@ -33,6 +33,17 @@ export interface Guess {
   why?: string;
   /** TMDB was asked (a guess from the name alone is worked out again once TMDB is on). */
   checked?: boolean;
+  /** Worked out from inside the file, not its name: its own titles, the message it came with, or
+   *  its fingerprint (OpenSubtitles hash). Shown in Sort downloads. */
+  via?: string;
+}
+
+export interface IdentifyOpts {
+  /** The name comes from the file's own titles or a release's message, not a phone or camera:
+   *  it counts as release details. */
+  trusted?: boolean;
+  /** Only sure when TMDB agrees (a message's wording is loose). */
+  needTmdb?: boolean;
 }
 
 export type Search = (query: string, kind: "movie" | "tv", year?: number) => Promise<SearchResult[]>;
@@ -55,12 +66,18 @@ const isAnime = (r: SearchResult) => (r.genre_ids || []).includes(ANIMATION) && 
  * What a video is, from its name (and TMDB when `search` is given). Pure apart from `search`, so it
  * can be tested against live TMDB.
  */
-export async function identify(fileName: string, search?: Search): Promise<Guess | null> {
+export async function identify(fileName: string, search?: Search, opts: IdentifyOpts = {}): Promise<Guess | null> {
+  const g = await identifyName(fileName, search, opts);
+  if (g && opts.needTmdb && !search) g.sure = false;
+  return g;
+}
+
+async function identifyName(fileName: string, search: Search | undefined, opts: IdentifyOpts): Promise<Guess | null> {
   const p: Parsed = parseName(fileName);
   if (!p.title || p.title.length < 2) return null;
   // Release details (WEB-DL, x265, [Group]…, not just "1080p"): the file came from a release, not a
   // phone or a camera. Never filed without them: "Holiday 2019 1080p.mp4" could be anyone's.
-  const tags = hasReleaseTags(fileName);
+  const tags = !!opts.trusted || hasReleaseTags(fileName);
   if (p.episode !== undefined) {
     // A show: "S01E02" (or "Title - 05" from an anime release group).
     const strong = hasSeasonEpisode(fileName);
