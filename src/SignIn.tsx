@@ -8,7 +8,7 @@
  * from the build (your GitHub secrets), or are typed once.
  */
 import { KeyRounded, PhoneIphoneRounded, QrCode2Rounded, ScienceRounded } from "@mui/icons-material";
-import { Alert, Box, Button, Card, Dialog, DialogActions, DialogContent, DialogTitle, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Card, Dialog, DialogActions, DialogContent, DialogTitle, Link, TextField, Typography } from "@mui/material";
 import { NS } from "@config";
 import { saveSession, startDemo, startTelegram } from "@core/session";
 import { makeClient } from "@core/telegramBackend";
@@ -272,77 +272,97 @@ const KEY_SOURCE: Record<Keys["from"], string> = {
 function KeysForm({ onSave, onCancel, fallback }: { onSave: (k: Keys) => void; onCancel?: () => void; fallback?: Keys["from"] }) {
   const [id, setId] = useState("");
   const [hash, setHash] = useState("");
+  // Two short pages so each fits a TV screen (960×540 on most Android TVs): how to make the key, then the boxes.
+  const [page, setPage] = useState<"how" | "enter">("how");
   const [siteQr, setSiteQr] = useState("");
   const [phoneOpen, setPhoneOpen] = useState(false);
   useEffect(() => {
-    QRCode.toDataURL(TELEGRAM_APPS_URL, { margin: 1, width: 360, errorCorrectionLevel: "M" }).then(setSiteQr, () => setSiteQr(""));
+    QRCode.toDataURL(TELEGRAM_APPS_URL, { margin: 1, width: 240, errorCorrectionLevel: "M" }).then(setSiteQr, () => setSiteQr(""));
   }, []);
+  const turned = useRef(false);
+  useEffect(() => {
+    // Moving between the two pages keeps the remote's focus on the page (not when the form first shows).
+    if (!turned.current) return void (turned.current = true);
+    (document.querySelector(page === "enter" ? '[data-testid="tv-api-id"]' : '[data-testid="keys-enter"]') as HTMLElement | null)?.focus();
+  }, [page]);
   const ok = validApiId(id) && validApiHash(hash);
-  // Pasting one value or the whole my.telegram.org page (from a phone keyboard or the phone remote) fills both boxes.
+  const fill = (found: { apiId?: string; apiHash?: string }) => {
+    if (found.apiId) setId(found.apiId);
+    if (found.apiHash) setHash(found.apiHash);
+  };
+  // Pasting one value or the whole my.telegram.org page fills both boxes.
   const paste = (e: React.ClipboardEvent<HTMLDivElement>) => {
     const found = findApiKeys(e.clipboardData.getData("text"));
     if (!found.apiId && !found.apiHash) return;
     e.preventDefault();
-    if (found.apiId) setId(found.apiId);
-    if (found.apiHash) setHash(found.apiHash);
+    fill(found);
   };
-  // The phone remote sets the whole value at once instead of pasting, so a block of text is sorted out here too.
+  // The phone remote (and some phone keyboards) put a whole block in at once instead of pasting.
   const change = (own: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const v = e.target.value;
     if (/\s/.test(v.trim()) || v.length > 40) {
       const found = findApiKeys(v);
-      if (found.apiId || found.apiHash) {
-        if (found.apiId) setId(found.apiId);
-        if (found.apiHash) setHash(found.apiHash);
-        return;
-      }
+      if (found.apiId || found.apiHash) return fill(found);
     }
     own(v.trim());
   };
+  const usePhone = remoteAvailable() && (
+    <Button data-nav data-testid="keys-use-phone" startIcon={<PhoneIphoneRounded />} onClick={() => { void setRemoteOn(true); setPhoneOpen(true); }}>
+      Type on your phone
+    </Button>
+  );
   return (
     <>
       <Typography variant="h5" sx={{ display: "flex", alignItems: "center", gap: 1 }}><KeyRounded /> One-time setup for QR sign-in</Typography>
-      <Typography color="text.secondary" sx={{ mt: 1, mb: 1.5 }}>
-        Telegram needs an API ID and hash first. Make them on your phone; it takes about two minutes.
-      </Typography>
-      <Box sx={{ display: "flex", gap: 2.5, alignItems: "flex-start" }}>
-        <Box component="ol" data-testid="keys-steps" sx={{ flex: 1, minWidth: 0, pl: 3, mt: 0, mb: 1.5, "& li": { mb: 1 } }}>
-          <li>Scan the code with your phone and log in. The login code arrives in Telegram.</li>
-          <li>
-            Create an app: title <b>Nimbus</b>, short name <b>nimbus</b>, any platform.
-            <Typography color="text.secondary" component="span" sx={{ display: "block", mt: 0.5 }} data-testid="keys-error-tip">
-              If it just says “ERROR”, turn off VPN or ad blocker, or try another browser.
+      {page === "how" ? (
+        <>
+          <Box sx={{ display: "flex", gap: 2, alignItems: "center", mt: 1.5 }}>
+            {siteQr && <Box component="img" src={siteQr} alt="QR code that opens my.telegram.org/apps" data-testid="keys-site-qr"
+              sx={{ width: 104, height: 104, flex: "0 0 auto", borderRadius: 1.5, bgcolor: "#fff", p: 0.5 }} />}
+            <Typography variant="body2" color="text.secondary">
+              Telegram needs an API ID and hash first. Scan this with your phone, or open{" "}
+              <Link href={TELEGRAM_APPS_URL} target="_blank" rel="noopener" data-nav data-testid="keys-site-link">my.telegram.org/apps</Link>.
             </Typography>
-          </li>
-          <li>Enter <b>App api_id</b> and <b>App api_hash</b> below.{remoteAvailable() && " Or copy them on your phone and send them with the phone remote."}</li>
-        </Box>
-        {siteQr && (
-          <Box sx={{ flex: "0 0 auto", textAlign: "center" }}>
-            <Box component="img" src={siteQr} alt="QR code that opens my.telegram.org/apps" data-testid="keys-site-qr"
-              sx={{ width: { xs: 110, lg: 150 }, height: { xs: 110, lg: 150 }, borderRadius: 2, bgcolor: "#fff", p: 1, display: "block", mx: "auto" }} />
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>my.telegram.org/apps</Typography>
           </Box>
-        )}
-      </Box>
-      <TextField fullWidth label="API ID" value={id} onChange={change(setId)} onPaste={paste} sx={{ mb: 1 }}
-        error={!!apiIdProblem(id)} helperText={apiIdProblem(id) || " "}
-        inputProps={{ "data-nav": true, "data-testid": "tv-api-id", inputMode: "numeric" }} />
-      <TextField fullWidth label="API hash" value={hash} onChange={change(setHash)} onPaste={paste} sx={{ mb: 1 }}
-        error={!!apiHashProblem(hash)} helperText={apiHashProblem(hash) || " "}
-        inputProps={{ "data-nav": true, "data-testid": "tv-api-hash", autoComplete: "off", spellCheck: false }} />
-      <Button data-nav data-testid="keys-save" variant="contained" disabled={!ok} onClick={() => {
-        const k = { apiId: id.trim(), apiHash: hash.trim().toLowerCase() };
-        localStorage.setItem(`${NS}-api-id`, k.apiId);
-        localStorage.setItem(`${NS}-api-hash`, k.apiHash);
-        onSave({ apiId: Number(k.apiId), apiHash: k.apiHash, from: "tv" });
-      }}>Show QR code</Button>
-      {remoteAvailable() && (
-        <Button data-nav data-testid="keys-use-phone" sx={{ ml: 1 }} startIcon={<PhoneIphoneRounded />}
-          onClick={() => { void setRemoteOn(true); setPhoneOpen(true); }}>Type on your phone</Button>
+          <Box component="ol" data-testid="keys-steps" sx={{ pl: 2.5, mt: 1.5, mb: 2, typography: "body2", "& li": { mb: 0.75 } }}>
+            <li>Log in. The code arrives in Telegram.</li>
+            <li>
+              Create an app: title <b>Nimbus</b>, short name <b>nimbus</b>.{" "}
+              <Box component="span" color="text.secondary" data-testid="keys-error-tip">Just “ERROR”? Turn off VPN or ad blocker, or try another browser.</Box>
+            </li>
+            <li>Keep the page open: you need <b>App api_id</b> and <b>App api_hash</b>.</li>
+          </Box>
+          <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+            <Button data-nav data-testid="keys-enter" variant="contained" onClick={() => setPage("enter")}>Enter them</Button>
+            {usePhone}
+            {onCancel && <Button data-nav onClick={onCancel}>Cancel</Button>}
+          </Box>
+        </>
+      ) : (
+        <>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 2 }}>
+            Type <b>App api_id</b> and <b>App api_hash</b>{remoteAvailable() ? ", or send them from your phone." : "."}
+          </Typography>
+          <TextField fullWidth size="small" label="API ID" value={id} onChange={change(setId)} onPaste={paste} sx={{ mb: 0.5 }}
+            error={!!apiIdProblem(id)} helperText={apiIdProblem(id) || " "}
+            inputProps={{ "data-nav": true, "data-testid": "tv-api-id", inputMode: "numeric" }} />
+          <TextField fullWidth size="small" label="API hash" value={hash} onChange={change(setHash)} onPaste={paste} sx={{ mb: 0.5 }}
+            error={!!apiHashProblem(hash)} helperText={apiHashProblem(hash) || " "}
+            inputProps={{ "data-nav": true, "data-testid": "tv-api-hash", autoComplete: "off", spellCheck: false }} />
+          <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+            <Button data-nav data-testid="keys-save" variant="contained" disabled={!ok} onClick={() => {
+              const k = { apiId: id.trim(), apiHash: hash.trim().toLowerCase() };
+              localStorage.setItem(`${NS}-api-id`, k.apiId);
+              localStorage.setItem(`${NS}-api-hash`, k.apiHash);
+              onSave({ apiId: Number(k.apiId), apiHash: k.apiHash, from: "tv" });
+            }}>Show QR code</Button>
+            {usePhone}
+            <Button data-nav data-testid="keys-how" onClick={() => setPage("how")}>How to get them</Button>
+          </Box>
+        </>
       )}
-      {onCancel && <Button data-nav sx={{ ml: 1 }} onClick={onCancel}>Cancel</Button>}
       {fallback && localStorage.getItem(`${NS}-api-id`) && (
-        <Button data-nav data-testid="forget-own-keys" sx={{ display: "block", mt: 1.5, px: 0 }} onClick={() => {
+        <Button data-nav data-testid="forget-own-keys" sx={{ display: "block", mt: 1, px: 0 }} onClick={() => {
           localStorage.removeItem(`${NS}-api-id`);
           localStorage.removeItem(`${NS}-api-hash`);
           const k = findKeys();
@@ -350,13 +370,13 @@ function KeysForm({ onSave, onCancel, fallback }: { onSave: (k: Keys) => void; o
         }}>{fallback === "build" ? "Use the API ID built into Nimbus TV instead" : "Use the API ID from Nimbus instead"}</Button>
       )}
       <Dialog open={phoneOpen} onClose={() => setPhoneOpen(false)} maxWidth="md" fullWidth
-        TransitionProps={{ onExited: () => (document.querySelector('[data-testid="tv-api-id"]') as HTMLElement | null)?.focus() }}>
-        <DialogContent>
-          <PhoneRemoteCard />
-          <Typography sx={{ mt: 2 }}>
-            On my.telegram.org, copy the lines with <b>App api_id</b> and <b>App api_hash</b> (or the whole page), then close this and send
-            them from the remote's keyboard. They go into the API ID box and fill both.
+        TransitionProps={{ onExited: () => { setPage("enter"); (document.querySelector('[data-testid="tv-api-id"]') as HTMLElement | null)?.focus(); } }}>
+        <DialogContent sx={{ "& [data-testid=remote-card]": { mt: 1.5 } }}>
+          <Typography data-testid="keys-phone-how">
+            Scan this with your phone. Then copy <b>App api_id</b> and <b>App api_hash</b> on my.telegram.org (or the whole page) and paste
+            them into the remote's text box: both boxes fill. The remote stays on afterwards; switch it off in Settings if you like.
           </Typography>
+          <PhoneRemoteCard />
         </DialogContent>
         <DialogActions><Button data-nav data-testid="keys-phone-done" onClick={() => setPhoneOpen(false)}>Done</Button></DialogActions>
       </Dialog>
