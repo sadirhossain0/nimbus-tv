@@ -111,7 +111,7 @@ From the [latest release](https://github.com/sadirhossain0/nimbus-tv/releases/la
 | Windows | `Nimbus-TV-Setup-<version>.exe` |
 | Mac (Apple Silicon / Intel) | `Nimbus-TV-<version>-mac-arm64.dmg` / `…-mac-x64.dmg` |
 | Linux (64-bit) | `Nimbus-TV-<version>-linux-amd64.deb` (Ubuntu, Debian…) or `…-linux-x86_64.AppImage` |
-| LG TV (webOS), experimental | `Nimbus-TV-<version>.ipk` |
+| LG TV (webOS), not yet tried on a TV | `Nimbus-TV-<version>.ipk` |
 | Browser | https://sadirhossain0.github.io/nimbus-tv/ |
 
 On Android TV, install the APK with a file manager or “Send files to TV”, then find Nimbus TV in
@@ -119,13 +119,19 @@ the apps row. On a Mac, the first launch needs right-click → Open (the app isn
 On Ubuntu 24.04 and later, use the `.deb`: Ubuntu limits the sandbox the AppImage uses, so it may
 close at once (or start it with `--no-sandbox`).
 
-### LG TVs (webOS), experimental
+### LG TVs (webOS)
 
-The LG package opens the Nimbus TV website full screen and makes the LG remote work (Back, Play,
-Pause, Stop, fast-forward, rewind; the Magic Remote pointer works too). It updates with the
-website, so a new package is rarely needed. It hasn't been tried on a real LG TV yet: which video
-formats play depends on the TV's built-in browser engine (newer TVs, webOS 22 and later, are the
-best bet).
+The LG package carries the whole app: it doesn't need the Nimbus TV website. A small service
+inside the package serves the app on the TV itself (at 127.0.0.1:47917, so video streams the same
+way as everywhere else), and the LG remote works (Back, Play, Pause, Stop, fast-forward, rewind; the
+Magic Remote pointer too). Back on the first screen asks "Exit Nimbus TV?", as LG asks apps to.
+New versions come as a new package (from LG's store once it's there, or installed the same way as
+below). Which video formats play depends on the TV's own decoders (newer TVs, webOS 22 and later,
+play most files); the built-in video engine of the Android and computer apps can't run on an LG TV.
+It hasn't been tried on a real LG TV yet.
+
+Coming from the earlier package (which opened the website): sign in once more, since the app now
+keeps its data on the TV instead of under the website's address.
 
 LG only lets you install apps outside its store in Developer Mode:
 1. On the TV, install **Developer Mode** from the LG Content Store, sign in with a free LG

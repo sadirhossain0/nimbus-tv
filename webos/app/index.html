@@ -8,9 +8,10 @@
     html, body { margin: 0; height: 100%; background: #0b0a10; color: #f4f2fb; font-family: system-ui, sans-serif; }
     main { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; text-align: center; }
     img { width: 160px; height: 160px; }
-    p { font-size: 34px; margin: 0; max-width: 1200px; line-height: 1.4; }
-    small { font-size: 24px; color: #a9a3bd; }
+    p { font-size: 34px; margin: 0; max-width: 1300px; line-height: 1.4; }
+    small { font-size: 24px; color: #a9a3bd; max-width: 1300px; line-height: 1.5; }
   </style>
+  <script src="webOSTVjs-1.2.13/webOSTV.js"></script>
 </head>
 <body>
   <main>
@@ -19,27 +20,79 @@
     <small id="hint"></small>
   </main>
   <script>
-    // Nimbus TV runs from its website, so video streaming (a service worker) and updates work the
-    // same as everywhere else. This package only opens it, full screen, with the remote's keys.
-    var APP = "https://sadirhossain0.github.io/nimbus-tv/?webos=1";
-    function go() {
-      if (navigator.onLine === false) {
-        document.getElementById("msg").textContent = "Nimbus TV needs the internet.";
-        document.getElementById("hint").textContent = "Connect this TV to the internet; it opens by itself.";
-        return;
-      }
-      location.replace(APP);
+    // The whole app is inside this package. A small service in the package serves it on
+    // 127.0.0.1 (the app streams video through a service worker, which file:// pages can't have),
+    // so this page starts the service, waits for it to answer, then opens the app there.
+    // The port is fixed: it is part of where the app keeps the login and the library.
+    var SERVICE = "luna://io.github.sadirhossain0.nimbustv.server/";
+    var APP = "http://127.0.0.1:47917/";
+    var ONLINE = "https://sadirhossain0.github.io/nimbus-tv/?webos=1";
+    var failed = false;
+
+    function show(msg, hint) {
+      document.getElementById("msg").textContent = msg;
+      document.getElementById("hint").textContent = hint || "";
     }
-    window.addEventListener("online", go);
-    // Back on this screen leaves the app.
+
+    function fail(step, why) {
+      failed = true;
+      show("Nimbus TV couldn't start (" + step + ").",
+        (why ? why + " " : "") + "Press OK to use the online version instead, or Back to leave.");
+    }
+
+    // Resolves when the local server answers, or gives up after `tries` half-second waits.
+    function alive(tries, cb) {
+      var x = new XMLHttpRequest();
+      x.timeout = 1500;
+      x.onload = function () { if (x.status === 204) cb(true); else again(); };
+      x.onerror = x.ontimeout = again;
+      function again() {
+        if (tries <= 1) return cb(false);
+        setTimeout(function () { alive(tries - 1, cb); }, 500);
+      }
+      x.open("GET", APP + "__alive?t=" + Date.now());
+      x.send();
+    }
+
+    function open() {
+      show("Opening Nimbus TV…");
+      location.replace(APP + "?webos=1");
+    }
+
+    function start() {
+      // Already running (opened again soon after closing): go straight in.
+      alive(1, function (up) {
+        if (up) return open();
+        if (!window.webOS || !webOS.service || !webOS.service.request) return fail("step 1", "This TV's app system didn't load.");
+        show("Starting Nimbus TV…");
+        webOS.service.request(SERVICE, {
+          method: "start",
+          parameters: {},
+          onSuccess: function () {
+            alive(20, function (ok) {
+              if (ok) open();
+              else fail("step 3", "The app's local server didn't answer.");
+            });
+          },
+          onFailure: function (e) {
+            fail("step 2", (e && e.errorText) || "The app's local server didn't start.");
+          }
+        });
+      });
+    }
+
     document.addEventListener("keydown", function (e) {
       if (e.keyCode === 461 || e.key === "GoBack") {
-        if (window.webOS && window.webOS.platformBack) window.webOS.platformBack();
-        else if (window.PalmSystem && window.PalmSystem.platformBack) window.PalmSystem.platformBack();
+        // Back on this screen leaves the app.
+        if (window.webOS && webOS.platformBack) webOS.platformBack();
+        else if (window.PalmSystem && PalmSystem.platformBack) PalmSystem.platformBack();
         else window.close();
+      } else if (failed && (e.keyCode === 13 || e.key === "Enter")) {
+        show("Opening the online version…");
+        location.replace(ONLINE);
       }
     });
-    go();
+    start();
   </script>
 </body>
 </html>

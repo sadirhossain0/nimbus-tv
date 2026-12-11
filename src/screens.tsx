@@ -13,7 +13,8 @@ import { ReportCard } from "./ReportCard";
 import { deleteForever, isShared, moveFiles, sync, useLibrary } from "@core/library";
 import { logout } from "@core/session";
 import { useSettings } from "@core/settings";
-import { checkForUpdates, dismissUpdate, installUpdate, platformName, updateLabel, useUpdates } from "@core/updates";
+import { checkForUpdates, dismissUpdate, updateLabel, useUpdates } from "@core/updates";
+import { installUpdateHere, platformLabel } from "./webos";
 import { showWhatsNew } from "@core/whatsNew";
 import { NATIVE_PREF, nativePlayerExists } from "./nativeMedia";
 import { useEffect, useMemo, useState } from "react";
@@ -598,13 +599,13 @@ function UpdateCard() {
     <Box data-testid="tv-update" sx={{ mt: 4, p: 3, borderRadius: 3, bgcolor: "rgba(255,255,255,0.04)", border: "1px solid", borderColor: "divider" }}>
       <Typography variant="h6">App updates</Typography>
       <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-        {checking ? "Checking…" : available && latest ? `Nimbus TV ${latest.version} is available.` : latest ? `You're up to date (${APP_VERSION}).` : `${APP_NAME} ${APP_VERSION} · ${platformName()}`}
+        {checking ? "Checking…" : available && latest ? `Nimbus TV ${latest.version} is available.` : latest ? `You're up to date (${APP_VERSION}).` : `${APP_NAME} ${APP_VERSION} · ${platformLabel()}`}
       </Typography>
       {error && <Typography color="warning.main" sx={{ mt: 1 }}>{error}</Typography>}
       <Box sx={{ display: "flex", gap: 1.5, mt: 2 }}>
         {available && latest ? (
           <>
-            <Button data-nav variant="contained" onClick={async () => setMsg(await installUpdate(latest))} disabled={progress !== null}>{updateLabel(progress)}</Button>
+            <Button data-nav variant="contained" onClick={async () => setMsg(await installUpdateHere(latest))} disabled={progress !== null}>{updateLabel(progress)}</Button>
             <Button data-nav data-testid="update-whats-new" variant="outlined" onClick={() => showWhatsNew("update")}>What's new</Button>
             {dismissed !== latest.version && <Button data-nav data-testid="settings-skip-version" color="inherit" onClick={() => dismissUpdate(latest.version)}>Skip this version</Button>}
           </>

@@ -1,0 +1,11 @@
+{
+  "id": "io.github.sadirhossain0.nimbustv.server",
+  "description": "Serves Nimbus TV from inside the package",
+  "services": [
+    {
+      "name": "io.github.sadirhossain0.nimbustv.server",
+      "description": "Serves Nimbus TV from inside the package",
+      "commands": [{ "name": "start", "description": "Start the local web server", "public": false }]
+    }
+  ]
+}

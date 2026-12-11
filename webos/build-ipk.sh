@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
 # Package Nimbus TV for LG webOS TVs → webos/out/Nimbus-TV-<version>.ipk
-# The package only opens the Nimbus TV website (see app/index.html), so updates need no new package.
-# An .ipk is an opkg archive (debian-binary, control.tar.gz, data.tar.gz), made here with ar and tar.
+# The whole app is inside: the built app (dist/, from `npm run build`) goes into a small service that
+# serves it on http://127.0.0.1:47917 (see service/), and app/index.html starts that service and opens it.
+# Packed with LG's own tool (ares-package), so the layout is the one LG's TVs and store expect;
+# --no-minify keeps the built app byte for byte (it is minified already).
 set -euo pipefail
 cd "$(dirname "$0")"
 ID="io.github.sadirhossain0.nimbustv"
+SVC="$ID.server"
 VERSION="$(node -p "require('../package.json').version")"
+[ -f ../dist/index.html ] || { echo "Build the app first: npm run build" >&2; exit 1; }
 WORK="$(mktemp -d)"
 trap 'rm -r "$WORK"' EXIT
-APPDIR="$WORK/data/usr/palm/applications/$ID"
-mkdir -p "$APPDIR" "$WORK/data/usr/palm/packages/$ID" "$WORK/control" out
-cp app/* "$APPDIR/"
-cat > "$APPDIR/appinfo.json" <<EOF
+mkdir -p "$WORK/app" "$WORK/service" out
+
+cp -r app/. "$WORK/app/"
+cat > "$WORK/app/appinfo.json" <<JSON
 {
   "id": "$ID",
   "version": "$VERSION",
@@ -27,28 +31,15 @@ cat > "$APPDIR/appinfo.json" <<EOF
   "disableBackHistoryAPI": true,
   "requiredPermissions": []
 }
-EOF
-cat > "$WORK/data/usr/palm/packages/$ID/packageinfo.json" <<EOF
-{ "app": "$ID", "id": "$ID", "loc_name": "Nimbus TV", "package_format_version": 2, "vendor": "Nimbus", "version": "$VERSION" }
-EOF
-SIZE_KB=$(du -sk "$WORK/data" | cut -f1)
-cat > "$WORK/control/control" <<EOF
-Package: $ID
-Version: $VERSION
-Section: misc
-Priority: optional
-Architecture: all
-Installed-Size: $SIZE_KB
-Maintainer: Nimbus
-Description: Nimbus TV - movies and shows from your own Telegram.
-webOS-Package-Format-Version: 2
-webOS-Packager-Version: 3.0.0
-EOF
-printf '2.0\n' > "$WORK/debian-binary"
-(cd "$WORK/control" && tar --owner=0 --group=0 -czf ../control.tar.gz ./control)
-(cd "$WORK/data" && tar --owner=0 --group=0 -czf ../data.tar.gz ./usr)
+JSON
+
+cp service/package.json service/services.json service/service.js service/server.js "$WORK/service/"
+cp -r ../dist "$WORK/service/www"
+# Source maps only make the package bigger.
+find "$WORK/service/www" -name '*.map' -delete
+
+npx --yes -p @webos-tools/cli@3.2.6 ares-package --no-minify "$WORK/app" "$WORK/service" -o "$WORK/out" >/dev/null
 OUT="out/Nimbus-TV-$VERSION.ipk"
 rm -f "$OUT"
-(cd "$WORK" && ar rc pkg.ipk debian-binary control.tar.gz data.tar.gz)
-mv "$WORK/pkg.ipk" "$OUT"
-echo "Done: webos/$OUT"
+mv "$WORK/out/${ID}_${VERSION}_all.ipk" "$OUT"
+echo "Done: webos/$OUT ($(du -h "$OUT" | cut -f1))"
