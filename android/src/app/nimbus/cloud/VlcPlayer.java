@@ -72,6 +72,7 @@ final class VlcPlayer {
     private volatile boolean wantPlay = true;
     private volatile int width;
     private volatile int height;
+    private volatile int vouts;
 
     /** Main thread. Throws if libVLC can't start on this device. */
     VlcPlayer(Activity activity, SurfaceView surface, Reader reader, long size, long startMs, int audioSession,
@@ -104,6 +105,8 @@ final class VlcPlayer {
         opts.add("--http-reconnect");
         opts.add("--no-stats");
         opts.add("--no-lua");
+        // Test builds: libVLC explains itself in the device log.
+        if ((activity.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) opts.add("-vv");
         try {
             vlc = new LibVLC(activity.getApplicationContext(), opts);
         } catch (Throwable e) {
@@ -217,10 +220,19 @@ final class VlcPlayer {
             }
         }
         o.put("audio", audio);
+        if (width == 0 && !closed) {
+            // The picture's size from the decoder, if the window hasn't reported it yet.
+            org.videolan.libvlc.interfaces.IMedia.VideoTrack v = mp.getCurrentVideoTrack();
+            if (v != null && v.width > 0) {
+                o.put("w", v.width);
+                o.put("h", v.height);
+            }
+        }
         if (width > 0) {
             o.put("w", width);
             o.put("h", height);
         }
+        o.put("vouts", vouts);
     }
 
     /** "Track 2 - [French]" → "fr" (the page remembers languages per show). */
@@ -250,6 +262,9 @@ final class VlcPlayer {
             case MediaPlayer.Event.TimeChanged:
                 pos = e.getTimeChanged();
                 buffering = false;
+                break;
+            case MediaPlayer.Event.Vout:
+                vouts = e.getVoutCount();
                 break;
             case MediaPlayer.Event.EndReached:
                 ended = true;
@@ -398,6 +413,7 @@ final class VlcPlayer {
     }
 
     static String version() {
+        LibVLC.loadLibraries();
         return LibVLC.version();
     }
 }

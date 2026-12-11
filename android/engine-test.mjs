@@ -143,5 +143,10 @@ try {
 }
 
 ws.close();
+if (failed) {
+  console.log("\n--- device log (libVLC, player, crashes) ---");
+  const log = adb("logcat", "-d").split("\n").filter((l) => /vlc|NativePlayer|AndroidRuntime|FATAL|ExoPlayer|MediaCodec/i.test(l));
+  console.log(log.slice(-150).join("\n"));
+}
 console.log(`\n${passed}/${passed + failed} passed`);
 process.exit(failed ? 1 : 0);

@@ -331,8 +331,9 @@ public class NativePlayer implements HostListener {
 
             @Override
             public void onTracksChanged(Tracks tracks) {
-                // A picture the device can't decode plays as sound only, with no error: switch.
-                if (!engineTried && pictureUnsupported(tracks)) {
+                // A picture the device can't decode plays as sound only, with no error: switch. That
+                // includes a picture ExoPlayer doesn't even list (an unknown codec in MKV or AVI).
+                if (!engineTried && !tracks.isEmpty() && noPicture(tracks)) {
                     switchToEngine("the device can't decode this video's picture (" + videoFormat(tracks) + ")");
                     return;
                 }
@@ -359,14 +360,13 @@ public class NativePlayer implements HostListener {
         tick(mySession);
     }
 
-    private static boolean pictureUnsupported(Tracks tracks) {
-        boolean video = false;
+    /** No video track ExoPlayer can decode (Nimbus TV only plays videos, so there should be one). */
+    private static boolean noPicture(Tracks tracks) {
         for (Tracks.Group g : tracks.getGroups()) {
             if (g.getType() != C.TRACK_TYPE_VIDEO) continue;
-            video = true;
             for (int i = 0; i < g.length; i++) if (g.isTrackSupported(i)) return false;
         }
-        return video;
+        return true;
     }
 
     private static String videoFormat(Tracks tracks) {
@@ -376,7 +376,7 @@ public class NativePlayer implements HostListener {
                 return f.sampleMimeType != null ? f.sampleMimeType : f.codecs != null ? f.codecs : "unknown";
             }
         }
-        return "unknown";
+        return "a kind the player doesn't know";
     }
 
     /** ExoPlayer gives up on this file: carry on at the same place with the app's own engine. */
