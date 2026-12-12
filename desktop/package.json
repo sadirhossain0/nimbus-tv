@@ -1,7 +1,7 @@
 {
   "name": "nimbus-tv-desktop",
   "productName": "Nimbus TV",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Nimbus TV for Windows, Mac and Linux: your movies and shows, streamed from your Telegram",
   "main": "main.js",
   "private": true,

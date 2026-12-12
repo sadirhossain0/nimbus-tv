@@ -16,6 +16,14 @@
 - **Picture in picture** (Android phones and tablets): leave the app while a film plays, or tap the picture-in-picture button, and it keeps playing in a small window.
 - **Report a problem:** Settings → *Report a problem* opens a GitHub issue filled in for you, with names taken out. On a TV it shows a QR code, so you read and submit it on your phone.
 - **Easier to use with a screen reader**, and the selected sort chip is easier to read.
+- **Voice search** (Android TV): press the mic button on the remote, or the mic in Search, and say what you want to watch.
+- **Cast to a Chromecast or Google TV** from your phone: pick it from the cast button in the player, and the film keeps playing there with a *Stop casting* button in the notification.
+- **Guided setup** the first time you open the app walks you through getting a Telegram API ID, and sign-in says which one it uses and lets you use your own.
+- **Library health** in Settings: your Telegram connection, videos with missing parts, titles waiting to be sorted, and the cache, all in one card.
+- **Your Telegram login is kept in the system's protected storage** where the device has one.
+- **Phone remote is harder to misuse:** the same checks as on computers now apply on Android, and a pairing code stops working after a month unused.
+- On a 720p TV the side menu fits the screen again, labels no longer sit over what's typed in a field, and screens fade in gently.
+- Fixed: MKV files with several subtitle tracks could drop subtitle lines.
 
 **Nimbus TV 1.6.0**
 - **Upload links:** friends send you movies and episodes through your own Telegram bot; they only need Telegram. Settings → Upload links → *Make a link* shows the link with a QR code to scan with your phone and pass on. Their videos land in Downloads and are sorted into Movies, TV Series or Anime like your other downloads (or go straight into one of them). Links can end after a day, a week or a month, or be turned off. A bot connected in Nimbus shows up here by itself, and the sender gets a 👍 for each video saved.
