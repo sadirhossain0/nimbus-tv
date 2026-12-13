@@ -39,10 +39,10 @@ one press could file 233 episodes into the wrong season.
    covering selection, group actions, progress, Stop and Undo at TV, laptop and phone
    sizes.
 
-Open choices (proposed defaults until decided):
+Decided:
 - Select all selects everything; File as suggested skips videos with no guess and
   says how many it skipped.
-- Grouping by show: recommended, optional.
+- Grouping by show: yes.
 
 ## C. Easier first ten minutes
 
@@ -52,11 +52,11 @@ form, copy two values back).
 - **Sign in on your phone (Nimbus TV):** the TV shows a QR code and the phone does the
   typing (phone number, code, password), reusing the existing phone-remote pairing.
 - **Built-in API ID:** Nimbus TV 1.7.0 already ships with one (VITE_TG_API_ID); Nimbus
-  does not yet. Decide whether Nimbus uses the same one (values stay in GitHub
-  secrets, never in code or chat).
+  does not yet. **Decided: Nimbus uses the same one**, read from the same GitHub
+  secrets in its release workflow (never in code or chat).
 - **Something useful right after sign-in:** "We found 23 videos in your Saved
-  Messages, import them?" instead of an empty library. Open choice: Saved Messages
-  only, or also the top chats/channels.
+  Messages, import them?" instead of an empty library. **Decided: look in Saved
+  Messages and in the top chats/channels.**
 
 ## D. Show what's happening (both apps)
 
@@ -81,7 +81,7 @@ Use the "Report a problem" reports to decide which errors to fix first.
 - Preload the first few seconds of: the focused item, the first 2 in Continue
   watching, and the next episode once you're 90% through (existing `prefetch()` in
   core/reader.ts).
-- Keep the preload cache capped; open choice: Wi-Fi/Ethernet only (recommended).
+- Keep the preload cache capped. **Decided: preload only on Wi-Fi/Ethernet.**
 - Show the backdrop instantly, then fade into the video.
 
 ## Suggested order
