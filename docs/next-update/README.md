@@ -5,8 +5,13 @@ Everything picked for the next update. Nothing here is built yet.
 ## A. New look (chosen designs)
 
 The artwork in the mockups is placeholder; the app uses TMDB posters and backdrops.
-All of them should be options in Settings → Appearance, work with the remote
-(D-pad focus), and also fit phones and desktop.
+**Decided:** remove all the old home layouts (Classic, Spotlight, Library, Tonight)
+and replace them with these five. **Top 10 is the default.** The others are options in
+Settings → Appearance. All must work with the remote (D-pad focus), phones and desktop.
+
+Where in the code: `src/layouts.tsx` (Layout type, `useLayout`/`setLayout`, the
+Spotlight/Library/Tonight homes, `AppearanceCard`) and `Home()` in `src/screens.tsx`
+(the Classic rows). Anyone with an old layout saved gets Top 10.
 
 | File | What it is |
 |---|---|
