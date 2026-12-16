@@ -20,6 +20,7 @@ import { go } from "./nav";
 import { openTitle as peekOrOpen } from "./Peek";
 import { playTitle, playVideo } from "./screens";
 import { ACCENT } from "./theme";
+import { usePreloadShown } from "./preload";
 import { img, useInfo, useTmdb } from "./tmdb";
 import { Card, GUTTER, Img, ProgressLine, progressOf, playLabel, ROW_MAX, SeeAllCard, TitleGrid, titleMeta, usePicture, useWide, WatchedBadge } from "./ui";
 
@@ -57,6 +58,7 @@ function upLine(t: Title) {
 }
 
 function PlayButtons({ t, info = true }: { t: Title; info?: boolean }) {
+  usePreloadShown(nextUp(t).video);
   return (
     <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap" }}>
       <Button data-nav data-nav-autofocus data-testid="hero-play" onClick={() => playTitle(t)} startIcon={<PlayArrowRounded sx={{ fontSize: "28px !important" }} />}

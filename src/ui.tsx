@@ -7,6 +7,7 @@ import { infoLine } from "./info";
 import { titleVideo, useVideoPicture } from "./art";
 import { episodeLabel, fmtDuration, isFinished, nextUp, runtimeOf, titleWatched, type Title, type Video } from "./model";
 import { ACCENT } from "./theme";
+import { dwellProps, usePreloadShown } from "./preload";
 
 export const useWide = () => useMediaQuery("(min-width: 900px)");
 export const GUTTER = { xs: 2, md: "4vw" };
@@ -67,16 +68,18 @@ interface CardProps {
   width?: any;
   /** Show the watched tick (default: the episode shown, else the whole title). */
   watched?: boolean;
+  /** Fetch this video's start ahead when the card is rested on (Continue watching). */
+  preload?: Video;
 }
 
 /** A landscape card (16:9) like on streaming services; grows and gets a ring when focused. */
-export function Card({ title, video, label, sub, progress, onClick, autofocus, width = CARD_W, watched }: CardProps) {
+export function Card({ title, video, label, sub, progress, onClick, autofocus, width = CARD_W, watched, preload }: CardProps) {
   const v = video || titleVideo(title);
   const { url, fallback } = usePicture(title, v, false);
   const done = watched ?? (video ? isFinished(video.progress) : titleWatched(title));
   return (
     <ButtonBase data-nav data-nav-autofocus={autofocus || undefined} onClick={onClick} data-testid="tv-card" aria-label={label || title.name}
-      focusRipple={false}
+      focusRipple={false} {...dwellProps(preload)}
       sx={{ width, flexShrink: 0, display: "block", textAlign: "left", borderRadius: 2.5, position: "relative", outline: "none",
         transition: "transform .18s ease, box-shadow .18s ease",
         "&:hover, &:focus-visible": { transform: "scale(1.06)", zIndex: 2, boxShadow: "0 0 0 3px #fff, 0 22px 44px rgba(0,0,0,0.65)" } }}>
@@ -188,6 +191,8 @@ export function Hero({ title, onPlay, onInfo, compact }: { title: Title; onPlay:
   const up = nextUp(title);
   const v = titleVideo(title);
   const { url, fallback, info } = usePicture(title, v, true);
+  // What Play would start, fetched ahead (a title page means you picked it: it goes first).
+  usePreloadShown(up.video, compact ? "focus" : "shown");
   const p = up.video.progress;
   return (
     <Box data-testid="tv-hero" sx={{ position: "relative", height: compact ? { xs: "52vw", md: "62vh" } : { xs: "70vw", sm: "56vw", md: "78vh" }, minHeight: 300, maxHeight: 900, overflow: "hidden" }}>

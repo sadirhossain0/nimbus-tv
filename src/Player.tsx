@@ -43,6 +43,7 @@ import { scrobbler } from "./trakt";
 import { pickVersion, versionInfo } from "./versions";
 import { attachPlayer, partiesAvailable, partyCatchUp, partyLocal, partyPlaying, partyStart, useParty } from "./party";
 import { PartyPanel } from "./PartyUI";
+import { preload, setWatching } from "./preload";
 import { kidNow } from "./kids";
 import {
   SLEEP_CHOICES, audioKey, noteAutoplay, noteInteraction, notePlayerOpened, pickAudio, saveShowLang, setSleep, shouldAsk, showLang, sleepLabel, useSleep,
@@ -248,6 +249,15 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   const nearEnd = dur > 0 && !error &&
     (endCredits && !watchCredits ? time >= credits![0] : remaining <= (watchCredits ? 8 : Math.max(8, Math.min(40, dur * 0.05))));
   const showNext = !!next && nearEnd;
+  // Nothing else is fetched ahead while this plays; the next episode is, from 90% on.
+  useEffect(() => {
+    setWatching(true);
+    return () => setWatching(false);
+  }, []);
+  const nextSoon = !!next && dur > 0 && time >= dur * 0.9;
+  useEffect(() => {
+    if (nextSoon) preload(next, "next", true);
+  }, [nextSoon, next?.file.key]);
   // A movie, or a show's last episode: something like it from the library instead ("Not now" hides it).
   const [noSuggest, setNoSuggest] = useState(false);
   const after = useWatchNext(t, !next && nearEnd && !noSuggest);

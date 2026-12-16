@@ -1,6 +1,6 @@
 // Nimbus TV: movies & shows from your Telegram. Built on Nimbus's storage engine, which lives in
 // the nimbus/ submodule (github.com/sadirhossain0/nimbus) and is shared, not copied.
-import { copyFileSync } from "node:fs";
+import { copyFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
@@ -20,6 +20,17 @@ export default defineConfig({
     releaseNotes(),
     // Same service worker as Nimbus (streaming, offline); it names its caches per app.
     { name: "copy-sw", apply: "build", writeBundle: () => copyFileSync(r("./nimbus/public/sw.js"), r("./dist/sw.js")) },
+    // And in dev, so streaming works there too (without it, videos can't play in `npm run dev`).
+    {
+      name: "serve-sw",
+      apply: "serve",
+      configureServer(server) {
+        server.middlewares.use("/sw.js", (_req, res) => {
+          res.setHeader("Content-Type", "text/javascript");
+          res.end(readFileSync(r("./nimbus/public/sw.js")));
+        });
+      },
+    },
   ],
   server: { port: 5174, fs: { allow: ["."] } },
   build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 4000, target: "es2020" },
