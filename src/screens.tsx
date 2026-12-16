@@ -26,6 +26,7 @@ import { useOffline } from "@core/offline";
 import { BackupCard } from "./BackupCard";
 import { SkipsCard } from "./SkipsCard";
 import { SortBanner, SortCard } from "./SortScreen";
+import { FirstFinds, useFirstFindsBusy } from "./FirstFindsCard";
 import { AppearanceCard, LibraryHome, SpotlightHome, TonightHome, useLayout } from "./layouts";
 import { type Episode, img, loadSeason, resolveAll, tmdbOn, useInfo } from "./tmdb";
 import { useVideoPicture } from "./art";
@@ -75,6 +76,9 @@ export function Home() {
   const keys = useOffline((s) => s.keys);
   const downloaded = useMemo(() => downloadedOf(titles, keys), [titles, keys]);
   const layout = useLayout((s) => s.layout);
+  // While the first-run import runs, stay on the welcome screen so its progress stays in view.
+  const findsBusy = useFirstFindsBusy();
+  if (findsBusy) return <Welcome />;
   if (!titles.length) return syncing ? <Loading text="Loading your library…" /> : <Welcome />;
   // (The other layouts: downloads waiting to be sorted show above them.)
   const banner = <Box sx={{ "&:not(:empty)": { pt: 2 } }}><SortBanner /></Box>;
@@ -213,6 +217,7 @@ function Welcome() {
           sx={{ mt: 3, px: 4, py: 1.5, fontSize: 18, background: ACCENT, color: "#fff" }}>
           Add movies & shows
         </Button>
+        <FirstFinds />
       </Box>
     </Box>
   );

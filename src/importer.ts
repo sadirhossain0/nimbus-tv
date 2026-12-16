@@ -117,6 +117,10 @@ export interface Placement {
   show: string;
 }
 
+/** Straight into the inbox, unfiled: the downloads sorter works out what each video is. */
+export const INBOX = "inbox" as const;
+type Where = Placement | typeof INBOX;
+
 /** Where a video will be filed, and its details. */
 export function placeOf(v: Pick<ImportVideo, "name">, { cat, show }: Placement): { folder: string; md: MediaDetails } {
   const p = parseName(v.name);
@@ -165,7 +169,7 @@ async function listChatVideos(chatId: string, more: boolean, topic?: number) {
 }
 
 /** Copy from a Telegram chat: forwarded into Nimbus TV's storage and filed in the same step. */
-async function importFromChat(videos: ImportVideo[], place: Placement, onStep: (s: string) => void): Promise<number> {
+async function importFromChat(videos: ImportVideo[], place: Where, onStep: (s: string) => void): Promise<number> {
   const b = useLibrary.getState().backend;
   if (!b?.copyFromChat) throw new Error("Copying from chats isn't available here.");
   const n = videos.length;
@@ -176,6 +180,11 @@ async function importFromChat(videos: ImportVideo[], place: Placement, onStep: (
   for (const [i, raw] of copies.entries()) {
     if (!raw) continue;
     const v = videos[i];
+    if (place === INBOX) {
+      addItem(raw); // arrives in the top folder: the inbox
+      done++;
+      continue;
+    }
     const { folder, md } = placeOf(v, place);
     onStep(`Filing ${done + 1} of ${n}…`);
     const meta: FileMeta = { v: 1, p: folder, md };
@@ -209,7 +218,7 @@ function pairUp(videos: ImportVideo[], before: Set<string>) {
  * way (connection lost, Telegram asking to slow down), what arrived is still filed, so trying
  * again offers only the rest.
  */
-export async function importVideos(sourceId: string, videos: ImportVideo[], place: Placement, onStep: (s: string) => void): Promise<number> {
+export async function importVideos(sourceId: string, videos: ImportVideo[], place: Where, onStep: (s: string) => void): Promise<number> {
   if (sourceId.startsWith("chat:")) return importFromChat(videos, place, onStep);
   const before = new Set(useLibrary.getState().files.map((f) => f.key));
   const n = videos.length;
@@ -256,6 +265,10 @@ export async function importVideos(sourceId: string, videos: ImportVideo[], plac
   let done = 0;
   let fileError: unknown;
   for (const [v, f] of pairs) {
+    if (place === INBOX) {
+      done++; // the copy is already in the inbox
+      continue;
+    }
     const { folder, md } = placeOf(v, place);
     onStep(`Filing ${done + 1} of ${pairs.length}…`);
     const meta: FileMeta = { ...(f.parts[0].meta || { v: 1, p: "/" }), md };
