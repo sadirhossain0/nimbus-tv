@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { AddMedia } from "./AddMedia";
 import { installHistory, section, useNav, type Route } from "./nav";
 import { Player } from "./Player";
+import { ActivityPill, useFinishNotices } from "./Activity";
 import { Browse, Downloads, Home, SettingsPage, TitlePage } from "./screens";
 import { Search } from "./SearchScreen";
 import { PersonPage } from "./PersonScreen";
@@ -228,6 +229,7 @@ function Shell() {
     watchUploadBot();
     resumeCopies(); // "import all" from a chat carries on where it stopped
   }, []);
+  useFinishNotices();
   const route = stack[stack.length - 1];
   const wide = useWide();
   const player = route.name === "player" ? route : null;
@@ -258,6 +260,7 @@ function Shell() {
       {player && <Player titleId={player.titleId} fileKey={player.key} fromStart={player.fromStart} auto={player.auto} />}
       <PeekSheet />
       <UploadNotice />
+      {!player && <ActivityPill wide={wide} />}
       {!player && <PartyBar />}
       <ExitPrompt />
     </Box>
