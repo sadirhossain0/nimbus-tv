@@ -55,6 +55,7 @@ import { useMyList } from "./mylist";
 import { useBecauseYouWatched, useMoreLikeThis } from "./recommend";
 import { useKid } from "./kids";
 import { disconnectTrakt } from "./trakt";
+import { usePreloadShown } from "./preload";
 
 export function playTitle(t: Title, fromStart = false) {
   const up = nextUp(t);
@@ -71,6 +72,9 @@ export function Home() {
   const titles = useTitles();
   const syncing = useLibrary((s) => s.syncing);
   const cont = useMemo(() => continueWatching(titles), [titles]);
+  // The first two you're in the middle of: likely next, and on a phone nothing rests on them first.
+  usePreloadShown(cont[0]?.up.video);
+  usePreloadShown(cont[1]?.up.video);
   useEffect(() => resolveAll(titles), [titles]);
   const offline = useLibrary((s) => s.offline);
   const keys = useOffline((s) => s.keys);
@@ -108,7 +112,7 @@ export function Home() {
         {cont.length > 0 && (
           <Row title="Continue watching" testid="row-continue">
             {cont.map(({ title, up }) => (
-              <Card key={title.id} title={title} video={up.video} onClick={() => playVideo(title, up.video)}
+              <Card key={title.id} title={title} video={up.video} onClick={() => playVideo(title, up.video)} preload={up.video}
                 label={title.name}
                 sub={title.kind === "show" ? `${up.how === "next" ? "Next: " : ""}${episodeLabel(up.video)} · ${up.video.name}` : up.video.progress ? `${fmtDuration(up.video.progress.d - up.video.progress.t)} left` : undefined}
                 progress={up.how === "resume" ? progressOf(up.video) : undefined} />
