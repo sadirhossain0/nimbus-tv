@@ -3,6 +3,7 @@
  * A video is kept with everything it needs: its subtitle files, posters and seek previews.
  * Uses Nimbus's offline storage, so playback, seeking and the Android player read it as usual.
  */
+import { plainText } from "@core/plainError";
 import { native } from "@core/android";
 import { useLibrary } from "@core/library";
 import { isOffline, makeOffline, removeOffline, useOffline } from "@core/offline";
@@ -56,7 +57,7 @@ async function run() {
           if (!isOffline(f.key)) await makeOffline(backend!, f);
         }
       } catch (e: any) {
-        useDownloads.setState({ error: String(e?.message || e), queue: [], current: undefined });
+        useDownloads.setState({ error: plainText(e), queue: [], current: undefined });
         return;
       }
       useDownloads.setState((s) => ({ queue: s.queue.filter((k) => k !== key) }));

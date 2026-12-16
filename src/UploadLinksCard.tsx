@@ -4,6 +4,7 @@
  * (@core/uploadBot answers the bot, @core/uploadLinks keeps the list); this is the Settings card,
  * the link dialog (with a QR code, since a TV can't share a link) and the "arrived" notice.
  */
+import { plainText } from "@core/plainError";
 import { CheckCircleRounded, ErrorRounded } from "@mui/icons-material";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, InputBase, Typography } from "@mui/material";
 import { useLibrary } from "@core/library";
@@ -139,7 +140,7 @@ function MakeDialog({ open, onClose, onMade }: { open: boolean; onClose: () => v
       const t = TARGETS.find((x) => x.p === target)!;
       onMade(await createLink(t.p, { name: t.name, days: days || undefined }));
     } catch (e: any) {
-      setError(String(e?.message || e));
+      setError(plainText(e));
     } finally {
       setBusy(false);
     }
@@ -220,7 +221,7 @@ export function UploadLinksCard() {
     try {
       await fn();
     } catch (e: any) {
-      setMsg(String(e?.message || e));
+      setMsg(plainText(e));
     } finally {
       setBusy(false);
     }

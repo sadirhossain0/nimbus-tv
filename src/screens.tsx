@@ -1,3 +1,4 @@
+import { plainText } from "@core/plainError";
 import { TrailerButton } from "./Trailer";
 import {
   AddRounded, CollectionsBookmarkRounded, EventRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
@@ -451,7 +452,7 @@ function DownloadButton({ title, videos: slots, small, label }: { title: Title; 
       else if (busy) await removeDownloads(videos.filter((v) => queue.includes(v.file.key)), titles);
       else await download(videos);
     } catch (e: any) {
-      setMsg(String(e?.message || e));
+      setMsg(plainText(e));
     }
   };
   const icon = done ? <DownloadDoneRounded sx={{ color: "#7ee0a1" }} /> : busy ? <CircularProgress size={20} variant={pct ? "determinate" : "indeterminate"} value={pct || 0} /> : <DownloadRounded />;
@@ -580,7 +581,7 @@ function BotCard() {
           try {
             setMsg(`${await backend.addBotAdmin(name)} can now post into Nimbus TV.`);
           } catch (e: any) {
-            setMsg(String(e?.message || e));
+            setMsg(plainText(e));
           }
         }}>Make admin</Button>
       </Box>

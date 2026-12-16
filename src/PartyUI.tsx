@@ -3,6 +3,7 @@
  * it; in Settings, join with a link; and a bar outside the player while you're in one. The work is in
  * party.ts.
  */
+import { plainText } from "@core/plainError";
 import { ArrowBackRounded, GroupsRounded } from "@mui/icons-material";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputBase, Typography } from "@mui/material";
 import { useLibrary } from "@core/library";
@@ -89,7 +90,7 @@ export function PartyBody({ t, v, onPlay }: { t: Title; v: Video; onPlay?: () =>
             try {
               await startParty(t, v);
             } catch (e: any) {
-              setError(String(e?.message || e));
+              setError(plainText(e));
             } finally {
               setBusy(false);
             }
@@ -198,7 +199,7 @@ export function WatchTogetherCard() {
       setLink("");
       setMsg(`Joined ${p.title}. It plays here when they press play.`);
     } catch (e: any) {
-      setMsg(String(e?.message || e));
+      setMsg(plainText(e));
     } finally {
       setBusy(false);
     }

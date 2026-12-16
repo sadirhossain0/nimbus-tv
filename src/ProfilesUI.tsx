@@ -2,6 +2,7 @@
  * Profiles on screen: "Who's watching?" when the app opens (with two or more), a PIN pad for locked
  * ones, the editor (name, picture, kids, PIN) and Settings → Profiles.
  */
+import { plainText } from "@core/plainError";
 import { AddRounded, BackspaceRounded, ChildCareRounded, EditRounded, LockRounded, SwitchAccountRounded } from "@mui/icons-material";
 import { Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogTitle, InputBase, Switch, Typography } from "@mui/material";
 import { useLibrary } from "@core/library";
@@ -16,7 +17,7 @@ import type { Title } from "./model";
 import { focusFirst } from "./spatial";
 import { useWide } from "./ui";
 
-const errText = (e: any) => String(e?.errorMessage || e?.message || e);
+const errText = (e: any) => plainText(e);
 
 export function Avatar({ p, size = 40 }: { p: Profile; size?: number }) {
   const a = AVATARS[p.a % AVATARS.length] || AVATARS[0];

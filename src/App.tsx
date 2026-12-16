@@ -13,6 +13,7 @@ import { resumeCopies } from "./importer";
 import { ProblemLayer } from "./ReportCard";
 import { setWhere } from "@core/problems";
 import { SignIn } from "./SignIn";
+import { SignInEnded } from "./SignInEnded";
 import { useEffect, useRef, useState } from "react";
 import { AddMedia } from "./AddMedia";
 import { installHistory, section, useNav, type Route } from "./nav";
@@ -289,6 +290,7 @@ export function App() {
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <ProblemLayer>{!booted ? <Splash /> : !backend ? <SignIn /> : pick ? <WhoIsWatching /> : <Shell />}</ProblemLayer>
+      {backend && <SignInEnded />}
     </ThemeProvider>
   );
 }

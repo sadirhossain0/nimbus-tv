@@ -6,6 +6,7 @@
  * Not copied: vault files (encrypted), files in Nimbus's trash, earlier versions, and split files
  * (over 2 GB, stored in parts: a copy can't carry how the parts join).
  */
+import { plainText } from "@core/plainError";
 import { addItem, moveFiles, sync, uploadSmall, useLibrary } from "@core/library";
 import { assemble, parseCaption } from "@core/meta";
 import { TelegramBackend } from "@core/telegramBackend";
@@ -266,7 +267,7 @@ export async function importVideos(sourceId: string, videos: ImportVideo[], plac
       fileError ??= e;
     }
   }
-  const why = (e: any) => String(e?.errorMessage || e?.message || e);
+  const why = (e: any) => plainText(e).replace(/\.$/, "");
   if (copyError) throw new Error(`The copy stopped: ${why(copyError)}. ${done} of ${n} arrived and ${done === 1 ? "was" : "were"} filed; try again for the rest.`);
   if (fileError) throw new Error(`${pairs.length - done} copied video${pairs.length - done === 1 ? "" : "s"} couldn't be filed (${why(fileError)}): find ${pairs.length - done === 1 ? "it" : "them"} under Unsorted.`);
   return done;
