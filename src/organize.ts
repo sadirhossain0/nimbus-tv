@@ -19,9 +19,9 @@ import { create } from "zustand";
 import { useAdder } from "./adder";
 import type { Title, Video } from "./model";
 import { useNav } from "./nav";
-import { identify, isInbox, placeFor, settle, type Guess, type Search } from "./sortGuess";
+import { identify, isInbox, placeFor, settle, type Guess, type Search, type SeasonInfo, type Seasons } from "./sortGuess";
 import { markScanned, scanFile, wasScanned } from "./libraryScan";
-import { searchTmdb, tmdbOn, useTmdb } from "./tmdb";
+import { loadSeasons, searchTmdb, tmdbOn, useTmdb } from "./tmdb";
 
 export { identify, isInbox, settle, type Guess };
 export type { SortCat } from "./sortGuess";
@@ -138,6 +138,17 @@ const search: Search = (q, kind, year) => {
   }
   return p;
 };
+const seasonLists = new Map<number, Promise<SeasonInfo[]>>();
+/** A show's TMDB seasons, once per show. */
+const seasons: Seasons = (id) => {
+  let p = seasonLists.get(id);
+  if (!p) {
+    p = loadSeasons(id);
+    seasonLists.set(id, p);
+    p.catch(() => seasonLists.delete(id));
+  }
+  return p;
+};
 
 const quiet = () =>
   document.visibilityState === "visible" &&
@@ -178,7 +189,7 @@ export async function sortStep(titles: Title[]) {
     let g = guesses[target.file.key];
     if (g === undefined || (withTmdb && g && !g.checked)) {
       // (Found inside the file before TMDB was on: looked at again the same way, now with TMDB.)
-      g = g?.via ? (await scanFile(target.file, withTmdb ? search : undefined)) ?? g : await identify(target.file.name, withTmdb ? search : undefined);
+      g = g?.via ? (await scanFile(target.file, withTmdb ? search : undefined)) ?? g : await identify(target.file.name, withTmdb ? search : undefined, withTmdb ? { seasons } : {});
       if (g && withTmdb) g.checked = true;
       useGuesses.setState((s) => ({ guesses: { ...s.guesses, [target.file.key]: g ?? null } }));
     }
@@ -222,7 +233,7 @@ export async function guessNow(videos: Video[]) {
     const had = useGuesses.getState().guesses[v.file.key];
     if (had !== undefined && !(withTmdb && had && !had.checked)) continue;
     try {
-      const g = await identify(v.file.name, withTmdb ? search : undefined);
+      const g = await identify(v.file.name, withTmdb ? search : undefined, withTmdb ? { seasons } : {});
       if (g && withTmdb) g.checked = true;
       useGuesses.setState((s) => ({ guesses: { ...s.guesses, [v.file.key]: g ?? null } }));
     } catch (e) {
