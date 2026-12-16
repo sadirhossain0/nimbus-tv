@@ -87,6 +87,7 @@ export function SignIn() {
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [phone, setPhone] = useState(false);
+  const [typeOnPhone, setTypeOnPhone] = useState(false);
   const [pw, setPw] = useState<{ hint: string; resolve: (v: string) => void } | null>(null);
   const [pwValue, setPwValue] = useState("");
   const token = useRef<Uint8Array | null>(null);
@@ -175,9 +176,25 @@ export function SignIn() {
     return (
       <Box>
         <Login />
-        <Box sx={{ position: "fixed", top: 16, left: 16 }}>
+        <Box sx={{ position: "fixed", top: 16, left: 16, display: "flex", gap: 1, flexWrap: "wrap" }}>
           <Button data-nav onClick={() => setPhone(false)}>← Other ways to sign in</Button>
+          {remoteAvailable() && (
+            <Button data-nav data-testid="signin-type-on-phone" startIcon={<PhoneIphoneRounded />} onClick={() => { void setRemoteOn(true); setTypeOnPhone(true); }}>
+              Type on your phone
+            </Button>
+          )}
         </Box>
+        <Dialog open={typeOnPhone} onClose={() => setTypeOnPhone(false)} maxWidth="md" fullWidth PaperProps={{ "data-nav-layer": true } as any}
+          TransitionProps={{ onExited: () => (document.querySelector('main input') as HTMLElement | null)?.focus() }}>
+          <DialogContent sx={{ "& [data-testid=remote-card]": { mt: 1.5 } }}>
+            <Typography data-testid="signin-phone-how">
+              Scan this with your phone's camera: it opens a remote with a keyboard. Type your phone number there, then the code Telegram
+              sends you. What you type goes into the box on the TV.
+            </Typography>
+            <PhoneRemoteCard />
+          </DialogContent>
+          <DialogActions><Button data-nav data-nav-autofocus data-testid="signin-phone-done" onClick={() => setTypeOnPhone(false)}>Done</Button></DialogActions>
+        </Dialog>
       </Box>
     );
   }
