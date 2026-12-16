@@ -41,6 +41,8 @@ posters, seasons and episodes, and plays them on your TV, phone and computer.
 | Web | [sadirhossain0.github.io/nimbus-tv](https://sadirhossain0.github.io/nimbus-tv/) |
 
 Sign in by scanning a QR code with Telegram on your phone, so there's nothing to type on the TV.
+The apps have everything built in; the web version asks once for a free Telegram API key
+(about two minutes at [my.telegram.org](https://my.telegram.org)).
 Install notes for each device are in the [guide](docs/guide.md).
 
 ## How it works

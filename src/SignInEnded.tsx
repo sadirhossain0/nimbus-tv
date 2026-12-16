@@ -1,7 +1,7 @@
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
 import { onSignInEnded } from "@core/plainError";
-import { logout } from "@core/session";
+import { endSession } from "@core/session";
 
 /** Background work found the Telegram login has ended: say so, with one button back to sign-in. */
 export function SignInEnded() {
@@ -13,12 +13,12 @@ export function SignInEnded() {
       <DialogTitle>Your Telegram sign-in has ended</DialogTitle>
       <DialogContent>
         <Typography color="text.secondary">
-          It was signed out from another device, or it expired. Sign in again to keep watching; your library and watch progress are kept in Telegram.
+          It was signed out from another device, or it expired. Sign in again to keep watching; your library, watch progress and downloads are kept.
         </Typography>
       </DialogContent>
       <DialogActions>
         <Button data-nav onClick={() => setOpen(false)}>Not now</Button>
-        <Button data-nav data-nav-autofocus ref={again} variant="contained" data-testid="signin-again" onClick={() => { setOpen(false); void logout(); }}>Sign in again</Button>
+        <Button data-nav data-nav-autofocus ref={again} variant="contained" data-testid="signin-again" onClick={() => { setOpen(false); endSession(); }}>Sign in again</Button>
       </DialogActions>
     </Dialog>
   );
