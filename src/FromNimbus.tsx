@@ -1,3 +1,4 @@
+import { trackImport } from "./imports";
 import { plainText } from "@core/plainError";
 import { CheckBoxOutlineBlankRounded, CheckBoxRounded, CheckCircleRounded, CloudDownloadRounded, LibraryAddRounded } from "@mui/icons-material";
 import { Box, Button, ButtonBase, CircularProgress, LinearProgress, TextField, Typography } from "@mui/material";
@@ -86,7 +87,17 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
     setError("");
     setResult(null);
     try {
-      const done = await importVideos(source, chosen, { cat, show }, setStep);
+      const n = chosen.length;
+      const job = trackImport(`Importing ${n} video${n === 1 ? "" : "s"}`, `${n} video${n === 1 ? "" : "s"} imported`);
+      let done = 0;
+      try {
+        done = await importVideos(source, chosen, { cat, show }, (text, d, t) => {
+          setStep(text);
+          job.step(text, d, t);
+        });
+      } finally {
+        job.end(done > 0);
+      }
       setResult({ done, asked: chosen.length });
       setPicked(new Set());
       listVideos(source, false, topic).then(setList, () => {});

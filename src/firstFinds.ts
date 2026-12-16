@@ -9,6 +9,7 @@
  */
 import { NS } from "@config";
 import { create } from "zustand";
+import { trackImport } from "./imports";
 import { type Source, INBOX, findSources, importVideos, listVideos } from "./importer";
 import { type Find, countOf, newOnes, pickSources } from "./findWords";
 export * from "./findWords";
@@ -83,15 +84,20 @@ export async function importFinds() {
   useFirstFinds.setState({ phase: "importing", imported: 0, error: "" });
   let done = 0;
   const problems: string[] = [];
+  const job = trackImport(`Importing ${total} videos`, `${total} videos imported`);
   for (const f of finds) {
     try {
-      done += await importVideos(f.source.id, f.videos, INBOX, (step) =>
-        useFirstFinds.setState({ step: `${f.source.label}: ${step}`, imported: done }));
+      const before = done;
+      done += await importVideos(f.source.id, f.videos, INBOX, (step, d) => {
+        useFirstFinds.setState({ step: `${f.source.label}: ${step}`, imported: done });
+        if (d != null) job.step(step, before + d, total);
+      });
     } catch (e: any) {
       problems.push(`${f.source.label}: ${String(e?.errorMessage || e?.message || e)}`);
     }
     useFirstFinds.setState({ imported: done });
   }
+  job.end(done > 0);
   useFirstFinds.setState({ phase: "done", step: "", imported: done, error: problems.join("\n") });
   if (!problems.length) dismiss();
 }

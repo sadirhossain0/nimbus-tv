@@ -1,6 +1,6 @@
 import { Box, LinearProgress, Typography } from "@mui/material";
 import { useEffect, useState } from "react";
-import { FinishWatch, Job, Pace, finishedText, summarize, worthNotifying } from "@core/activity";
+import { FinishWatch, Job, Pace, finishedText, summarize, worthNotifyingAll } from "@core/activity";
 import { useCopyJobs } from "@core/chatCopy";
 import { useLibrary } from "@core/library";
 import { useOffline } from "@core/offline";
@@ -9,11 +9,14 @@ import { useTransfers } from "@core/transfers";
 import { useDownloads } from "./downloads";
 import { showUploadNotice } from "./UploadLinksCard";
 import { useParty } from "./party";
+import { useImports } from "./imports";
 
 /** How many were in the download queue when this round started (it only shrinks as they finish). */
 let downloadBatch = 0;
 let downloadStart = 0;
 let downloadFailed = false;
+/** The videos of this round, to tell a finished round from a cancelled one. */
+let downloadKeys = new Set<string>();
 
 /** Everything long-running, as jobs: uploads, copies from chats and downloads for offline. */
 export function currentJobs(): Job[] {
@@ -24,6 +27,7 @@ export function currentJobs(): Job[] {
     jobs.push({
       id: `t:${t.id}`, unit: "bytes", done: t.done, total: t.size || undefined, startedAt: t.started, paused: t.status === "paused",
       label: `${up ? "Uploading" : "Saving"} ${t.name}`, doneLabel: `${t.name} ${up ? "added" : "saved"}`,
+      batch: up ? "upload" : "save", batchLabel: (n) => `${n} videos ${up ? "added" : "saved"}`,
     });
   }
   for (const j of useCopyJobs.getState().jobs) {
@@ -34,12 +38,17 @@ export function currentJobs(): Job[] {
       label: `Importing from ${j.title}`, doneLabel: `Import from ${j.title} finished`,
     });
   }
+  for (const [id, j] of Object.entries(useImports.getState().jobs)) {
+    jobs.push({ id: `i:${id}`, unit: "items", done: j.done, total: j.total, startedAt: j.startedAt, label: j.label, doneLabel: j.doneLabel });
+  }
   const { queue, current, error } = useDownloads.getState();
   if (queue.length) {
     if (!downloadBatch) {
       downloadStart = Date.now();
       downloadFailed = false;
+      downloadKeys = new Set();
     }
+    queue.forEach((k) => downloadKeys.add(k));
     downloadBatch = Math.max(downloadBatch, queue.length);
     const pct = current ? useOffline.getState().saving[current] ?? 0 : 0;
     const name = queue.length === 1 && current ? useLibrary.getState().files.find((f) => f.key === current)?.name : undefined;
@@ -65,7 +74,11 @@ function ended(id: string): "done" | "failed" | "stopped" | "running" {
     const j = useCopyJobs.getState().jobs.find((x) => x.id === key);
     return j?.state === "done" ? "done" : j?.state === "error" ? "failed" : "stopped";
   }
-  return downloadFailed || useDownloads.getState().error ? "failed" : "done";
+  if (kind === "i") return useImports.getState().ended[key] ? "done" : "failed";
+  if (downloadFailed || useDownloads.getState().error) return "failed";
+  // Cancelled ones leave the queue without being saved.
+  const saved = useOffline.getState().keys;
+  return [...downloadKeys].every((k) => saved.has(k)) ? "done" : "stopped";
 }
 
 const paces = new Map<string, Pace>();
@@ -75,14 +88,14 @@ export function useFinishNotices() {
   useEffect(() => {
     const watch = new FinishWatch();
     const check = () => {
-      const done = watch.update(currentJobs(), ended).filter((j) => worthNotifying(j, Date.now(), document.hidden));
-      if (!done.length) return;
+      const done = watch.update(currentJobs(), ended);
+      if (!worthNotifyingAll(done, Date.now(), document.hidden)) return;
       const text = finishedText(done);
       if (document.hidden && typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("Nimbus TV", { body: text });
       else showUploadNotice(text);
     };
     check();
-    const subs = [useTransfers.subscribe(check), useCopyJobs.subscribe(check), useDownloads.subscribe(check), useOffline.subscribe(check)];
+    const subs = [useTransfers.subscribe(check), useCopyJobs.subscribe(check), useDownloads.subscribe(check), useOffline.subscribe(check), useImports.subscribe(check)];
     return () => subs.forEach((u) => u());
   }, []);
 }
@@ -97,6 +110,7 @@ export function ActivityPill({ wide }: { wide: boolean }) {
   useCopyJobs((s) => s.jobs);
   useDownloads((s) => s.queue);
   useOffline((s) => s.saving);
+  useImports((s) => s.jobs);
   const jobs = currentJobs();
   const busy = jobs.length > 0;
   useEffect(() => {
