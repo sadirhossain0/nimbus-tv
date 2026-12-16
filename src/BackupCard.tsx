@@ -1,3 +1,4 @@
+import { plainText } from "@core/plainError";
 import { CloudDownloadRounded, CloudUploadRounded, FileDownloadRounded, FileUploadRounded } from "@mui/icons-material";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, List, ListItemButton, ListItemText, Typography } from "@mui/material";
 import { APP_NAME } from "@config";
@@ -8,7 +9,7 @@ import { useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 const when = (ms: number) => new Date(ms).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-const errText = (e: any) => String(e?.errorMessage || e?.message || e);
+const errText = (e: any) => plainText(e);
 
 /** Settings → Backup & restore: settings, TMDB key, subtitle style and player choice. */
 export function BackupCard() {

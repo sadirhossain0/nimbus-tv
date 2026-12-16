@@ -5,6 +5,7 @@
  * each share (and its file list, for starting offline) is kept on this device; stopped shares (the
  * channel deleted, or you were removed) drop out at the next check.
  */
+import { plainText } from "@core/plainError";
 import { NS } from "@config";
 import { useLibrary } from "@core/library";
 import { assemble } from "@core/meta";
@@ -98,7 +99,7 @@ export function refreshShared(discover = false): Promise<void> {
       setList(out);
       lastRefresh = Date.now();
     } catch (e: any) {
-      useShared.setState({ error: String(e?.message || e) });
+      useShared.setState({ error: plainText(e) });
     } finally {
       useShared.setState({ checking: false });
     }

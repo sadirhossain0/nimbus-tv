@@ -1,4 +1,5 @@
 /** "Sort downloads": what's waiting with the best guess for each, and what was sorted automatically (Undo). */
+import { plainText } from "@core/plainError";
 import { CheckBoxOutlineBlankRounded, CheckBoxRounded, DriveFileMoveRounded, MovieRounded, TvRounded, UndoRounded } from "@mui/icons-material";
 import { Box, Button, Dialog, DialogTitle, List, ListItemButton, ListItemText, Typography } from "@mui/material";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -53,7 +54,7 @@ function WaitingRow({ v, g, titles, autofocus }: { v: Video; g: Guess | null | u
     try {
       await fn();
     } catch (e: any) {
-      setErr(String(e?.message || e));
+      setErr(plainText(e));
       setBusy("");
     }
   };
@@ -134,7 +135,7 @@ function SortedRow({ t, v }: { t: Title; v: Video }) {
         try {
           await undoSort(v);
         } catch (e: any) {
-          setErr(String(e?.message || e));
+          setErr(plainText(e));
           setBusy(false);
         }
       }}>Undo</Button>

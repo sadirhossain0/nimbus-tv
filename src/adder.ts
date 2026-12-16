@@ -1,4 +1,5 @@
 /** Adding videos: make previews on this device, upload the video, then its artwork and subtitles. Runs in the background. */
+import { plainText } from "@core/plainError";
 import { uploadSmall } from "@core/library";
 import { enqueueUploads, useTransfers } from "@core/transfers";
 import type { MediaDetails } from "@core/types";
@@ -60,7 +61,7 @@ async function pump() {
     try {
       await addOne(job, item);
     } catch (e: any) {
-      patch(job.id, { stage: "error", note: String(e?.message || e) });
+      patch(job.id, { stage: "error", note: plainText(e) });
     }
   }
   running = false;

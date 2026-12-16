@@ -1,4 +1,5 @@
 /** My List's button: on a title's page and in the sheet that slides up on phones. */
+import { plainText } from "@core/plainError";
 import { AddRounded, CheckRounded } from "@mui/icons-material";
 import { Button, Typography, type SxProps } from "@mui/material";
 import { useRef, useState } from "react";
@@ -23,7 +24,7 @@ export function MyListButton({ title, sx, testid = "mylist-button" }: { title: T
           try {
             await setOnMyList(title, !shown);
           } catch (e: any) {
-            setMsg(String(e?.message || e));
+            setMsg(plainText(e));
           } finally {
             busy.current = false;
             setWant(null);

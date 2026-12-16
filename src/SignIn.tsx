@@ -7,6 +7,7 @@
  * Telegram requires an API ID + hash to start a sign-in; they come from Nimbus on this device,
  * from the build (your GitHub secrets), or are typed once.
  */
+import { plainText } from "@core/plainError";
 import { KeyRounded, PhoneIphoneRounded, QrCode2Rounded, ScienceRounded } from "@mui/icons-material";
 import { Alert, Box, Button, Card, Dialog, DialogActions, DialogContent, DialogTitle, Link, TextField, Typography } from "@mui/material";
 import { NS } from "@config";
@@ -76,7 +77,7 @@ function friendly(e: any) {
   if (/API_ID/.test(m)) return "Telegram didn't accept the API ID / hash.";
   if (/AUTH_TOKEN_(EXPIRED|INVALID)/.test(m)) return "The code expired. A new one is shown.";
   if (/timeout|network|connect|WebSocket/i.test(m)) return "Can't reach Telegram. Check the internet connection.";
-  return m;
+  return plainText(e);
 }
 
 export function SignIn() {

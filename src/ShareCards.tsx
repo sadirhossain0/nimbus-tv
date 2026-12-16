@@ -3,6 +3,7 @@
  * change what it holds, stop it). "Shared with you": libraries other people share with you (join
  * with an invite link, leave). The work is in sharing.ts (yours) and shared.ts (theirs).
  */
+import { plainText } from "@core/plainError";
 import { CheckBoxOutlineBlankRounded, CheckBoxRounded } from "@mui/icons-material";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, InputBase, Typography } from "@mui/material";
 import { useLibrary } from "@core/library";
@@ -66,7 +67,7 @@ export function ShareCard() {
     try {
       await fn();
     } catch (e: any) {
-      setMsg(String(e?.message || e));
+      setMsg(plainText(e));
     }
   };
   return (
@@ -159,7 +160,7 @@ function ShareDialog({ def, titles, onClose, onMade }: { def: ShareDef | null; t
         onClose();
       } else onMade(await createShare(name, what));
     } catch (e: any) {
-      setError(String(e?.message || e));
+      setError(plainText(e));
     } finally {
       setBusy(false);
     }
@@ -265,7 +266,7 @@ export function SharedWithYouCard() {
       setLink("");
       setMsg(`Joined: ${s.name || s.title}. Its titles are in your library.`);
     } catch (e: any) {
-      setMsg(String(e?.message || e));
+      setMsg(plainText(e));
     } finally {
       setBusy(false);
     }
@@ -292,7 +293,7 @@ export function SharedWithYouCard() {
                   try {
                     await leaveShared(s.id);
                   } catch (e: any) {
-                    setMsg(String(e?.message || e));
+                    setMsg(plainText(e));
                   }
                 },
               })}>Leave</Button>

@@ -1,3 +1,4 @@
+import { plainText } from "@core/plainError";
 import { CheckBoxOutlineBlankRounded, CheckBoxRounded, CheckCircleRounded, CloudDownloadRounded, LibraryAddRounded } from "@mui/icons-material";
 import { Box, Button, ButtonBase, CircularProgress, LinearProgress, TextField, Typography } from "@mui/material";
 import { useLibrary } from "@core/library";
@@ -34,7 +35,7 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
         setSources(s);
         if (s.length) setSource(s[0].id);
       },
-      (e) => setError(String(e?.message || e)),
+      (e) => setError(plainText(e)),
     );
   }, []);
 
@@ -48,7 +49,7 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
     setList(null);
     setPicked(new Set());
     setError("");
-    listVideos(source, false, topic).then(setList, (e) => setError(`Couldn't read it: ${e?.errorMessage || e?.message || e}`));
+    listVideos(source, false, topic).then(setList, (e) => setError(`Couldn't read it: ${plainText(e)}`));
   }, [source, topic]);
 
   const shown = useMemo(() => {
@@ -74,7 +75,7 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
     try {
       setList(await listVideos(source, true, topic));
     } catch (e: any) {
-      setError(String(e?.errorMessage || e?.message || e));
+      setError(plainText(e));
     } finally {
       setLoadingMore(false);
     }
@@ -90,7 +91,7 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
       setPicked(new Set());
       listVideos(source, false, topic).then(setList, () => {});
     } catch (e: any) {
-      setError(String(e?.errorMessage || e?.message || e));
+      setError(plainText(e));
       // Some may have arrived: show them as already here, so trying again copies only the rest.
       setPicked(new Set());
       listVideos(source, false, topic).then(setList, () => {});
