@@ -149,17 +149,24 @@ function readMkvHead(b: Uint8Array): { cues?: number; segment: number; scale: nu
   return null;
 }
 
+/** Where a resume at `t` starts reading (`key`, a key frame at or before it) and roughly where
+ *  `t` itself is (`at`); the player reads everything between. File offsets. */
+export interface Seek {
+  key: number;
+  at: number;
+}
+
 /**
- * Where to read from to resume at `t` seconds, from the Cues element (its bytes from its header
- * on; may be cut short). The cluster at or before `t`, as a file offset; null when unknown.
+ * The resume spot for `t` seconds from the Cues element (its bytes from its header on; may be cut
+ * short): the cluster at or before `t`, and the next cue's cluster after it. Null when unknown.
  */
-export function mkvOffset(cues: Uint8Array, segment: number, scale: number, t: number): number | null {
+export function mkvSeek(cues: Uint8Array, segment: number, scale: number, t: number): Seek | null {
   const want = (t * 1e9) / scale;
   const top = elements(cues, 0, cues.length).next();
   if (top.done || top.value[0] !== CUES) return null;
   const [, data, end] = top.value;
   let best: number | null = null;
-  let reached = false;
+  let after: number | null = null;
   for (const [id, d, e] of elements(cues, data, Math.min(end, cues.length))) {
     if (id !== CUEPOINT || e > cues.length) continue;
     let time = -1;
@@ -170,14 +177,15 @@ export function mkvOffset(cues: Uint8Array, segment: number, scale: number, t: n
     }
     if (time < 0 || pos < 0) continue;
     if (time > want) {
-      reached = true;
+      after = segment + pos;
       break;
     }
     best = segment + pos;
   }
   // Cut short before reaching `t`: the last cue we saw may be far before it.
-  if (!reached && end > cues.length) return null;
-  return best;
+  if (after == null && end > cues.length) return null;
+  if (best == null) return null;
+  return { key: best, at: after ?? best };
 }
 
 // ---- MP4 sample tables ----------------------------------------------------------------------------
@@ -188,10 +196,10 @@ function child(b: Uint8Array, s: number, e: number, type: string): [number, numb
 }
 
 /**
- * Where to read from to resume at `t` seconds, from the `moov` box's bytes: the video track's key
- * frame at or before `t`, as a file offset. Null when the index doesn't say.
+ * The resume spot for `t` seconds from the `moov` box's bytes: the video track's key frame at or
+ * before `t`, and the frame at `t`. Null when the index doesn't say.
  */
-export function mp4Offset(moov: Uint8Array, t: number): number | null {
+export function mp4Seek(moov: Uint8Array, t: number): Seek | null {
   if (moov.length < 8 || fourcc(moov, 4) !== "moov") return null;
   const top = boxes(moov, 0, moov.length).next().value;
   if (!top) return null;
@@ -228,6 +236,7 @@ export function mp4Offset(moov: Uint8Array, t: number): number | null {
       time += count * delta;
       sample += count;
     }
+    const target = sample;
     // Back to the key frame at or before it.
     if (stss) {
       const nS = u32(moov, stss[0] + 4);
@@ -245,22 +254,26 @@ export function mp4Offset(moov: Uint8Array, t: number): number | null {
     const chunkOffset = (c: number) => (stco ? u32(moov, stco[0] + 8 + (c - 1) * 4) : u64(moov, co64![0] + 8 + (c - 1) * 8));
     const fixed = u32(moov, stsz[0] + 4);
     const sizeOf = (s: number) => (fixed || u32(moov, stsz[0] + 12 + (s - 1) * 4));
-    let first = 1; // first sample of the current run of chunks
-    for (let i = 0; i < nC; i++) {
-      const c0 = u32(moov, stsc[0] + 8 + i * 12);
-      const per = u32(moov, stsc[0] + 12 + i * 12);
-      const c1 = i + 1 < nC ? u32(moov, stsc[0] + 8 + (i + 1) * 12) : nChunks + 1;
-      const inRun = (c1 - c0) * per;
-      if (per && sample < first + inRun) {
-        const c = c0 + Math.floor((sample - first) / per);
-        const s0 = first + (c - c0) * per;
-        let off = chunkOffset(c);
-        for (let s = s0; s < sample; s++) off += sizeOf(s);
-        return off;
+    const offsetOf = (want: number): number | null => {
+      let first = 1; // first sample of the current run of chunks
+      for (let i = 0; i < nC; i++) {
+        const c0 = u32(moov, stsc[0] + 8 + i * 12);
+        const per = u32(moov, stsc[0] + 12 + i * 12);
+        const c1 = i + 1 < nC ? u32(moov, stsc[0] + 8 + (i + 1) * 12) : nChunks + 1;
+        const inRun = (c1 - c0) * per;
+        if (per && want < first + inRun) {
+          const c = c0 + Math.floor((want - first) / per);
+          let off = chunkOffset(c);
+          for (let x = first + (c - c0) * per; x < want; x++) off += sizeOf(x);
+          return off;
+        }
+        first += inRun;
       }
-      first += inRun;
-    }
-    return null;
+      return null;
+    };
+    const key = offsetOf(sample);
+    if (key == null) return null;
+    return { key, at: Math.max(key, offsetOf(target) ?? key) };
   }
   return null;
 }

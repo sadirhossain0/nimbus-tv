@@ -43,7 +43,7 @@ import { scrobbler } from "./trakt";
 import { pickVersion, versionInfo } from "./versions";
 import { attachPlayer, partiesAvailable, partyCatchUp, partyLocal, partyPlaying, partyStart, useParty } from "./party";
 import { PartyPanel } from "./PartyUI";
-import { preload, setPlaying } from "./preload";
+import { preload, setWatching } from "./preload";
 import { kidNow } from "./kids";
 import {
   SLEEP_CHOICES, audioKey, noteAutoplay, noteInteraction, notePlayerOpened, pickAudio, saveShowLang, setSleep, shouldAsk, showLang, sleepLabel, useSleep,
@@ -251,8 +251,8 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   const showNext = !!next && nearEnd;
   // Nothing else is fetched ahead while this plays; the next episode is, from 90% on.
   useEffect(() => {
-    setPlaying(true);
-    return () => setPlaying(false);
+    setWatching(true);
+    return () => setWatching(false);
   }, []);
   const nextSoon = !!next && dur > 0 && time >= dur * 0.9;
   useEffect(() => {

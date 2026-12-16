@@ -1,6 +1,9 @@
 // What to fetch before Play: the plan from a file's first bytes, and the resume spot from its index.
 // The files are built here, byte by byte. Checked against ffprobe on real films while writing it.
-import { HEAD, mkvOffset, mp4Offset, planOpen } from "../src/openPlan";
+import { HEAD, mkvSeek, mp4Seek, planOpen } from "../src/openPlan";
+
+const mp4Offset = (m: Uint8Array, t?: number) => (t === undefined ? null : mp4Seek(m, t)?.key ?? null);
+const mkvOffset = (c: Uint8Array, seg: number, scale: number, t: number) => mkvSeek(c, seg, scale, t)?.key ?? null;
 import { done, eq, ok } from "./t";
 
 const MiB = 1024 * 1024;
@@ -37,6 +40,8 @@ const size = (o: number) => 1001 + (o - 1); // bytes of sample o (1-based)
   // 4.55 s → sample 46 → key frame 43, in chunk 5 (samples 41–50) after samples 41 and 42.
   eq(mp4Offset(moov, 4.55), 50000 + size(41) + size(42), "MP4: key frame before the resume time, from the sample tables (sound track skipped)");
   eq(mp4Offset(moov, 0), 10000, "MP4: from the start → the first chunk");
+  eq(mp4Seek(moov, 4.55)?.at, 50000 + [41, 42, 43, 44, 45].reduce((a, o) => a + size(o), 0), "MP4: and where the resume time itself is (sample 46)");
+  eq(mp4Seek(moov, 4.2)?.key === 50000 + size(41) + size(42) && mp4Seek(moov, 4.2)?.at === 50000 + size(41) + size(42), true, "MP4: resuming right on a key frame (sample 43 at 4.2 s) → both the same");
   // 6.2 s → sample 63 is a key frame: chunk 6 + (63-51)/5 = chunk 8 (samples 61–65), after 61 and 62.
   eq(mp4Offset(moov, 6.2), 80000 + size(61) + size(62), "MP4: in the second run of chunks");
   eq(mp4Offset(new Uint8Array(box("moov", videoTrak({ keys: null })))), null, "MP4: needs a time");
@@ -110,6 +115,7 @@ const CuePoint = 0xbb, CueTime = 0xb3, CueTrackPositions = 0xb7, CueTrack = 0xf7
   const point = (ms: number, pos: number) => el(CuePoint, cat(el(CueTime, u(ms)), el(CueTrackPositions, cat(el(CueTrack, [1]), el(CueClusterPosition, u(pos))))));
   const cues = new Uint8Array(el(Cues, cat(point(0, 500), point(5000, 40_000), point(10_000, 90_000), point(15_000, 130_000))));
   eq(mkvOffset(cues, segData, 1_000_000, 7), segData + 40_000, "MKV: the cluster at or before the resume time");
+  eq(mkvSeek(cues, segData, 1_000_000, 7), { key: segData + 40_000, at: segData + 90_000 }, "MKV: up to the next cue's cluster");
   eq(mkvOffset(cues, segData, 1_000_000, 10), segData + 90_000, "MKV: exactly on a cue");
   eq(mkvOffset(cues, segData, 1_000_000, 99), segData + 130_000, "MKV: after the last cue → the last cluster");
   eq(mkvOffset(cues, segData, 1000, 7), segData + 130_000, "MKV: other time units (here, a tick is 1 µs: every cue is before 7 s)");
