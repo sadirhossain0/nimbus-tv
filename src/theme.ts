@@ -25,6 +25,14 @@ export const theme = createTheme({
     button: { textTransform: "none", fontWeight: 700 },
   },
   components: {
+    // When the system asks for less motion, nothing slides, zooms or fades; it just changes.
+    MuiCssBaseline: {
+      styleOverrides: {
+        "@media (prefers-reduced-motion: reduce)": {
+          "*, *::before, *::after": { animationDuration: "0.01ms !important", animationIterationCount: "1 !important", transitionDuration: "0.01ms !important", scrollBehavior: "auto !important" },
+        },
+      },
+    },
     MuiButtonBase: { defaultProps: { disableRipple: false } },
     MuiButton: {
       styleOverrides: {
