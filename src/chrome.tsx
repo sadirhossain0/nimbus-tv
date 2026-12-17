@@ -157,7 +157,7 @@ export function SideBar({ route }: { route: Route }) {
     );
   };
   return (
-    <Box component="nav" data-testid="side-bar"
+    <Box component="nav" data-testid="side-bar" data-nav-up="![data-testid=side-bar] [data-nav]" data-nav-down="![data-testid=side-bar] [data-nav]"
       sx={{ position: "fixed", left: 0, top: 0, bottom: 0, width: SIDEBAR_W, zIndex: 20, display: "flex", flexDirection: "column", bgcolor: "#131219", borderRight: "1px solid rgba(255,255,255,0.05)",
         overflowY: "auto", scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}>
       <Box sx={{ px: 2.5, pt: 3, pb: 2, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, [SHORT]: { pt: 1.5, pb: 1 } }}>

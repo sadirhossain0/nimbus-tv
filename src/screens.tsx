@@ -86,8 +86,9 @@ export function Home() {
   const top = useMemo(() => topTen(titles), [titles]);
   // While the first-run import runs, stay on the welcome screen so its progress stays in view.
   const findsBusy = useFirstFindsBusy();
-  if (findsBusy) return <Welcome />;
-  if (!all.length) return syncing ? <Loading text="Loading your library…" /> : <Welcome />;
+  // (Home's banner runs under the top bar; these don't.)
+  if (findsBusy) return <Box sx={{ pt: "var(--chrome-top)" }}><Welcome /></Box>;
+  if (!all.length) return <Box sx={{ pt: "var(--chrome-top)" }}>{syncing ? <Loading text="Loading your library…" /> : <Welcome />}</Box>;
   if (layout === "sidebar") {
     return (
       <Box sx={{ pb: 8 }} data-testid="home-sidebar">

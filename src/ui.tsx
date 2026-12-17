@@ -206,20 +206,24 @@ export function Hero({ title, onPlay, onInfo, compact, kicker, condensed }: {
   usePreloadShown(up.video, compact ? "focus" : "shown");
   const p = up.video.progress;
   return (
-    <Box data-testid="tv-hero" sx={{ position: "relative", height: compact ? { xs: "52vw", md: "62vh" } : condensed ? { xs: "86vw", sm: "56vw", md: "68vh" } : { xs: "70vw", sm: "56vw", md: "78vh" }, minHeight: 300, maxHeight: 900, overflow: "hidden" }}>
+    <Box data-testid="tv-hero" sx={condensed
+      // The new looks: at least this tall, taller when the text needs it, and the text never under the top bar.
+      ? { position: "relative", minHeight: { xs: "86vw", sm: "56vw", md: "68vh" }, display: "flex", flexDirection: "column", justifyContent: "flex-end", overflow: "hidden",
+        pt: "calc(var(--chrome-top, 0px) + 24px)", pb: { xs: "8%", md: "13vh" }, "@media (max-height: 640px)": { pb: "9vh" } }
+      : { position: "relative", height: compact ? { xs: "52vw", md: "62vh" } : { xs: "70vw", sm: "56vw", md: "78vh" }, minHeight: 300, maxHeight: 900, overflow: "hidden" }}>
       <Img url={url} fallback={fallback} name={title.name} big bare={condensed} />
       <Box sx={{ position: "absolute", inset: 0, background: "linear-gradient(90deg, rgba(11,10,16,0.92) 0%, rgba(11,10,16,0.55) 38%, transparent 70%), linear-gradient(0deg, #0b0a10 0%, transparent 38%)" }} />
-      <Box sx={{ position: "absolute", left: 0, right: 0, bottom: { xs: "8%", md: "14%" }, px: GUTTER, maxWidth: 760 }}>
+      <Box sx={condensed ? { position: "relative", px: GUTTER, maxWidth: 820 } : { position: "absolute", left: 0, right: 0, bottom: { xs: "8%", md: "14%" }, px: GUTTER, maxWidth: 760 }}>
         {kicker && <Box data-testid="hero-kicker" sx={{ mb: 1, display: "flex", alignItems: "center", gap: 1, fontWeight: 700, fontSize: { xs: 13, md: 15 }, color: "rgba(255,255,255,0.88)" }}>{kicker}</Box>}
         <Typography component="h1" sx={condensed
-          ? { fontFamily: '"Bebas Neue", Inter, sans-serif', fontWeight: 400, letterSpacing: "0.01em", lineHeight: 0.92, fontSize: { xs: 46, sm: 64, md: "clamp(64px, 7.4vw, 132px)" }, textShadow: "0 4px 30px rgba(0,0,0,0.5)",
+          ? { fontFamily: '"Bebas Neue", Inter, sans-serif', fontWeight: 400, letterSpacing: "0.01em", lineHeight: 0.92, fontSize: title.name.length > 26 ? { xs: 38, sm: 52, md: "clamp(52px, 5.4vw, 96px)" } : { xs: 46, sm: 64, md: "clamp(64px, 7.4vw, 132px)" }, textShadow: "0 4px 30px rgba(0,0,0,0.5)",
             display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }
           : { fontWeight: 900, letterSpacing: "-0.03em", lineHeight: 0.98, fontSize: { xs: 34, sm: 48, md: "clamp(48px, 5.4vw, 96px)" }, textShadow: "0 4px 30px rgba(0,0,0,0.5)" }}>
           {title.name}
         </Typography>
         <Typography sx={{ mt: 1.25, color: "rgba(255,255,255,0.82)", fontWeight: 600, fontSize: { xs: 14, md: 18 } }} data-testid="hero-meta">{infoLine(title, info)}</Typography>
         {!compact && info?.overview && (
-          <Typography sx={{ mt: 1.25, color: "rgba(255,255,255,0.8)", fontSize: { xs: 14, md: 17 }, display: { xs: "none", sm: "-webkit-box" }, WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", maxWidth: 640 }}>
+          <Typography sx={{ mt: 1.25, color: "rgba(255,255,255,0.8)", fontSize: { xs: 14, md: 17 }, display: { xs: "none", sm: "-webkit-box" }, WebkitLineClamp: condensed ? 2 : 3, WebkitBoxOrient: "vertical", overflow: "hidden", maxWidth: 640 }}>
             {info.overview}
           </Typography>
         )}
