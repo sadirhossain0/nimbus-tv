@@ -3,7 +3,8 @@
  * direction (Android TV D-pad, keyboards). Enter activates it like a click.
  * Elements opt in with data-nav; data-nav-autofocus marks where focus starts on a screen.
  * An area can say where an arrow should go first: data-nav-right="[data-testid=lib-poster]" (also
- * -left, -up, -down) on it or on any element around it.
+ * -left, -up, -down) on it or on any element around it. With a "!" in front ("![data-testid=x]"),
+ * the arrow only goes there, and does nothing when there's nothing more in that direction.
  */
 import { isBackKey, keyOf } from "./remote";
 const SELECTOR = "[data-nav]:not([disabled])";
@@ -110,9 +111,17 @@ export function installSpatialNav(onBack: () => void) {
         focusFirst();
         return;
       }
-      const hint = active.closest<HTMLElement>(`[data-nav-${dir}]`)?.getAttribute(`data-nav-${dir}`);
+      const raw = active.closest<HTMLElement>(`[data-nav-${dir}]`)?.getAttribute(`data-nav-${dir}`);
+      // "!selector": only there (the end of a menu stays put instead of jumping out of it).
+      const only = !!raw?.startsWith("!");
+      const hint = only ? raw!.slice(1) : raw;
       const preferred = hint ? list.filter((el) => el.matches(hint)) : [];
-      const next = (preferred.length ? best(active.getBoundingClientRect(), dir, preferred, active) : null) || best(active.getBoundingClientRect(), dir, list, active);
+      const inside = (preferred.length ? best(active.getBoundingClientRect(), dir, preferred, active) : null);
+      if (only && !inside) {
+        e.preventDefault();
+        return;
+      }
+      const next = inside || best(active.getBoundingClientRect(), dir, list, active);
       // Out of a text box sideways: only to something on the same row (a button beside it), never a jump.
       if (next && sideways && !sameRow(active.getBoundingClientRect(), next.getBoundingClientRect())) return;
       if (next) {

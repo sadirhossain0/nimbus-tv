@@ -16,6 +16,7 @@
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
+    "@fontsource/bebas-neue": "^5.2.5",
     "@mui/icons-material": "^6.5.0",
     "@mui/material": "^6.5.0",
     "hash-wasm": "^4.12.0",
