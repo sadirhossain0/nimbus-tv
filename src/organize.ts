@@ -19,9 +19,10 @@ import { create } from "zustand";
 import { useAdder } from "./adder";
 import type { Title, Video } from "./model";
 import { useNav } from "./nav";
-import { identify, isInbox, placeFor, settle, type Guess, type Search } from "./sortGuess";
+import { identify, isInbox, placeFor, settle, type Guess, type Search, type SeasonInfo, type Seasons } from "./sortGuess";
 import { markScanned, scanFile, wasScanned } from "./libraryScan";
-import { searchTmdb, tmdbOn, useTmdb } from "./tmdb";
+import { fileProblem, runBatch, type BatchState } from "./sortBatch";
+import { loadSeasons, searchTmdb, tmdbOn, useTmdb } from "./tmdb";
 
 export { identify, isInbox, settle, type Guess };
 export type { SortCat } from "./sortGuess";
@@ -124,6 +125,86 @@ export function sortedAutomatically(titles: Title[]) {
 
 export const sortOnline = () => !useLibrary.getState().offline;
 
+// ---- many at once (Sort downloads' selection) ----------------------------------------------
+
+interface Filed { key: string; name: string; file: CloudFile; from: string; md: MediaDetails | undefined; subs: CloudFile[] }
+export const useBatch = create<BatchState & { running: boolean; stopping: boolean; filed: Filed[]; undoing: boolean; skipped: string; kind: "file" | "undo" | "leave" }>(() => ({
+  total: 0, done: 0, failed: [], waiting: 0, running: false, stopping: false, filed: [], undoing: false, skipped: "", kind: "file",
+}));
+/** Put back by Undo: not filed automatically again this session. */
+const held = new Set<string>();
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** File these (one Undo puts them all back). Auto-sorting waits meanwhile. */
+export async function fileMany(items: { v: Video; g: Guess }[], titles: Title[], skipped = "") {
+  if (useBatch.getState().running) return;
+  const matches = useTmdb.getState().matches;
+  useBatch.setState({ running: true, stopping: false, filed: [], failed: [], done: 0, total: items.length, waiting: 0, stopped: undefined, skipped, kind: "file" });
+  // Wait for a step of auto-sorting already under way (it could be editing one of these).
+  while (working) await sleep(200);
+  try {
+    const { filed, state } = await runBatch(items, {
+      file: async (v, g) => {
+        const file = current(v.file);
+        const rec: Filed = { key: v.file.key, name: v.file.name, file, from: file.folder || "/", md: file.parts[0]?.meta?.md as MediaDetails | undefined, subs: companions(v) };
+        await fileVideo(v, g, titles, matches);
+        return rec;
+      },
+      sleep,
+      stop: () => useBatch.getState().stopping,
+      progress: (st) => useBatch.setState({ ...st }),
+    });
+    useBatch.setState({ ...state, filed });
+  } finally {
+    useBatch.setState({ running: false, stopping: false });
+  }
+}
+
+/** Leave these where they are (no Undo needed: they're only marked as looked at). */
+export async function leaveMany(videos: Video[]) {
+  if (useBatch.getState().running) return;
+  useBatch.setState({ running: true, stopping: false, filed: [], failed: [], done: 0, total: videos.length, waiting: 0, stopped: undefined, skipped: "", kind: "leave" });
+  while (working) await sleep(200);
+  try {
+    const { state } = await runBatch(videos.map((v) => ({ v, g: null as never })), {
+      file: (v) => leaveIt(v), sleep, stop: () => useBatch.getState().stopping, progress: (st) => useBatch.setState({ ...st }),
+    });
+    useBatch.setState({ ...state });
+  } finally {
+    useBatch.setState({ running: false, stopping: false });
+  }
+}
+
+export const stopMany = () => useBatch.setState({ stopping: true });
+
+/** Undo the last batch: every video back where it was, with the details it had. */
+export async function undoMany() {
+  const b = useBatch.getState();
+  if (b.running || b.undoing || !b.filed.length) return;
+  useBatch.setState({ kind: "undo", undoing: true, running: true, stopping: false, total: b.filed.length, done: 0, failed: [], waiting: 0, stopped: undefined, skipped: "" });
+  const left = [...b.filed];
+  try {
+    const { state } = await runBatch(left.map((f) => ({ v: { file: { key: f.key, name: f.name } } as Video, g: null as never })), {
+      file: async (v) => {
+        const f = left.find((x) => x.key === v.file.key)!;
+        held.add(f.key);
+        await moveWithDetails(current(f.file), f.from, f.md);
+        if (f.subs.length) await moveFiles(f.subs.map(current), f.from).catch(() => {});
+        f.key = "";
+        return null;
+      },
+      sleep,
+      stop: () => useBatch.getState().stopping,
+      progress: (st) => useBatch.setState({ ...st }),
+    });
+    // What couldn't be put back (Stop, offline) can still be undone.
+    useBatch.setState({ ...state, filed: left.filter((f) => f.key) });
+  } finally {
+    useBatch.setState({ running: false, undoing: false, stopping: false });
+  }
+}
+
+
 // ---- in the background ---------------------------------------------------------------------
 
 const searches = new Map<string, Promise<any[]>>();
@@ -135,6 +216,17 @@ const search: Search = (q, kind, year) => {
     p = searchTmdb(q, kind, year);
     searches.set(k, p);
     p.catch(() => searches.delete(k));
+  }
+  return p;
+};
+const seasonLists = new Map<number, Promise<SeasonInfo[]>>();
+/** A show's TMDB seasons, once per show. */
+const seasons: Seasons = (id) => {
+  let p = seasonLists.get(id);
+  if (!p) {
+    p = loadSeasons(id);
+    seasonLists.set(id, p);
+    p.catch(() => seasonLists.delete(id));
   }
   return p;
 };
@@ -152,18 +244,16 @@ let working = false;
 let pausedUntil = 0;
 let backoff = 60_000;
 
-/** Errors about this one file (the others can still be filed); anything else pauses sorting. */
-const fileProblem = (m: string) => /caption|vault|MESSAGE_(ID_INVALID|EDIT_TIME_EXPIRED|AUTHOR_REQUIRED)|MEDIA_CAPTION_TOO_LONG/i.test(m);
 
 /** One video per step: work out what it is; file it if sure (and sorting is on). */
 export async function sortStep(titles: Title[]) {
-  if (working || !quiet() || Date.now() < pausedUntil) return;
+  if (working || useBatch.getState().running || !quiet() || Date.now() < pausedUntil) return;
   const list = waiting(titles);
   const { guesses } = useGuesses.getState();
   const matches = useTmdb.getState().matches;
   const withTmdb = tmdbOn() && useTmdb.getState().status !== "badkey";
   const auto = useSortPref.getState().on;
-  const fresh = (v: Video) => (failedAt.get(v.file.key) || 0) < Date.now() - 10 * 60_000;
+  const fresh = (v: Video) => (failedAt.get(v.file.key) || 0) < Date.now() - 10 * 60_000 && !held.has(v.file.key);
   const ready = (v: Video) => { const g = guesses[v.file.key]; return !!g && settle(g, titles, matches).sure; };
   // Not sure from its name: look inside the file once (also videos guessed before the scan existed).
   const scanDue = (v: Video) => { const g = guesses[v.file.key]; return v.file.key in guesses && (!g || !g.sure) && !wasScanned(v.file.key); };
@@ -178,7 +268,7 @@ export async function sortStep(titles: Title[]) {
     let g = guesses[target.file.key];
     if (g === undefined || (withTmdb && g && !g.checked)) {
       // (Found inside the file before TMDB was on: looked at again the same way, now with TMDB.)
-      g = g?.via ? (await scanFile(target.file, withTmdb ? search : undefined)) ?? g : await identify(target.file.name, withTmdb ? search : undefined);
+      g = g?.via ? (await scanFile(target.file, withTmdb ? search : undefined)) ?? g : await identify(target.file.name, withTmdb ? search : undefined, withTmdb ? { seasons } : {});
       if (g && withTmdb) g.checked = true;
       useGuesses.setState((s) => ({ guesses: { ...s.guesses, [target.file.key]: g ?? null } }));
     }
@@ -218,17 +308,29 @@ export async function sortStep(titles: Title[]) {
 /** Work out the guesses for these videos now (the Sort downloads screen is open). */
 export async function guessNow(videos: Video[]) {
   const withTmdb = tmdbOn() && useTmdb.getState().status !== "badkey";
+  // Shown in batches: one screen update per guess is slow with hundreds waiting.
+  let found: Record<string, Guess | null> = {};
+  let last = Date.now();
+  const flush = () => {
+    if (!Object.keys(found).length) return;
+    const add = found;
+    found = {};
+    last = Date.now();
+    useGuesses.setState((s) => ({ guesses: { ...s.guesses, ...add } }));
+  };
   for (const v of videos) {
     const had = useGuesses.getState().guesses[v.file.key];
     if (had !== undefined && !(withTmdb && had && !had.checked)) continue;
     try {
-      const g = await identify(v.file.name, withTmdb ? search : undefined);
+      const g = await identify(v.file.name, withTmdb ? search : undefined, withTmdb ? { seasons } : {});
       if (g && withTmdb) g.checked = true;
-      useGuesses.setState((s) => ({ guesses: { ...s.guesses, [v.file.key]: g ?? null } }));
+      found[v.file.key] = g ?? null;
     } catch (e) {
       console.warn("[sort]", v.file.name, e);
     }
+    if (Date.now() - last > 250) flush();
   }
+  flush();
 }
 
 /** Runs while the app is open. */

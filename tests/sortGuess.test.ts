@@ -1,6 +1,6 @@
 // Sorting downloads: what a file is, whether it can be filed without asking, and where it goes.
 import type { SearchResult } from "../src/tmdbMatch";
-import { identify, isInbox, placeFor, sameName, settle, type Search } from "../src/sortGuess";
+import { fromAbsolute, identify, isInbox, matchSeason, placeFor, sameName, settle, type Search, type SeasonInfo } from "../src/sortGuess";
 import { file, title } from "./fixtures";
 import { done, eq, ok } from "./t";
 
@@ -48,6 +48,45 @@ import { done, eq, ok } from "./t";
   const missing = await identify("Unknown.Film.2010.WEB-DL.mkv", search);
   ok(missing?.sure === false && missing.why === "Not found on TMDB", "not on TMDB: asks");
   ok(sameName("The Office US", { id: 3, name: "The Office" } as SearchResult) && !sameName("Kids", { id: 1, title: "Kids' Choice Awards" } as SearchResult), "sameName: country suffix ok, longer names not");
+
+  // Which season, when the name doesn't say (seasons shaped like TMDB's; names made up where they don't matter).
+  const poke: SeasonInfo[] = [
+    { n: 0, name: "Specials", episodes: 40 }, { n: 1, name: "Indigo League", episodes: 82 }, { n: 10, name: "Diamond and Pearl", episodes: 52 },
+    { n: 11, name: "DP: Battle Dimension", episodes: 52 }, { n: 12, name: "DP: Galactic Battles", episodes: 53 }, { n: 13, name: "DP: Sinnoh League Victors", episodes: 34 },
+    { n: 17, name: "XY", episodes: 48 }, { n: 18, name: "XY: Kalos Quest", episodes: 45 }, { n: 19, name: "XYZ", episodes: 47 },
+    { n: 20, name: "Sun & Moon", episodes: 43 }, { n: 21, name: "Sun & Moon: Ultra Adventures", episodes: 49 },
+  ];
+  eq(matchSeason("DP Galactic Battles", poke, "Pokémon")?.n, 12, "'DP Galactic Battles' is the season called 'DP: Galactic Battles'");
+  eq(matchSeason("Galactic Battles", poke)?.n, 12, "…and so is 'Galactic Battles'");
+  eq(matchSeason("Sun and Moon", poke)?.n, 20, "'Sun and Moon' is 'Sun & Moon', not '…: Ultra Adventures'");
+  eq(matchSeason("XY", poke)?.n, 17, "'XY' is XY, not XYZ or XY: Kalos Quest");
+  eq(matchSeason("DP", poke), null, "'DP' fits three seasons: asks");
+  eq(matchSeason("Orange Islands", poke), null, "no season by that name: asks");
+  eq(matchSeason("Specials", poke), null, "specials are never picked by name");
+  eq(matchSeason("Pokemon XY", poke, "Pokémon"), poke[6], "the show's own name in the part is ignored");
+  eq(fromAbsolute(90, poke.slice(0, 3)), { season: 10, episode: 8 }, "episode 90 counted from the start: past Indigo League's 82");
+  eq(fromAbsolute(500, poke.slice(0, 2)), null, "past the last season: no idea");
+
+  const pokeDb: Record<string, SearchResult[]> = {
+    "tv:Pokemon": [{ id: 60572, name: "Pokémon", first_air_date: "1997-04-01", genre_ids: [16, 10759], original_language: "ja", origin_country: ["JP"], vote_count: 2000 } as SearchResult],
+    "tv:One Piece": [{ id: 37854, name: "One Piece", first_air_date: "1999-10-20", genre_ids: [16], original_language: "ja", origin_country: ["JP"], vote_count: 5000 } as SearchResult],
+  };
+  const pokeAsked: string[] = [];
+  const pokeSearch: Search = async (q, kind) => { pokeAsked.push(q); return pokeDb[`${kind}:${q}`] || []; };
+  const seasons = async (id: number) => id === 60572 ? poke : [{ n: 1, name: "East Blue", episodes: 61 }, { n: 2, name: "Alabasta", episodes: 74 }];
+  const gb = await identify("[Grp] Pokemon DP Galactic Battles - 02 [480p].mkv", pokeSearch, { seasons });
+  eq([gb?.title, gb?.named, gb?.part, gb?.season, gb?.seasonName, gb?.episode, gb?.cat, gb?.sure], ["Pokémon", "Pokemon", "DP Galactic Battles", 12, "DP: Galactic Battles", 2, "anime", true], "'Pokemon DP Galactic Battles - 02': Pokémon season 12, episode 2 (not season 1)");
+  ok(pokeAsked.includes("Pokemon DP Galactic Battles") && pokeAsked.includes("Pokemon"), "tries the whole name, then shorter beginnings");
+  const unknownPart = await identify("[Grp] Pokemon Orange Islands - 05 [480p].mkv", pokeSearch, { seasons });
+  ok(unknownPart?.seasonAsk === true && unknownPart.sure === false && /Which season/.test(unknownPart.why || ""), "a part TMDB has no season for: asks which season");
+  const noSeasons = await identify("[Grp] Pokemon DP Galactic Battles - 02 [480p].mkv", pokeSearch);
+  ok(noSeasons?.seasonAsk === true && !noSeasons.sure, "a part but no season list: asks, never season 1");
+  const op1050 = await identify("[Grp] One Piece - 100 [1080p].mkv", pokeSearch, { seasons });
+  eq([op1050?.season, op1050?.episode, op1050?.seasonAsk, op1050?.sure], [2, 39, true, false], "episode 100 past season 1's 61: suggests season 2 episode 39, asks");
+  const op5 = await identify("[Grp] One Piece - 05 [1080p].mkv", pokeSearch, { seasons });
+  eq([op5?.season, op5?.episode, op5?.seasonAsk, op5?.sure], [1, 5, undefined, true], "episode 5 fits in season 1: filed there");
+  const said = await identify("Pokemon.S12E02.1080p.WEB-DL.mkv", pokeSearch, { seasons });
+  eq([said?.season, said?.seasonAsk], [12, undefined], "the name says the season: kept as it is");
 
   // Settling against the library.
   const library = [title("Breaking Bad", { kind: "show", cat: "series", folder: "/TV Series/Breaking Bad/Season 1" })];

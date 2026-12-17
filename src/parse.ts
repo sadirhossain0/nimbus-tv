@@ -4,6 +4,8 @@ export interface Parsed {
   title: string;
   year?: number;
   season?: number;
+  /** The season is in the name ("S02E05", "Title S2 - 05"), not assumed. */
+  seasonSaid?: boolean;
   episode?: number;
   /** Words after the episode marker that look like an episode name. */
   episodeName?: string;
@@ -93,6 +95,7 @@ export function parseName(fileName: string): Parsed {
       title: titleCase(title),
       year: y ? Number(y[1] || y[2]) : undefined,
       season: Number(ep[1]),
+      seasonSaid: true,
       episode: Number(ep[2]),
       episodeName: after && !/^\d+$/.test(after) ? after : undefined,
     };
@@ -110,6 +113,7 @@ export function parseName(fileName: string): Parsed {
       title: titleCase(before),
       year: y ? Number(y[1]) : undefined,
       season: s ? Number(s[1]) : 1,
+      seasonSaid: s ? true : undefined,
       episode: Number(anime[1]),
     };
   }

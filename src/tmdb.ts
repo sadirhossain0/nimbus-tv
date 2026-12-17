@@ -386,6 +386,17 @@ export async function loadSeason(id: number, n: number): Promise<Episode[]> {
   return eps!;
 }
 
+/** A show's seasons: number, name and episode count (to place episodes whose name doesn't say the season). */
+export async function loadSeasons(id: number): Promise<{ n: number; name: string; episodes: number }[]> {
+  const k = `ss:${id}`;
+  const hit = (await get(k, store).catch(() => undefined)) as { list: { n: number; name: string; episodes: number }[]; at: number } | undefined;
+  if (hit && Date.now() - hit.at < 7 * DAY) return hit.list;
+  const d: any = await api(`/tv/${id}`);
+  const list = (d.seasons || []).map((x: any) => ({ n: x.season_number, name: x.name || "", episodes: x.episode_count || 0 }));
+  set(k, { list, at: Date.now() }, store).catch(() => {});
+  return list;
+}
+
 /** Fix a title's match by hand (or clear it with null); saved with the title for every device. */
 export async function setMatch(t: Title, result: SearchResult | null) {
   const m: Match | null = result ? { type: kindOf(t), id: result.id, manual: true } : null;

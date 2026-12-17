@@ -1,16 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#8b5cff"/>
-      <stop offset="1" stop-color="#ff4d7d"/>
-    </linearGradient>
-    <linearGradient id="s" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fff" stop-opacity=".22"/>
-      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="116" fill="#0d0b14"/>
-  <rect x="40" y="40" width="432" height="432" rx="96" fill="url(#g)"/>
-  <rect x="40" y="40" width="432" height="216" rx="96" fill="url(#s)"/>
-  <path d="M206 160c0-14 15-23 27-16l136 82c12 7 12 25 0 32l-136 82c-12 7-27-2-27-16z" fill="#fff"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b5cff"/><stop offset="1" stop-color="#ff4d7d"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="#120c22"/><g transform="rotate(-22 256 256) translate(-10 -20)"><path d="M100 176a24 24 0 0 1 24-24h264a24 24 0 0 1 24 24v36a44 44 0 0 0 0 88v36a24 24 0 0 1-24 24H124a24 24 0 0 1-24-24v-36a44 44 0 0 0 0-88z" fill="#5b3bd6"/></g><g transform="rotate(-6 256 256) translate(10 20)"><path d="M100 176a24 24 0 0 1 24-24h264a24 24 0 0 1 24 24v36a44 44 0 0 0 0 88v36a24 24 0 0 1-24 24H124a24 24 0 0 1-24-24v-36a44 44 0 0 0 0-88z" fill="url(#g)"/><path d="M330 168v176" stroke="#120c22" stroke-width="6" stroke-dasharray="12 12"/><path d="M196 214v84l70-42z" fill="#fff"/></g></svg>
