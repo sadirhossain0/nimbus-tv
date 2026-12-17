@@ -121,7 +121,9 @@ export async function runBatch<U>(items: { v: Video; g: Guess }[], d: BatchDeps<
   const s: BatchState = { total: items.length, done: 0, failed: [], waiting: 0 };
   const filed: U[] = [];
   const msg = d.message || ((e: any) => String(e?.errorMessage || e?.message || e));
-  d.progress({ ...s });
+  // A fresh copy each time (a screen watching for changes sees the new failures).
+  const tell = () => d.progress({ ...s, failed: [...s.failed] });
+  tell();
   for (let i = 0; i < items.length; i++) {
     if (d.stop()) break;
     const { v, g } = items[i];
@@ -134,7 +136,7 @@ export async function runBatch<U>(items: { v: Video; g: Guess }[], d: BatchDeps<
         // Count down so the screen can say how long; Stop still works while waiting.
         for (let left = secs; left > 0 && !d.stop(); left--) {
           s.waiting = left;
-          d.progress({ ...s });
+          tell();
           await d.sleep(1000);
         }
         s.waiting = 0;
@@ -146,12 +148,12 @@ export async function runBatch<U>(items: { v: Video; g: Guess }[], d: BatchDeps<
           s.done++;
         } else {
           s.stopped = m;
-          d.progress({ ...s });
+          tell();
           break;
         }
       }
     }
-    d.progress({ ...s });
+    tell();
   }
-  return { filed, state: s };
+  return { filed, state: { ...s, failed: [...s.failed] } };
 }

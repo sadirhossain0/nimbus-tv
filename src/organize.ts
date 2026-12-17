@@ -128,8 +128,8 @@ export const sortOnline = () => !useLibrary.getState().offline;
 // ---- many at once (Sort downloads' selection) ----------------------------------------------
 
 interface Filed { key: string; name: string; file: CloudFile; from: string; md: MediaDetails | undefined; subs: CloudFile[] }
-export const useBatch = create<BatchState & { running: boolean; stopping: boolean; filed: Filed[]; undoing: boolean; skipped: string }>(() => ({
-  total: 0, done: 0, failed: [], waiting: 0, running: false, stopping: false, filed: [], undoing: false, skipped: "",
+export const useBatch = create<BatchState & { running: boolean; stopping: boolean; filed: Filed[]; undoing: boolean; skipped: string; kind: "file" | "undo" | "leave" }>(() => ({
+  total: 0, done: 0, failed: [], waiting: 0, running: false, stopping: false, filed: [], undoing: false, skipped: "", kind: "file",
 }));
 /** Put back by Undo: not filed automatically again this session. */
 const held = new Set<string>();
@@ -139,7 +139,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export async function fileMany(items: { v: Video; g: Guess }[], titles: Title[], skipped = "") {
   if (useBatch.getState().running) return;
   const matches = useTmdb.getState().matches;
-  useBatch.setState({ running: true, stopping: false, filed: [], failed: [], done: 0, total: items.length, waiting: 0, stopped: undefined, skipped });
+  useBatch.setState({ running: true, stopping: false, filed: [], failed: [], done: 0, total: items.length, waiting: 0, stopped: undefined, skipped, kind: "file" });
   // Wait for a step of auto-sorting already under way (it could be editing one of these).
   while (working) await sleep(200);
   try {
@@ -163,7 +163,7 @@ export async function fileMany(items: { v: Video; g: Guess }[], titles: Title[],
 /** Leave these where they are (no Undo needed: they're only marked as looked at). */
 export async function leaveMany(videos: Video[]) {
   if (useBatch.getState().running) return;
-  useBatch.setState({ running: true, stopping: false, filed: [], failed: [], done: 0, total: videos.length, waiting: 0, stopped: undefined, skipped: "" });
+  useBatch.setState({ running: true, stopping: false, filed: [], failed: [], done: 0, total: videos.length, waiting: 0, stopped: undefined, skipped: "", kind: "leave" });
   while (working) await sleep(200);
   try {
     const { state } = await runBatch(videos.map((v) => ({ v, g: null as never })), {
@@ -181,7 +181,7 @@ export const stopMany = () => useBatch.setState({ stopping: true });
 export async function undoMany() {
   const b = useBatch.getState();
   if (b.running || b.undoing || !b.filed.length) return;
-  useBatch.setState({ undoing: true, running: true, stopping: false, total: b.filed.length, done: 0, failed: [], waiting: 0, stopped: undefined, skipped: "" });
+  useBatch.setState({ kind: "undo", undoing: true, running: true, stopping: false, total: b.filed.length, done: 0, failed: [], waiting: 0, stopped: undefined, skipped: "" });
   const left = [...b.filed];
   try {
     const { state } = await runBatch(left.map((f) => ({ v: { file: { key: f.key, name: f.name } } as Video, g: null as never })), {
@@ -308,17 +308,29 @@ export async function sortStep(titles: Title[]) {
 /** Work out the guesses for these videos now (the Sort downloads screen is open). */
 export async function guessNow(videos: Video[]) {
   const withTmdb = tmdbOn() && useTmdb.getState().status !== "badkey";
+  // Shown in batches: one screen update per guess is slow with hundreds waiting.
+  let found: Record<string, Guess | null> = {};
+  let last = Date.now();
+  const flush = () => {
+    if (!Object.keys(found).length) return;
+    const add = found;
+    found = {};
+    last = Date.now();
+    useGuesses.setState((s) => ({ guesses: { ...s.guesses, ...add } }));
+  };
   for (const v of videos) {
     const had = useGuesses.getState().guesses[v.file.key];
     if (had !== undefined && !(withTmdb && had && !had.checked)) continue;
     try {
       const g = await identify(v.file.name, withTmdb ? search : undefined, withTmdb ? { seasons } : {});
       if (g && withTmdb) g.checked = true;
-      useGuesses.setState((s) => ({ guesses: { ...s.guesses, [v.file.key]: g ?? null } }));
+      found[v.file.key] = g ?? null;
     } catch (e) {
       console.warn("[sort]", v.file.name, e);
     }
+    if (Date.now() - last > 250) flush();
   }
+  flush();
 }
 
 /** Runs while the app is open. */
