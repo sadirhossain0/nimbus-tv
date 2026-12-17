@@ -19,25 +19,27 @@ function hash(s: string) {
 }
 
 /** Artwork for titles without pictures: a colour field with the title set in big type. */
-export function TitleArt({ name, big }: { name: string; big?: boolean }) {
+export function TitleArt({ name, big, bare }: { name: string; big?: boolean; bare?: boolean }) {
   const h = hash(name) % 360;
   return (
     <Box sx={{ position: "absolute", inset: 0, display: "flex", alignItems: "flex-end", p: big ? 4 : 1.5,
       background: `radial-gradient(120% 90% at 85% 10%, hsl(${(h + 40) % 360} 70% 32%) 0%, transparent 60%), linear-gradient(145deg, hsl(${h} 55% 20%), hsl(${(h + 300) % 360} 45% 9%))` }}>
-      <Typography sx={{ fontWeight: 900, lineHeight: 1.02, letterSpacing: "-0.02em", fontSize: big ? "clamp(32px, 6vw, 84px)" : 20, color: "rgba(255,255,255,0.92)",
+      {!bare && <Typography sx={{ fontWeight: 900, lineHeight: 1.02, letterSpacing: "-0.02em", fontSize: big ? "clamp(32px, 6vw, 84px)" : 20, color: "rgba(255,255,255,0.92)",
         display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", textShadow: "0 2px 18px rgba(0,0,0,0.4)" }}>
         {name}
-      </Typography>
+      </Typography>}
     </Box>
   );
 }
 
-export function Img({ url, fallback, name, big }: { url: string | null | undefined; fallback?: string | null; name: string; big?: boolean }) {
+export function Img({ url, fallback, name, big, bare }: { url: string | null | undefined; fallback?: string | null; name: string; big?: boolean;
+  /** Without the name on the colour field (it's shown elsewhere). */
+  bare?: boolean }) {
   // A picture from the web (TMDB) may not load offline: use the app's own picture instead.
   const [bad, setBad] = useState<string | null>(null);
   const src = url && url !== bad ? url : fallback;
   if (src) return <Box component="img" src={src} alt="" loading="lazy" draggable={false} onError={() => url && setBad(url)} sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />;
-  return <TitleArt name={name} big={big} />;
+  return <TitleArt name={name} big={big} bare={bare} />;
 }
 
 /** A title's picture: the TMDB backdrop when there is one, else the app's own (made from the video). */
@@ -70,10 +72,12 @@ interface CardProps {
   watched?: boolean;
   /** Fetch this video's start ahead when the card is rested on (Continue watching). */
   preload?: Video;
+  /** A small tag in the top corner ("NEW"). */
+  badge?: string;
 }
 
 /** A landscape card (16:9) like on streaming services; grows and gets a ring when focused. */
-export function Card({ title, video, label, sub, progress, onClick, autofocus, width = CARD_W, watched, preload }: CardProps) {
+export function Card({ title, video, label, sub, progress, onClick, autofocus, width = CARD_W, watched, preload, badge }: CardProps) {
   const v = video || titleVideo(title);
   const { url, fallback } = usePicture(title, v, false);
   const done = watched ?? (video ? isFinished(video.progress) : titleWatched(title));
@@ -84,14 +88,15 @@ export function Card({ title, video, label, sub, progress, onClick, autofocus, w
         transition: "transform .18s ease, box-shadow .18s ease",
         "&:hover, &:focus-visible": { transform: "scale(1.06)", zIndex: 2, boxShadow: "0 0 0 3px #fff, 0 22px 44px rgba(0,0,0,0.65)" } }}>
       <Box sx={{ position: "relative", aspectRatio: "16 / 9", borderRadius: 2.5, overflow: "hidden", bgcolor: "#1d1a27" }}>
-        <Img url={url} fallback={fallback} name={title.name} />
-        {(url || label || sub) && (
-          <Box sx={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 45%, rgba(0,0,0,0.85) 100%)", display: "flex", flexDirection: "column", justifyContent: "flex-end", p: 1.25, pb: progress !== undefined ? 1.75 : 1.25 }}>
-            {url && <Typography noWrap sx={{ fontWeight: 800, fontSize: { xs: 14, md: 16 }, textShadow: "0 1px 6px rgba(0,0,0,0.6)" }}>{label || title.name}</Typography>}
+        <Img url={url} fallback={fallback} name={title.name} bare />
+        {(
+          <Box sx={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 40%, rgba(0,0,0,0.85) 100%)", display: "flex", flexDirection: "column", justifyContent: "flex-end", p: 1.25, pb: progress !== undefined ? 1.75 : 1.25 }}>
+            <Typography noWrap sx={{ fontFamily: '"Bebas Neue", Inter, sans-serif', fontSize: { xs: 21, md: 25 }, lineHeight: 1, letterSpacing: "0.01em", textShadow: "0 1px 6px rgba(0,0,0,0.6)" }}>{label || title.name}</Typography>
             {sub && <Typography noWrap sx={{ fontSize: 12.5, color: "rgba(255,255,255,0.78)" }}>{sub}</Typography>}
           </Box>
         )}
         {done && <WatchedBadge />}
+        {badge && <Box data-testid="card-badge" sx={{ position: "absolute", top: 8, left: 8, px: 0.75, py: 0.25, borderRadius: 1, bgcolor: "#ffb020", color: "#000", fontSize: 11, fontWeight: 900, letterSpacing: "0.04em" }}>{badge}</Box>}
         {progress !== undefined && <ProgressLine value={progress} />}
       </Box>
     </ButtonBase>
@@ -187,7 +192,13 @@ export function playLabel(t: Title) {
 }
 
 /** The big banner on Home and title pages. */
-export function Hero({ title, onPlay, onInfo, compact }: { title: Title; onPlay: () => void; onInfo?: () => void; compact?: boolean }) {
+export function Hero({ title, onPlay, onInfo, compact, kicker, condensed }: {
+  title: Title; onPlay: () => void; onInfo?: () => void; compact?: boolean;
+  /** A short line above the name ("Continue watching", "Top 10 · #1 in your library"). */
+  kicker?: ReactNode;
+  /** The name in the tall, narrow banner type (the new looks). */
+  condensed?: boolean;
+}) {
   const up = nextUp(title);
   const v = titleVideo(title);
   const { url, fallback, info } = usePicture(title, v, true);
@@ -195,11 +206,15 @@ export function Hero({ title, onPlay, onInfo, compact }: { title: Title; onPlay:
   usePreloadShown(up.video, compact ? "focus" : "shown");
   const p = up.video.progress;
   return (
-    <Box data-testid="tv-hero" sx={{ position: "relative", height: compact ? { xs: "52vw", md: "62vh" } : { xs: "70vw", sm: "56vw", md: "78vh" }, minHeight: 300, maxHeight: 900, overflow: "hidden" }}>
-      <Img url={url} fallback={fallback} name={title.name} big />
+    <Box data-testid="tv-hero" sx={{ position: "relative", height: compact ? { xs: "52vw", md: "62vh" } : condensed ? { xs: "86vw", sm: "56vw", md: "68vh" } : { xs: "70vw", sm: "56vw", md: "78vh" }, minHeight: 300, maxHeight: 900, overflow: "hidden" }}>
+      <Img url={url} fallback={fallback} name={title.name} big bare={condensed} />
       <Box sx={{ position: "absolute", inset: 0, background: "linear-gradient(90deg, rgba(11,10,16,0.92) 0%, rgba(11,10,16,0.55) 38%, transparent 70%), linear-gradient(0deg, #0b0a10 0%, transparent 38%)" }} />
       <Box sx={{ position: "absolute", left: 0, right: 0, bottom: { xs: "8%", md: "14%" }, px: GUTTER, maxWidth: 760 }}>
-        <Typography component="h1" sx={{ fontWeight: 900, letterSpacing: "-0.03em", lineHeight: 0.98, fontSize: { xs: 34, sm: 48, md: "clamp(48px, 5.4vw, 96px)" }, textShadow: "0 4px 30px rgba(0,0,0,0.5)" }}>
+        {kicker && <Box data-testid="hero-kicker" sx={{ mb: 1, display: "flex", alignItems: "center", gap: 1, fontWeight: 700, fontSize: { xs: 13, md: 15 }, color: "rgba(255,255,255,0.88)" }}>{kicker}</Box>}
+        <Typography component="h1" sx={condensed
+          ? { fontFamily: '"Bebas Neue", Inter, sans-serif', fontWeight: 400, letterSpacing: "0.01em", lineHeight: 0.92, fontSize: { xs: 46, sm: 64, md: "clamp(64px, 7.4vw, 132px)" }, textShadow: "0 4px 30px rgba(0,0,0,0.5)",
+            display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }
+          : { fontWeight: 900, letterSpacing: "-0.03em", lineHeight: 0.98, fontSize: { xs: 34, sm: 48, md: "clamp(48px, 5.4vw, 96px)" }, textShadow: "0 4px 30px rgba(0,0,0,0.5)" }}>
           {title.name}
         </Typography>
         <Typography sx={{ mt: 1.25, color: "rgba(255,255,255,0.82)", fontWeight: 600, fontSize: { xs: 14, md: 18 } }} data-testid="hero-meta">{infoLine(title, info)}</Typography>

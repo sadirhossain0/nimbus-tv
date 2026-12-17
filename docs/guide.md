@@ -56,10 +56,15 @@ Everything about installing and using Nimbus TV. For a short overview, see the [
 - **Backup & restore** (Settings): your settings, TMDB key, subtitle style, sound and player choice go
   into your Telegram (a small hidden message; the newest 10 are kept) or into a file, and come
   back on a new TV or after reinstalling. Movies, shows and watch progress are already in Telegram.
-- **Home layouts** (Settings → Appearance): **Classic** rows; **Spotlight**, a big picture of one
-  title with a strip below that follows the remote; **Library**, lists on the left, a poster grid
-  and a details pane (sort by added, A–Z or year); and **Tonight**, what to watch next, the rest of
-  what you're watching, seasons close to the end and what's new. The choice is part of settings backups.
+- **Home layouts** (Settings → Appearance): **Top 10** (the default), a big banner with your most
+  watched titles under it, each behind a big number, then rows; **Billboard**, the same without the
+  Top 10; **Sidebar**, your sections and where your videos came from (a chat, a channel, Saved
+  Messages) down the side, with shows opening on a poster, *Resume*, *Shuffle* and season tabs; and
+  **Category pills**, All, Movies, Shows, Anime, Kids and Unwatched along the top, with the banner and
+  every row following the one you pick. Home's rows: Continue watching, New episodes (added in the
+  last two weeks), Recently added movies, My List, Because you watched, Shows, Anime, Unwatched, and
+  one row per chat or channel your videos came from. Older layouts become Top 10. The choice is part
+  of settings backups.
 - **Search everything:** titles by name, year, genre or actor ("comedy 2019", "cillian murphy";
   genres and cast come from TMDB info already loaded), episodes by number or name ("office s2e3",
   "2x03", "ozymandias") that play straight away, and the app itself: settings open on their card

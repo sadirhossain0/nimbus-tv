@@ -258,7 +258,7 @@ export function PartyBar() {
     : ended;
   return (
     <Box role="status" aria-live="polite" data-testid="party-bar"
-      sx={{ position: "fixed", left: { xs: 12, md: "calc(88px + 24px)" }, right: { xs: 12, md: 24 }, bottom: { xs: 84, md: 24 }, zIndex: 1250, mx: "auto", maxWidth: 760,
+      sx={{ position: "fixed", left: { xs: 12, md: "calc(var(--chrome-left, 0px) + 24px)" }, right: { xs: 12, md: 24 }, bottom: { xs: 84, md: 24 }, zIndex: 1250, mx: "auto", maxWidth: 760,
         display: "flex", gap: 1.5, alignItems: "center", flexWrap: "wrap", px: 2.5, py: 1.5, borderRadius: 3, bgcolor: "rgba(20,18,28,0.96)", border: "1px solid", borderColor: "divider",
         boxShadow: "0 12px 40px rgba(0,0,0,0.5)" }}>
       <GroupsRounded sx={{ color: "primary.light" }} />

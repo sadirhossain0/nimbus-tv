@@ -26,7 +26,10 @@ src/
   Peek.tsx       the gist sheet: picture, description, cast, Play
   Collections.tsx  film collections: the movie page row, collection pages, Home row
   Upcoming.tsx   New & coming up (page, Home row, a show's next episode); upcoming.ts works out the dates
-  layouts.tsx    Home layouts: Spotlight, Library, Tonight, and the Appearance setting
+  layouts.tsx    the layout setting (Top 10, Billboard, Sidebar, Category pills) and its Settings card
+  chrome.tsx     the top bar and the sidebar (phones keep the tabs in App.tsx)
+  homes.tsx      Home's pieces: Top 10 row, posters, new episodes, sources, pills, My List and source pages
+  homeRows.ts    what those rows hold, worked out from the library (tested in tests/homeRows.test.ts)
   skips.ts       finding intros and credits: chapters, picture fingerprints, comparing episodes
   autoskips.ts   background fingerprinting and detection
   Player.tsx     player: seek previews, subtitles, audio tracks, next episode

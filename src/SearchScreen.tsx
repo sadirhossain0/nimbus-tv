@@ -78,7 +78,7 @@ const SETTINGS: Item[] = [
   setting("party", "Watch together", ["watch together", "watch party", "join party", "party", "watch with friends", "sync play", "group watch"], <GroupsRounded />, partiesAvailable),
   setting("subs", "Subtitles online", ["subtitles", "opensubtitles", "find subtitles", "download subtitles", "captions", "srt"], <SubtitlesRounded />),
   setting("tmdb", "Movie & show info", ["tmdb", "posters", "artwork", "api key", "metadata", "cast", "ratings"], <InfoOutlined />),
-  setting("appearance", "Appearance", ["layout", "home style", "spotlight", "library", "tonight", "classic", "theme"], <PaletteRounded />),
+  setting("appearance", "Appearance", ["layout", "home style", "top 10", "billboard", "sidebar", "category pills", "theme"], <PaletteRounded />),
   setting("backup", "Backup & restore", ["export settings", "import settings", "back up", "restore"], <BackupRounded />),
   setting("updates", "App updates", ["new version", "update", "upgrade", "version"], <SystemUpdateRounded />),
   setting("links", "Upload links", ["upload link", "send me files", "share", "friends", "upload bot"], <LinkRounded />, linksAvailable),
