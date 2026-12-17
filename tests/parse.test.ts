@@ -16,13 +16,13 @@ for (const [name, want] of names as [string, { t: string | string[]; y?: number;
 ok(right === names.length, `${right}/${names.length} release names read right`);
 
 // The parts of a name, exactly.
-eq(parseName("Breaking.Bad.S05E14.Ozymandias.720p.WEB-DL.mkv"), { title: "Breaking Bad", season: 5, episode: 14, episodeName: "Ozymandias" }, "episode name after S05E14");
-eq(parseName("Doctor.Who.2005.S01E01.mkv"), { title: "Doctor Who", year: 2005, season: 1, episode: 1 }, "a show's year before S01E01");
-eq(parseName("the.wire.1x05.mkv"), { title: "The Wire", season: 1, episode: 5 }, "1x05, all lowercase gets capitals");
-eq(parseName("Show Season 2 Episode 7.mp4"), { title: "Show", season: 2, episode: 7 }, "'Season 2 Episode 7' in words");
+eq(parseName("Breaking.Bad.S05E14.Ozymandias.720p.WEB-DL.mkv"), { title: "Breaking Bad", season: 5, seasonSaid: true, episode: 14, episodeName: "Ozymandias" }, "episode name after S05E14");
+eq(parseName("Doctor.Who.2005.S01E01.mkv"), { title: "Doctor Who", year: 2005, season: 1, seasonSaid: true, episode: 1 }, "a show's year before S01E01");
+eq(parseName("the.wire.1x05.mkv"), { title: "The Wire", season: 1, seasonSaid: true, episode: 5 }, "1x05, all lowercase gets capitals");
+eq(parseName("Show Season 2 Episode 7.mp4"), { title: "Show", season: 2, seasonSaid: true, episode: 7 }, "'Season 2 Episode 7' in words");
 eq(parseName("[Group] Hunter x Hunter (2011) - 148 [1080p].mkv"), { title: "Hunter x Hunter", year: 2011, season: 1, episode: 148 }, "anime: the year tells the remake apart");
 eq(parseName("Cowboy Bebop - Session 05.mkv"), { title: "Cowboy Bebop", season: 1, episode: 5 }, "anime 'Session 05'");
-eq(parseName("Frieren S2 - 03.mkv"), { title: "Frieren", season: 2, episode: 3 }, "anime season before the number");
+eq(parseName("Frieren S2 - 03.mkv"), { title: "Frieren", season: 2, seasonSaid: true, episode: 3 }, "anime season before the number");
 eq(parseName("www.Site.xyz - Dune Part Two (2024) 1080p.mkv"), { title: "Dune Part Two", year: 2024 }, "a site name in front is dropped");
 eq(parseName("Blade Runner 2049.mkv").title, "Blade Runner 2049", "a far-future 'year' stays in the title");
 eq(parseName("iCarly.S01E01.mkv").title, "iCarly", "names with their own capitals are left alone");

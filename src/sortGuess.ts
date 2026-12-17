@@ -20,6 +20,12 @@ export interface Guess {
   named?: string;
   year?: number;
   season?: number;
+  /** The season couldn't be worked out ("Pokemon DP Galactic Battles - 02" with no TMDB season by
+   *  that name): `season` is only a suggestion and Sort downloads asks which one. */
+  seasonAsk?: boolean;
+  /** What followed the show's name ("DP Galactic Battles"), and TMDB's name for that season. */
+  part?: string;
+  seasonName?: string;
   episode?: number;
   episodeName?: string;
   /** TMDB id, when TMDB agreed. */
@@ -44,9 +50,46 @@ export interface IdentifyOpts {
   trusted?: boolean;
   /** Only sure when TMDB agrees (a message's wording is loose). */
   needTmdb?: boolean;
+  /** A show's seasons on TMDB, to place episodes whose name doesn't say the season. */
+  seasons?: Seasons;
 }
 
 export type Search = (query: string, kind: "movie" | "tv", year?: number) => Promise<SearchResult[]>;
+/** A TMDB season: its number (0 = specials), name and how many episodes it has. */
+export interface SeasonInfo { n: number; name: string; episodes: number }
+export type Seasons = (tvId: number) => Promise<SeasonInfo[]>;
+
+const words = (s: string) => tmNorm(s).split(" ").filter((w) => w && !/^(season|series|part|the|and|of)$/.test(w));
+/**
+ * The season a name's subtitle means: "DP Galactic Battles" → "DP: Galactic Battles",
+ * "Galactic Battles" → the same, "Sun & Moon" → "Sun & Moon" (not "…: Ultra Adventures").
+ * Words of the show's own name are ignored ("Pokémon the Series: XY" is "XY"). Two seasons that fit
+ * equally ("DP": three of them): null, so it asks.
+ */
+export function matchSeason(part: string, seasons: SeasonInfo[], show = ""): SeasonInfo | null {
+  const own = new Set(words(show));
+  const k = (s: string) => words(s).filter((w) => !own.has(w));
+  const want = k(part);
+  if (!want.length) return null;
+  const list = seasons.filter((x) => x.n > 0).map((x) => ({ x, w: k(x.name) }));
+  const same = list.filter(({ w }) => w.join(" ") === want.join(" "));
+  if (same.length === 1) return same[0].x;
+  if (same.length > 1) return null;
+  // Every word of one is in the other ("Galactic Battles" / "DP: Galactic Battles").
+  const fits = list.filter(({ w }) => w.length && (want.every((t) => w.includes(t)) || w.every((t) => want.includes(t))));
+  return fits.length === 1 ? fits[0].x : null;
+}
+
+/** Episode `abs` counted from the start of the show → its season and episode there (specials left out). */
+export function fromAbsolute(abs: number, seasons: SeasonInfo[]): { season: number; episode: number } | null {
+  let left = abs;
+  for (const x of seasons.filter((s) => s.n > 0).sort((a, b) => a.n - b.n)) {
+    if (!x.episodes) return null;
+    if (left <= x.episodes) return { season: x.n, episode: left };
+    left -= x.episodes;
+  }
+  return null;
+}
 
 const HOME_VIDEO = "Could be a home video: no release details (WEB-DL, BluRay, x265…) in the name";
 
@@ -87,18 +130,71 @@ async function identifyName(fileName: string, search: Search | undefined, opts: 
       // (A show that isn't in the library yet still asks: TV series or anime? See settle().)
       return { ...base, cat: animeStyle ? "anime" : "series", sure: strong && tags, untagged: strong && !tags, why: !strong ? "Turn on TMDB (Settings) to check names like this one" : !tags ? HOME_VIDEO : undefined };
     }
-    const res = await search(cleanQuery(p.title), "tv", p.year);
-    const pick = pickMatch(res, { name: cleanQuery(p.title), year: p.year, anime: animeStyle });
+    let named = p.title;
+    let res = await search(cleanQuery(p.title), "tv", p.year);
+    let pick = pickMatch(res, { name: cleanQuery(p.title), year: p.year, anime: animeStyle });
+    let part: string | undefined;
+    // "Pokemon DP Galactic Battles - 02": no show by the whole name. The show's name, then which
+    // part of it (a season's name): try shorter and shorter beginnings.
+    if (!p.seasonSaid && !(pick?.confident && sameName(cleanQuery(p.title), pick.result))) {
+      const w = cleanQuery(p.title).split(" ");
+      for (let n = w.length - 1; n >= 1 && w.length - n <= 4; n--) {
+        const head = w.slice(0, n).join(" ");
+        if (tmNorm(head).length < 3) break;
+        const r2 = await search(head, "tv", p.year);
+        const p2 = pickMatch(r2, { name: head, year: p.year, anime: animeStyle });
+        if (p2?.confident && sameName(head, p2.result)) {
+          res = r2;
+          pick = p2;
+          named = head;
+          part = w.slice(n).join(" ");
+          break;
+        }
+      }
+    }
     if (!pick) return { ...base, cat: animeStyle ? "anime" : "series", sure: false, why: "Not found on TMDB" };
     const r = pick.result;
     const year = Number((r.first_air_date || "").slice(0, 4)) || p.year;
-    const same = sameName(cleanQuery(p.title), r);
+    const same = sameName(cleanQuery(named), r);
+    const title = r.name || r.title || p.title;
+    // Which season, when the name doesn't say: a part's name, else the episode number has to fit
+    // in season 1. Otherwise it asks (never season 1 by default: one press could file 200 episodes
+    // into the wrong season).
+    let season = base.season;
+    let episode = base.episode;
+    let seasonAsk = false;
+    let seasonName: string | undefined;
+    let seasonWhy: string | undefined;
+    if (!p.seasonSaid) {
+      const list = opts.seasons ? (await opts.seasons(r.id).catch(() => null)) : null;
+      if (part) {
+        const m = list && matchSeason(part, list, title);
+        if (m) {
+          season = m.n;
+          seasonName = m.name;
+        } else {
+          seasonAsk = true;
+          seasonWhy = list ? `Which season? TMDB has no season called “${part}”` : `Which season is “${part}”?`;
+        }
+      } else if (list) {
+        const regular = list.filter((x) => x.n > 0);
+        const first = regular.find((x) => x.n === 1);
+        if (regular.length > 1 && first?.episodes && episode > first.episodes) {
+          // "One Piece - 1050": counted from the start of the show. A suggestion only.
+          const at = fromAbsolute(episode, regular);
+          if (at) ({ season, episode } = at);
+          seasonAsk = true;
+          seasonWhy = `Which season? Season 1 has ${first.episodes} episodes`;
+        }
+      }
+    }
     return {
-      ...base, title: r.name || r.title || p.title, year, tm: r.id, poster: r.poster_path,
+      ...base, title, named, year, tm: r.id, poster: r.poster_path, season, episode,
+      ...(part ? { part } : {}), ...(seasonName ? { seasonName } : {}), ...(seasonAsk ? { seasonAsk } : {}),
       cat: isAnime(r) ? "anime" : "series",
-      sure: pick.confident && same && tags,
+      sure: pick.confident && same && tags && !seasonAsk,
       untagged: pick.confident && same && strong && !tags,
-      why: !pick.confident ? "TMDB isn't sure which show this is" : !same ? "TMDB only has a show with a similar name" : !tags ? HOME_VIDEO : undefined,
+      why: !pick.confident ? "TMDB isn't sure which show this is" : !same ? "TMDB only has a show with a similar name" : seasonWhy || (!tags ? HOME_VIDEO : undefined),
     };
   }
   // A film: its year in the name.
