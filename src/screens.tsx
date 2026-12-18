@@ -5,6 +5,7 @@ import {
   ReplayRounded, SearchRounded, SubtitlesRounded,
   FolderSharedRounded,
   GroupsRounded, ShuffleRounded,
+  AccountCircleRounded, PlayCircleRounded, VideoLibraryRounded, PaletteRounded, InfoOutlined,
 } from "@mui/icons-material";
 import {
   Box, Button, ButtonBase, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputBase, List, ListItemButton, ListItemText, Typography,
@@ -40,7 +41,7 @@ import { clearLocalProgress } from "./progress";
 import { ACCENT } from "./theme";
 import { Card, GUTTER, Hero, Img, ProgressLine, Row, ROW_MAX, SeeAllCard, TitleGrid, playLabel, progressOf, titleMeta, usePicture } from "./ui";
 import { infoLine } from "./info";
-import { type SettingKey, settingDomId } from "./SearchScreen";
+import { type SettingKey, settingDomId, settingShown } from "./SearchScreen";
 import { openTitle } from "./Peek";
 import { CollectionRow } from "./Collections";
 import { AiringLine, UpcomingRow } from "./Upcoming";
@@ -610,10 +611,75 @@ export function Downloads() {
 
 // ---- Settings ---------------------------------------------------------------------------
 
-export function SettingsPage({ focus }: { focus?: string }) {
+type GroupKey = "account" | "watching" | "library" | "sharing" | "appearance" | "about";
+/** Settings in a few short groups instead of one long page. */
+const GROUPS: { key: GroupKey; title: string; sub: string; Icon: typeof InfoOutlined; cards: SettingKey[] }[] = [
+  { key: "account", title: "Account", sub: "Sign-in, profiles and library health", Icon: AccountCircleRounded, cards: ["account", "health", "profiles"] },
+  { key: "watching", title: "Watching", sub: "Player, skipping and subtitles", Icon: PlayCircleRounded, cards: ["player", "skips", "subs"] },
+  { key: "library", title: "Library", sub: "Sorting, versions and movie info", Icon: VideoLibraryRounded, cards: ["sort", "versions", "tmdb", "trakt"] },
+  { key: "sharing", title: "Sharing", sub: "Friends, parties, phone remote and links", Icon: GroupsRounded, cards: ["share", "shared", "party", "remote", "links", "bot"] },
+  { key: "appearance", title: "Appearance", sub: "Home screen style", Icon: PaletteRounded, cards: ["appearance"] },
+  { key: "about", title: "Backup & updates", sub: "Settings backup, updates and problems", Icon: InfoOutlined, cards: ["backup", "updates"] },
+];
+const groupOf = (k?: string): GroupKey | undefined => GROUPS.find((g) => g.cards.includes(k as SettingKey))?.key;
+
+function SettingCard({ k }: { k: SettingKey }) {
+  switch (k) {
+    case "health": return <HealthCard />;
+    case "profiles": return <ProfilesCard />;
+    case "share": return <ShareCard />;
+    case "shared": return <SharedWithYouCard />;
+    case "party": return <WatchTogetherCard />;
+    case "remote": return <PhoneRemoteCard />;
+    case "player": return <PlayerCard />;
+    case "skips": return <SkipsCard />;
+    case "sort": return <SortCard />;
+    case "versions": return <VersionsCard />;
+    case "tmdb": return <TmdbCard />;
+    case "trakt": return <TraktCard />;
+    case "subs": return <SubsOnlineCard />;
+    case "appearance": return <AppearanceCard />;
+    case "backup": return <BackupCard />;
+    case "updates": return <UpdateCard />;
+    case "links": return <UploadLinksCard />;
+    case "bot": return <BotCard />;
+    default: return null;
+  }
+}
+
+function AccountSummary() {
   const { account, backend, syncing, lastSync } = useLibrary();
   const demo = backend?.kind === "demo";
-  // Opened from search: bring that card into view, highlighted, with its first button focused.
+  const rows: [string, string][] = [
+    ["Account", demo ? "Demo (stored in this browser)" : account?.name || ""],
+    ["Library", backend?.destinationLabel() || ""],
+    ["Last synced", lastSync ? new Date(lastSync).toLocaleString() : "—"],
+  ];
+  return (
+    <Box>
+      {rows.map(([k, v]) => (
+        <Box key={k} sx={{ display: "flex", gap: 2, py: 1.25, borderBottom: "1px solid", borderColor: "divider" }}>
+          <Typography sx={{ width: 140, flexShrink: 0, color: "text.secondary" }}>{k}</Typography>
+          <Typography sx={{ fontWeight: 600, minWidth: 0, overflowWrap: "anywhere" }}>{v}</Typography>
+        </Box>
+      ))}
+      <Box sx={{ display: "flex", gap: 1.5, mt: 2.5, flexWrap: "wrap" }}>
+        <Button data-nav variant="outlined" onClick={() => sync()} disabled={syncing}>{syncing ? "Syncing…" : "Sync now"}</Button>
+        <Button data-nav color="error" variant="outlined" startIcon={<LogoutRounded />} onClick={() => { disconnectTrakt(); logout(); }}>{demo ? "Leave demo" : "Log out"}</Button>
+      </Box>
+    </Box>
+  );
+}
+
+export function SettingsPage({ focus }: { focus?: string }) {
+  const groups = GROUPS.filter((g) => g.cards.some(settingShown));
+  const [open, setOpen] = useState<GroupKey>(() => groupOf(focus) || "account");
+  const group = groups.find((g) => g.key === open) || groups[0];
+  // Opened from search: show that card's group, bring the card into view highlighted, with its first button focused.
+  useEffect(() => {
+    const g = groupOf(focus);
+    if (g) setOpen(g);
+  }, [focus]);
   useEffect(() => {
     if (!focus) return;
     const id = setTimeout(() => {
@@ -626,48 +692,53 @@ export function SettingsPage({ focus }: { focus?: string }) {
     }, 140);
     return () => clearTimeout(id);
   }, [focus]);
-  const rows: [string, string][] = [
-    ["Account", demo ? "Demo (stored in this browser)" : account?.name || ""],
-    ["Library", backend?.destinationLabel() || ""],
-    ["Last synced", lastSync ? new Date(lastSync).toLocaleString() : "—"],
-    ["Version", `${APP_NAME} ${APP_VERSION}`],
-  ];
   return (
-    <Box sx={{ px: GUTTER, pt: { xs: 2, md: 5 }, pb: 10, maxWidth: 900 }}>
-      <Typography variant="h3" sx={{ fontSize: { xs: 30, md: 44 }, mb: 3 }}>Settings</Typography>
-      {rows.map(([k, v]) => (
-        <Box key={k} sx={{ display: "flex", gap: 2, py: 1.5, borderBottom: "1px solid", borderColor: "divider" }}>
-          <Typography sx={{ width: 160, color: "text.secondary" }}>{k}</Typography>
-          <Typography sx={{ fontWeight: 600 }}>{v}</Typography>
+    <Box sx={{ px: GUTTER, pt: { xs: 2, md: 5 }, pb: 10, maxWidth: 1180 }}>
+      <Typography variant="h3" sx={{ fontSize: { xs: 30, md: 44 }, mb: { xs: 2, md: 4 } }}>Settings</Typography>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "250px minmax(0, 1fr)" }, gap: { xs: 2, md: 6 }, alignItems: "start" }}>
+        {/* Moving along the list (remote, keyboard or tap) shows that group; Right goes into it. */}
+        <Box component="nav" aria-label="Settings groups" data-testid="tv-settings-nav"
+          sx={{ position: { md: "sticky" }, top: { md: 24 }, display: "flex", flexDirection: { xs: "row", md: "column" }, gap: 0.5,
+            overflowX: { xs: "auto", md: "visible" }, mx: { xs: -0.5, md: 0 }, px: { xs: 0.5, md: 0 }, py: 0.5, scrollbarWidth: "none" }}>
+          {groups.map((g) => {
+            const on = g.key === group.key;
+            return (
+              <ButtonBase key={g.key} data-nav data-nav-autofocus={on && !focus ? true : undefined} data-testid={`tv-settings-${g.key}`}
+                aria-current={on ? "page" : undefined} onFocus={() => setOpen(g.key)} onClick={() => setOpen(g.key)}
+                sx={{ justifyContent: "flex-start", gap: 1.5, px: { xs: 1.75, md: 2 }, py: { xs: 1, md: 1.4 }, borderRadius: 999, flexShrink: 0,
+                  color: on ? "text.primary" : "text.secondary", bgcolor: on ? "rgba(255,255,255,0.1)" : "transparent",
+                  transition: "background-color .18s ease, color .18s ease", fontSize: { xs: 15, md: 17 }, fontWeight: on ? 700 : 500,
+                  "&:hover": { bgcolor: "rgba(255,255,255,0.07)" },
+                  "&:focus-visible": { outline: "2px solid #fff", outlineOffset: 2, color: "text.primary" } }}>
+                <g.Icon sx={{ fontSize: 22, display: { xs: "none", md: "block" } }} />
+                {g.title}
+              </ButtonBase>
+            );
+          })}
         </Box>
-      ))}
-      <Box id={settingDomId("account")} sx={{ display: "flex", gap: 1.5, mt: 3, flexWrap: "wrap" }}>
-        <Button data-nav data-nav-autofocus variant="outlined" onClick={() => sync()} disabled={syncing}>{syncing ? "Syncing…" : "Sync now"}</Button>
-        <Button data-nav color="error" variant="outlined" startIcon={<LogoutRounded />} onClick={() => { disconnectTrakt(); logout(); }}>{demo ? "Leave demo" : "Log out"}</Button>
+        {/* Left from a card goes back to its own group in the list, unless there's a button beside it. */}
+        <Box key={group.key} data-testid={`tv-settings-group-${group.key}`} id="tv-settings-pane"
+          data-nav-left="[data-testid=tv-settings-nav] [aria-current=page], #tv-settings-pane [data-nav]"
+          sx={{ minWidth: 0, animation: "tvSetIn .22s ease-out",
+            "@keyframes tvSetIn": { from: { opacity: 0, transform: "translateY(6px)" }, to: { opacity: 1, transform: "none" } },
+            "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+            // Cards keep their own look; here they sit evenly spaced.
+            display: "flex", flexDirection: "column", gap: 3, "& > div > div:first-of-type": { mt: 0 } }}>
+          <Box sx={{ mb: -1 }}>
+            <Typography variant="h5" component="h2" sx={{ fontWeight: 700 }}>{group.title}</Typography>
+            <Typography color="text.secondary">{group.sub}</Typography>
+          </Box>
+          {group.key === "account" && <Box id={settingDomId("account")}><AccountSummary /></Box>}
+          {group.cards.filter((k) => k !== "account").map((k) => <Box key={k} id={settingDomId(k)}><SettingCard k={k} /></Box>)}
+          {group.key === "about" && <>
+            <Box><ReportCard /></Box>
+            <Typography variant="body2" color="text.secondary">
+              {APP_NAME} {APP_VERSION}. Your library is a private channel called “Nimbus TV” in your Telegram. Posters and seek previews are
+              stored there too, in the hidden .art folder, so every device sees them.
+            </Typography>
+          </>}
+        </Box>
       </Box>
-      <Box id={settingDomId("health")}><HealthCard /></Box>
-      <Box id={settingDomId("profiles")}><ProfilesCard /></Box>
-      <Box id={settingDomId("share")}><ShareCard /></Box>
-      <Box id={settingDomId("shared")}><SharedWithYouCard /></Box>
-      <Box id={settingDomId("party")}><WatchTogetherCard /></Box>
-      <Box id={settingDomId("remote")}><PhoneRemoteCard /></Box>
-      <Box id={settingDomId("player")}><PlayerCard /></Box>
-      <Box id={settingDomId("skips")}><SkipsCard /></Box>
-      <Box id={settingDomId("sort")}><SortCard /></Box>
-      <Box id={settingDomId("versions")}><VersionsCard /></Box>
-      <Box id={settingDomId("tmdb")}><TmdbCard /></Box>
-      <Box id={settingDomId("trakt")}><TraktCard /></Box>
-      <Box id={settingDomId("subs")}><SubsOnlineCard /></Box>
-      <Box id={settingDomId("appearance")}><AppearanceCard /></Box>
-      <Box id={settingDomId("backup")}><BackupCard /></Box>
-      <Box id={settingDomId("updates")}><UpdateCard /></Box>
-      <ReportCard />
-      <Box id={settingDomId("links")}><UploadLinksCard /></Box>
-      <Box id={settingDomId("bot")}><BotCard /></Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 4 }}>
-        Your library is a private channel called “Nimbus TV” in your Telegram. Posters and seek previews are stored there too, in the
-        hidden .art folder, so every device sees them.
-      </Typography>
     </Box>
   );
 }

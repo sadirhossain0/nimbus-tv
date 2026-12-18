@@ -85,6 +85,12 @@ const SETTINGS: Item[] = [
   setting("bot", "Downloader bot", ["leech", "bot", "telegram bot"], <SmartToyRounded />, realAccount),
 ];
 
+/** Whether a settings card can show on this device and account (cards without a rule always can). */
+export function settingShown(k: SettingKey) {
+  const own = SETTINGS.filter((s) => s.key.startsWith(`s:${k}:`));
+  return !own.length || own.some((s) => !s.when || s.when());
+}
+
 const act = (key: string, label: string, keywords: string[], icon: ReactNode, run: () => unknown, when?: () => boolean): Item =>
   ({ key: `a:${key}`, label, keywords, icon, sub: "Go to", run, when });
 
