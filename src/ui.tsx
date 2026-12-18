@@ -77,6 +77,18 @@ interface CardProps {
 }
 
 /** A landscape card (16:9) like on streaming services; grows and gets a ring when focused. */
+/**
+ * How a focused card lifts: it grows a little and gets a ring and shadow. The shadow sits on its
+ * own layer that only fades in, because repainting a big blurred shadow on every frame of the zoom
+ * stutters on TV chips.
+ */
+export const LIFT = {
+  transition: "transform .22s cubic-bezier(.2, .8, .2, 1)",
+  "&::after": { content: '""', position: "absolute", inset: 0, borderRadius: "inherit", pointerEvents: "none",
+    boxShadow: "0 0 0 3px #fff, 0 22px 44px rgba(0,0,0,0.65)", opacity: 0, transition: "opacity .18s ease" },
+  "&:hover, &:focus-visible": { transform: "scale(1.06)", zIndex: 2, "&::after": { opacity: 1 } },
+};
+
 export function Card({ title, video, label, sub, progress, onClick, autofocus, width = CARD_W, watched, preload, badge }: CardProps) {
   const v = video || titleVideo(title);
   const { url, fallback } = usePicture(title, v, false);
@@ -84,9 +96,7 @@ export function Card({ title, video, label, sub, progress, onClick, autofocus, w
   return (
     <ButtonBase data-nav data-nav-autofocus={autofocus || undefined} onClick={onClick} data-testid="tv-card" aria-label={label || title.name}
       focusRipple={false} {...dwellProps(preload)}
-      sx={{ width, flexShrink: 0, display: "block", textAlign: "left", borderRadius: 2.5, position: "relative", outline: "none",
-        transition: "transform .18s ease, box-shadow .18s ease",
-        "&:hover, &:focus-visible": { transform: "scale(1.06)", zIndex: 2, boxShadow: "0 0 0 3px #fff, 0 22px 44px rgba(0,0,0,0.65)" } }}>
+      sx={{ width, flexShrink: 0, display: "block", textAlign: "left", borderRadius: 2.5, position: "relative", outline: "none", ...LIFT }}>
       <Box sx={{ position: "relative", aspectRatio: "16 / 9", borderRadius: 2.5, overflow: "hidden", bgcolor: "#1d1a27" }}>
         <Img url={url} fallback={fallback} name={title.name} bare />
         {(
@@ -129,8 +139,7 @@ export function SeeAllCard({ count, onClick, testid }: { count: number; onClick:
   return (
     <ButtonBase data-nav onClick={onClick} data-testid={testid || "see-all"} aria-label={`See all ${count}`} focusRipple={false}
       sx={{ width: CARD_W, flexShrink: 0, aspectRatio: "16 / 9", alignSelf: "flex-start", borderRadius: 2.5, bgcolor: "rgba(255,255,255,0.06)",
-        border: "1px solid rgba(255,255,255,0.14)", display: "grid", placeItems: "center", outline: "none", transition: "transform .18s ease, box-shadow .18s ease",
-        "&:hover, &:focus-visible": { transform: "scale(1.06)", zIndex: 2, boxShadow: "0 0 0 3px #fff, 0 22px 44px rgba(0,0,0,0.65)" } }}>
+        border: "1px solid rgba(255,255,255,0.14)", display: "grid", placeItems: "center", outline: "none", position: "relative", ...LIFT }}>
       <Box sx={{ textAlign: "center" }}>
         <Typography sx={{ fontWeight: 800, fontSize: { xs: 18, md: 22 } }}>See all</Typography>
         <Typography color="text.secondary">{count} titles</Typography>

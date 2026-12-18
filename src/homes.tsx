@@ -17,9 +17,8 @@ import { Card, GUTTER, Img, progressOf, Row, ROW_MAX, SeeAllCard, titleMeta, use
 import { titleVideo } from "./art";
 import { useTitles } from "./data";
 import { useMyList } from "./mylist";
-import { TitleGrid } from "./ui";
+import { LIFT, TitleGrid } from "./ui";
 
-const FOCUS = { "&:hover, &:focus-visible": { transform: "scale(1.06)", zIndex: 2, boxShadow: "0 0 0 3px #fff, 0 22px 44px rgba(0,0,0,0.65)" } };
 const POSTER_W = { xs: "30vw", sm: "21vw", md: "clamp(140px, 10.5vw, 210px)" };
 
 /** A portrait card: the TMDB poster, else the title's own picture with its name over it. */
@@ -29,7 +28,7 @@ export function PosterCard({ title, onClick, width = POSTER_W, autofocus }: { ti
   const poster = img(info?.poster, "w300");
   return (
     <ButtonBase data-nav data-nav-autofocus={autofocus || undefined} onClick={onClick} data-testid="poster-card" aria-label={title.name} focusRipple={false}
-      sx={{ width, flexShrink: 0, display: "block", borderRadius: 2.5, position: "relative", outline: "none", transition: "transform .18s ease, box-shadow .18s ease", ...FOCUS }}>
+      sx={{ width, flexShrink: 0, display: "block", borderRadius: 2.5, position: "relative", outline: "none", ...LIFT }}>
       <Box sx={{ position: "relative", aspectRatio: "2 / 3", borderRadius: 2.5, overflow: "hidden", bgcolor: "#1d1a27" }}>
         <Img url={poster || url} fallback={fallback} name={title.name} bare />
         {!poster && (
