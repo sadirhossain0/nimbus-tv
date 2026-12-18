@@ -63,7 +63,10 @@ const check = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); c ? ok++ : b
   const ctl = await page.evaluate(() => !!navigator.serviceWorker.controller);
   check(ctl, "service worker controls the page after reload");
   // Add a small film through the app's own Add screen, then play it.
-  await page.getByText("Add", { exact: true }).first().click();
+  // Add is an icon in the TV top bar and sits under More on the phone tab bar; which one shows depends on the window size.
+  const add = page.getByTestId("nav-add");
+  if (!(await add.first().isVisible())) await page.getByTestId("nav-more").click();
+  await add.first().click();
   await page.getByTestId("add-cat-movies").click();
   await page.getByTestId("add-input").setInputFiles(SAMPLE);
   await page.getByTestId("add-start").click();
