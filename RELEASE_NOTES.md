@@ -1,3 +1,29 @@
+**Nimbus TV 1.8.0**
+- **A new look, in four home styles:** choose in Settings → Appearance. If you used one of the old layouts, you're moved to Top 10.
+  - **Top 10** (the new default).
+  - **Billboard.**
+  - **Sidebar:** your sections and the chats your videos came from down the side. Shows open with a poster, *Resume*, *Shuffle* and season tabs.
+  - **Category pills.**
+- **New rows on Home**, after Continue watching:
+  - *New episodes*, marked NEW with when they arrived.
+  - *Recently added movies*.
+  - *Because you watched*, *Shows*, *Anime* and *Unwatched*.
+  - One row for each chat or channel your videos come from.
+- **Tidier Settings:** six groups (Account, Watching, Library, Sharing, Appearance, Backup & updates) in a list beside the open one. Move along the list with the remote to see each group, and press Right to go into it. On phones the groups are a row along the top.
+- **Sort downloads, properly:**
+  - Episodes go to the right season, read from the name (*Galactic Battles* is season 12). When it can't tell, it asks instead of guessing season 1.
+  - Episodes of one show come as a single card: file all 120 at once.
+  - *Select*, *Select all* and *File as suggested* sort a big pile in one go. Videos with no suggestion are skipped, and you're told how many.
+  - A batch can be stopped, and undone afterwards.
+- **Videos start faster:** the start of a video, its index and the spot you'll resume from are fetched while you're on its page or resting on it in Continue watching. This happens on Wi-Fi or Ethernet only.
+- **Easier first run:**
+  - Sign in with just your phone number.
+  - The phone number and code can be typed on your phone.
+  - With an empty library, Nimbus TV looks in Nimbus, Saved Messages and your recent chats for videos and offers to bring them in.
+- **Errors in plain words:** "Telegram asked us to slow down for 2 minutes" instead of codes. When your sign-in has ended, a message offers *Sign in again*, and your downloads are kept.
+- **One progress pill for long jobs:** uploads, imports and downloads for offline. It never takes the remote's focus, hides while a video plays, and says when a long job finishes ("12 videos added").
+- **New logo.**
+
 **Nimbus TV 1.7.0**
 - **Updates itself in the background** (Android, Android TV, Windows, Mac, Linux): new versions download quietly while you watch and are checked before they're used. When one is ready, Nimbus TV says so: restart now, or it's there next time you open it. Most updates only bring new screens, about 1 MB instead of a whole new app. If a new version ever fails to start, Nimbus TV goes back to the one before by itself. The update window shows what's new and how far the download is. LG TVs still update through a new package.
 - **Faster with big libraries:** with thousands of movies, the app starts and opens Movies, TV Series and the Library layout several times faster. Rows on Home show the first 30 titles and end with *See all*, and long grids only draw the titles near the screen. Holding an arrow on the remote no longer leaves the page behind.
