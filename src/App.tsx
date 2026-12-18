@@ -50,6 +50,7 @@ import { needsPick, useProfiles } from "./profiles";
 import { useKid } from "./kids";
 import { ProfileButton, WhoIsWatching } from "./ProfilesUI";
 import "./freshness";
+import "./autoDownload";
 import { watchShared } from "./shared";
 import { watchShares } from "./sharing";
 import { watchParty } from "./party";

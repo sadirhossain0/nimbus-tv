@@ -1,3 +1,9 @@
+**Nimbus TV 1.9.0**
+- **Download next episodes:** turn it on in Downloads. When you finish an episode, the next one or two download in the background, ready to watch offline.
+  - Only on Wi-Fi. Away from Wi-Fi they wait, and start when you're back on it.
+  - Episodes it downloaded are removed once you've watched them, to save space. Episodes you downloaded yourself stay.
+  - Choose 1 or 2 episodes ahead.
+
 **Nimbus TV 1.8.1**
 - **Phones: five tabs at the bottom.** Home, Search, Movies, Series and More. More holds Anime, My List, Downloads, Add and Settings. Before, eight tabs were squeezed in and their names ran together.
 - **Remote:** going back up to the top bar now scrolls the page back to the top, so the banner isn't cut off.

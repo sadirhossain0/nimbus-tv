@@ -22,6 +22,7 @@ import { showWhatsNew } from "@core/whatsNew";
 import { NATIVE_PREF, nativePlayerExists } from "./nativeMedia";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { CastRow, FindInfo, Overview, TmdbCard } from "./info";
+import { AutoDownloadCard } from "./AutoDownloadCard";
 import { download, downloadedOf, removeDownloads, useDownloads } from "./downloads";
 import { useOffline } from "@core/offline";
 import { BackupCard } from "./BackupCard";
@@ -589,6 +590,7 @@ export function Downloads() {
   const sizes = useOffline((s) => s.sizes);
   const queue = useDownloads((s) => s.queue);
   const error = useDownloads((s) => s.error);
+  const offline = useLibrary((s) => s.offline);
   const list = useMemo(() => downloadedOf(titles, keys), [titles, keys]);
   const total = [...sizes.values()].reduce((a, b) => a + b, 0);
   return (
@@ -599,6 +601,7 @@ export function Downloads() {
         {queue.length ? ` · ${queue.length} downloading` : ""}
       </Typography>
       {error && <Typography color="warning.main" sx={{ mb: 2 }}>{error}</Typography>}
+      {!offline && <AutoDownloadCard />}
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(3, 1fr)", md: "repeat(auto-fill, minmax(260px, 1fr))" }, gap: { xs: 1.5, md: 2.5 } }}>
         {list.flatMap(({ title, videos }) => videos.map((v, i) => (
           <Card key={v.file.key} title={title} video={v} width="100%" autofocus={i === 0} onClick={() => playVideo(title, v)} label={title.name}
