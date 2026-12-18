@@ -4,7 +4,7 @@ import {
   AddRounded, CollectionsBookmarkRounded, EventRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
   ReplayRounded, SearchRounded, SubtitlesRounded,
   FolderSharedRounded,
-  GroupsRounded,
+  GroupsRounded, ShuffleRounded,
 } from "@mui/icons-material";
 import {
   Box, Button, ButtonBase, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputBase, List, ListItemButton, ListItemText, Typography,
@@ -19,27 +19,30 @@ import { checkForUpdates, dismissUpdate, updateLabel, useUpdates } from "@core/u
 import { installUpdateHere, platformLabel } from "./webos";
 import { showWhatsNew } from "@core/whatsNew";
 import { NATIVE_PREF, nativePlayerExists } from "./nativeMedia";
-import { useEffect, useMemo, useState } from "react";
-import { CastRow, FindInfo, GenreRows, Overview, TmdbCard } from "./info";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { CastRow, FindInfo, Overview, TmdbCard } from "./info";
 import { download, downloadedOf, removeDownloads, useDownloads } from "./downloads";
 import { useOffline } from "@core/offline";
 import { BackupCard } from "./BackupCard";
 import { SkipsCard } from "./SkipsCard";
 import { SortBanner, SortCard } from "./SortScreen";
 import { FirstFinds, useFirstFindsBusy } from "./FirstFindsCard";
-import { AppearanceCard, LibraryHome, SpotlightHome, TonightHome, useLayout } from "./layouts";
+import { AppearanceCard, useLayout } from "./layouts";
+import { NewEpisodesRow, PosterRow, SearchBar, SourceRows, TopTenRow, usePillTitles } from "./homes";
+import { recentMovies, topTen, unwatched } from "./homeRows";
 import { type Episode, img, loadSeason, resolveAll, tmdbOn, useInfo } from "./tmdb";
 import { useVideoPicture } from "./art";
 import { useTitle, useTitles } from "./data";
-import { allVideos, CATS, continueWatching, copiesOf, episodeLabel, fmtDuration, isFinished, nextUp, type Cat, type Title, type Video } from "./model";
+import { allVideos, CATS, continueWatching, copiesOf, episodeLabel, fmtDuration, hasWatched, isFinished, nextUp, type Cat, type Title, type Video } from "./model";
 import { EpisodeWatchedButton, MarkWatchedButton } from "./Watched";
 import { go, back, replace } from "./nav";
 import { clearLocalProgress } from "./progress";
 import { ACCENT } from "./theme";
-import { Card, GUTTER, Hero, Img, ProgressLine, Row, ROW_MAX, SeeAllCard, TitleGrid, progressOf, titleMeta } from "./ui";
+import { Card, GUTTER, Hero, Img, ProgressLine, Row, ROW_MAX, SeeAllCard, TitleGrid, playLabel, progressOf, titleMeta, usePicture } from "./ui";
+import { infoLine } from "./info";
 import { type SettingKey, settingDomId } from "./SearchScreen";
 import { openTitle } from "./Peek";
-import { CollectionRow, CollectionsRow } from "./Collections";
+import { CollectionRow } from "./Collections";
 import { AiringLine, UpcomingRow } from "./Upcoming";
 import { EpisodeVersions, VersionsCard, VersionsSection } from "./VersionScreens";
 import { TraktCard, WatchlistButton, WatchlistRow } from "./TraktCard";
@@ -69,83 +72,119 @@ export function playVideo(t: Title, v: Video, fromStart = false) {
 // ---- Home -------------------------------------------------------------------------------
 
 export function Home() {
-  const titles = useTitles();
+  const all = useTitles();
   const syncing = useLibrary((s) => s.syncing);
+  const layout = useLayout((s) => s.layout);
+  // Category pills: everything on Home follows the one picked.
+  const pillTitles = usePillTitles(all);
+  const titles = layout === "pills" ? pillTitles : all;
   const cont = useMemo(() => continueWatching(titles), [titles]);
   // The first two you're in the middle of: likely next, and on a phone nothing rests on them first.
   usePreloadShown(cont[0]?.up.video);
   usePreloadShown(cont[1]?.up.video);
-  useEffect(() => resolveAll(titles), [titles]);
+  useEffect(() => resolveAll(all), [all]);
+  const top = useMemo(() => topTen(titles), [titles]);
+  // While the first-run import runs, stay on the welcome screen so its progress stays in view.
+  const findsBusy = useFirstFindsBusy();
+  // (Home's banner runs under the top bar; these don't.)
+  if (findsBusy) return <Box sx={{ pt: "var(--chrome-top)" }}><Welcome /></Box>;
+  if (!all.length) return <Box sx={{ pt: "var(--chrome-top)" }}>{syncing ? <Loading text="Loading your library…" /> : <Welcome />}</Box>;
+  if (layout === "sidebar") {
+    return (
+      <Box sx={{ pb: 8 }} data-testid="home-sidebar">
+        <SearchBar />
+        <Box sx={{ mt: 1 }}><HomeRows titles={titles} cont={cont} /></Box>
+      </Box>
+    );
+  }
+  // The banner: your #1 (Top 10), else what you're in the middle of, else the newest.
+  const newest = [...titles].filter((t) => t.cat !== "unsorted").sort((a, b) => b.added - a.added)[0] || titles[0];
+  const pick: { title: Title; kicker: ReactNode } | null =
+    layout === "top10" && top.list.length >= 3
+      ? { title: top.list[0], kicker: <><TopTag />#1 in your library{top.thisWeek ? " this week" : ""}</> }
+      : cont[0] ? { title: cont[0].title, kicker: "Continue watching" }
+      : newest ? { title: newest, kicker: "New in your library" } : null;
+  return (
+    <Box sx={{ pb: 8 }} data-testid={`home-${layout}`}>
+      {pick ? (
+        <Hero condensed title={pick.title} kicker={pick.kicker} onPlay={() => playTitle(pick.title)} onInfo={() => go({ name: "title", id: pick.title.id })} />
+      ) : (
+        <Box sx={{ height: { xs: 24, md: 110 } }} />
+      )}
+      <Box sx={{ mt: pick ? { xs: -2, md: -8 } : 0, position: "relative", "@media (max-height: 640px)": { mt: pick ? -1 : 0 } }}>
+        {!titles.length && <Typography color="text.secondary" sx={{ px: GUTTER, py: 6 }}>Nothing here yet.</Typography>}
+        {layout === "top10" && <TopTenRow top={top} />}
+        <HomeRows titles={titles} cont={cont} />
+      </Box>
+    </Box>
+  );
+}
+
+function TopTag() {
+  return <Box component="span" sx={{ px: 0.75, py: 0.15, borderRadius: 0.75, bgcolor: "#ffb020", color: "#000", fontWeight: 900, fontSize: "0.85em", letterSpacing: "0.03em" }}>TOP 10</Box>;
+}
+
+/** The rows every home layout shows, in order. */
+function HomeRows({ titles, cont }: { titles: Title[]; cont: ReturnType<typeof continueWatching> }) {
   const offline = useLibrary((s) => s.offline);
   const keys = useOffline((s) => s.keys);
   const downloaded = useMemo(() => downloadedOf(titles, keys), [titles, keys]);
-  const layout = useLayout((s) => s.layout);
-  // While the first-run import runs, stay on the welcome screen so its progress stays in view.
-  const findsBusy = useFirstFindsBusy();
-  if (findsBusy) return <Welcome />;
-  if (!titles.length) return syncing ? <Loading text="Loading your library…" /> : <Welcome />;
-  // (The other layouts: downloads waiting to be sorted show above them.)
-  const banner = <Box sx={{ "&:not(:empty)": { pt: 2 } }}><SortBanner /></Box>;
-  if (layout === "spotlight") return <>{banner}<SpotlightHome titles={titles} /></>;
-  if (layout === "library") return <>{banner}<LibraryHome titles={titles} /></>;
-  if (layout === "tonight") return <>{banner}<TonightHome titles={titles} /></>;
-  const featured = cont[0]?.title || titles[0];
+  const movies = useMemo(() => recentMovies(titles), [titles]);
+  const fresh = useMemo(() => unwatched(titles), [titles]);
   const byCat = (c: Cat) => titles.filter((t) => t.cat === c);
   const unsorted = byCat("unsorted");
+  const catRow = (c: Cat, label: string) => {
+    const list = byCat(c);
+    return list.length ? (
+      <Row title={label} testid={`row-${c}`}>
+        {list.slice(0, ROW_MAX).map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
+        {list.length > ROW_MAX && <SeeAllCard count={list.length} onClick={() => go({ name: "browse", cat: c })} />}
+      </Row>
+    ) : null;
+  };
   return (
-    <Box sx={{ pb: 8 }}>
-      <Hero title={featured} onPlay={() => playTitle(featured)} onInfo={() => go({ name: "title", id: featured.id })} />
-      <Box sx={{ mt: { xs: -2, md: -10 }, position: "relative" }}>
-        {offline && (
-          <Typography data-testid="offline-note" sx={{ px: GUTTER, mb: 1.5, color: "#ffd479", fontWeight: 600 }}>
-            You're offline: your downloads play; other videos need internet.
-          </Typography>
-        )}
-        {offline && downloaded.length > 0 && (
-          <Row title="Downloads" testid="row-downloads">
-            {downloaded.flatMap(({ title, videos }) => videos.map((v) => (
-              <Card key={v.file.key} title={title} video={v} onClick={() => playVideo(title, v)} label={title.name} sub={title.kind === "show" ? `${episodeLabel(v)} · ${v.name}` : undefined} progress={progressOf(v)} />
-            )))}
-          </Row>
-        )}
-        <SortBanner />
-        {cont.length > 0 && (
-          <Row title="Continue watching" testid="row-continue">
-            {cont.map(({ title, up }) => (
-              <Card key={title.id} title={title} video={up.video} onClick={() => playVideo(title, up.video)} preload={up.video}
-                label={title.name}
-                sub={title.kind === "show" ? `${up.how === "next" ? "Next: " : ""}${episodeLabel(up.video)} · ${up.video.name}` : up.video.progress ? `${fmtDuration(up.video.progress.d - up.video.progress.t)} left` : undefined}
-                progress={up.how === "resume" ? progressOf(up.video) : undefined} />
-            ))}
-          </Row>
-        )}
-        <MyListRow titles={titles} />
-        <SharedRows titles={titles} />
-        <UpcomingRow titles={titles} />
-        <WatchlistRow />
-        <BecauseRows titles={titles} />
-        <Row title="Recently added" testid="row-recent">
-          {titles.slice(0, 20).map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
+    <>
+      {offline && (
+        <Typography data-testid="offline-note" sx={{ px: GUTTER, mb: 1.5, color: "#ffd479", fontWeight: 600 }}>
+          You're offline: your downloads play; other videos need internet.
+        </Typography>
+      )}
+      {offline && downloaded.length > 0 && (
+        <Row title="Downloads" testid="row-downloads">
+          {downloaded.flatMap(({ title, videos }) => videos.map((v) => (
+            <Card key={v.file.key} title={title} video={v} onClick={() => playVideo(title, v)} label={title.name} sub={title.kind === "show" ? `${episodeLabel(v)} · ${v.name}` : undefined} progress={progressOf(v)} />
+          )))}
         </Row>
-        {CATS.map((c) => {
-          const list = byCat(c.key);
-          return list.length ? (
-            <Row key={c.key} title={c.label} testid={`row-${c.key}`}>
-              {list.slice(0, ROW_MAX).map((t) => <Card key={t.id} title={t} onClick={() => openTitle(t)} sub={titleMeta(t)} />)}
-              {list.length > ROW_MAX && <SeeAllCard count={list.length} onClick={() => go({ name: "browse", cat: c.key })} />}
-            </Row>
-          ) : null;
-        })}
-        <CollectionsRow />
-        <GenreRows titles={titles.filter((t) => t.cat !== "unsorted")} />
-        {unsorted.length > 0 && (
-          <Row title="Unsorted · from your downloads" testid="row-unsorted">
-            {unsorted.slice(0, ROW_MAX).map((t) => <Card key={t.id} title={t} onClick={() => go({ name: "title", id: t.id })} sub="Open to sort into Movies, TV Series or Anime" />)}
-            {unsorted.length > ROW_MAX && <SeeAllCard count={unsorted.length} onClick={() => go({ name: "browse", cat: "unsorted" })} />}
-          </Row>
-        )}
-      </Box>
-    </Box>
+      )}
+      <SortBanner />
+      {cont.length > 0 && (
+        <Row title="Continue watching" testid="row-continue">
+          {cont.map(({ title, up }) => (
+            <Card key={title.id} title={title} video={up.video} onClick={() => playVideo(title, up.video)} preload={up.video}
+              label={title.name}
+              sub={title.kind === "show" ? `${up.how === "next" ? "Next: " : ""}${episodeLabel(up.video)} · ${up.video.name}` : up.video.progress ? `${fmtDuration(up.video.progress.d - up.video.progress.t)} left` : undefined}
+              progress={up.how === "resume" ? progressOf(up.video) : undefined} />
+          ))}
+        </Row>
+      )}
+      <NewEpisodesRow titles={titles} />
+      <PosterRow title="Recently added movies" list={movies} testid="row-recent-movies" more={() => go({ name: "browse", cat: "movies" })} />
+      <MyListRow titles={titles} />
+      <SharedRows titles={titles} />
+      <BecauseRows titles={titles} />
+      {catRow("series", "Shows")}
+      {catRow("anime", "Anime")}
+      <PosterRow title="Unwatched in your library" list={fresh} testid="row-unwatched" />
+      <SourceRows titles={titles} />
+      <UpcomingRow titles={titles} />
+      <WatchlistRow />
+      {unsorted.length > 0 && (
+        <Row title="Unsorted · from your downloads" testid="row-unsorted">
+          {unsorted.slice(0, ROW_MAX).map((t) => <Card key={t.id} title={t} onClick={() => go({ name: "title", id: t.id })} sub="Open to sort into Movies, TV Series or Anime" />)}
+          {unsorted.length > ROW_MAX && <SeeAllCard count={unsorted.length} onClick={() => go({ name: "browse", cat: "unsorted" })} />}
+        </Row>
+      )}
+    </>
   );
 }
 
@@ -327,7 +366,10 @@ export function TitlePage({ id }: { id: string }) {
   const allFiles = useLibrary((s) => s.files);
   const kid = useKid();
   const from = useShareOf(t);
+  const layout = useLayout((s) => s.layout);
   if (!t) return <Loading text="This title isn't in your library any more." />;
+  // Sidebar layout: shows open with a poster, Resume and Shuffle, and season tabs.
+  const sideShow = layout === "sidebar" && t.kind === "show";
   // Copies shared with you stay in their owner's channel: Remove and Move are for your own.
   const mine = allVideos(t).filter((v) => !isShared(v.file));
   const up = nextUp(t);
@@ -348,7 +390,7 @@ export function TitlePage({ id }: { id: string }) {
 
   return (
     <Box sx={{ pb: 10 }}>
-      <Hero compact title={t} onPlay={() => playTitle(t)} />
+      {sideShow ? <ShowHeader t={t} /> : <Hero compact title={t} onPlay={() => playTitle(t)} />}
       {partying && <PartyDialog t={t} v={up.video} open onClose={() => setPartying(false)} onPlay={() => playTitle(t)} />}
       <Box sx={{ px: GUTTER, mt: 1 }}>
         <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", mb: 3 }}>
@@ -372,7 +414,19 @@ export function TitlePage({ id }: { id: string }) {
 
         {t.kind === "show" && (
           <>
-            {t.seasons.length > 1 && (
+            {t.seasons.length > 1 && sideShow && (
+              <Box role="tablist" aria-label="Seasons" data-row sx={{ display: "flex", gap: 0.5, mb: 2, overflowX: "auto", borderBottom: "1px solid rgba(255,255,255,0.1)", scrollbarWidth: "none" }}>
+                {t.seasons.map((s) => (
+                  <ButtonBase key={s} role="tab" aria-selected={s === cur} data-nav data-testid="season-tab" onClick={() => setSeason(s)}
+                    sx={{ px: 2, py: 1.25, flexShrink: 0, fontSize: 16, fontWeight: s === cur ? 800 : 600, color: s === cur ? "#fff" : "rgba(255,255,255,0.6)", position: "relative",
+                      "&:hover, &:focus-visible": { color: "#fff", outline: "2px solid #fff", outlineOffset: -2 } }}>
+                    Season {s}
+                    {s === cur && <Box sx={{ position: "absolute", left: 12, right: 12, bottom: -1, height: 3, borderRadius: 2, background: ACCENT }} />}
+                  </ButtonBase>
+                ))}
+              </Box>
+            )}
+            {t.seasons.length > 1 && !sideShow && (
               <Box sx={{ display: "flex", gap: 1, mb: 2, flexWrap: "wrap" }}>
                 {t.seasons.map((s) => (
                   <Chip key={s} data-nav clickable label={`Season ${s}`} onClick={() => setSeason(s)} color={s === cur ? "primary" : "default"}
@@ -431,6 +485,53 @@ export function TitlePage({ id }: { id: string }) {
           ))}
         </List>
       </Dialog>
+    </Box>
+  );
+}
+
+/** Sidebar layout: a show's page opens with its poster, what's next, Resume and Shuffle. */
+function ShowHeader({ t }: { t: Title }) {
+  const info = useInfo(t);
+  const up = nextUp(t);
+  usePreloadShown(up.video, "focus");
+  const { url, fallback } = usePicture(t, up.video, false);
+  const poster = img(info?.poster, "w500");
+  const shuffle = () => {
+    // A random episode you haven't seen (all seen: any of them).
+    const fresh = t.videos.filter((v) => !hasWatched(v.progress));
+    const pool = fresh.length ? fresh : t.videos;
+    playVideo(t, pool[Math.floor(Math.random() * pool.length)]);
+  };
+  const p = up.video.progress;
+  return (
+    <Box data-testid="show-header" sx={{ px: GUTTER, pt: { xs: 2, md: 5 }, pb: 3, display: "flex", gap: { xs: 2, md: 4 }, alignItems: { xs: "flex-start", md: "flex-end" } }}>
+      <Box sx={{ position: "relative", width: { xs: 110, sm: 160, md: "clamp(180px, 15vw, 260px)" }, aspectRatio: "2 / 3", borderRadius: 3, overflow: "hidden", flexShrink: 0, bgcolor: "#1d1a27", boxShadow: "0 20px 50px rgba(0,0,0,0.5)" }}>
+        <Img url={poster || url} fallback={fallback} name={t.name} bare />
+      </Box>
+      <Box sx={{ minWidth: 0, flex: 1, maxWidth: 760 }}>
+        <Typography component="h2" sx={{ fontFamily: '"Bebas Neue", Inter, sans-serif', fontSize: { xs: 40, md: "clamp(56px, 5.5vw, 96px)" }, lineHeight: 0.92, letterSpacing: "0.01em" }}>{t.name}</Typography>
+        <Typography sx={{ mt: 1, color: "rgba(255,255,255,0.78)", fontWeight: 600 }} data-testid="hero-meta">{infoLine(t, info)}</Typography>
+        {info?.overview && (
+          <Typography sx={{ mt: 1.25, color: "rgba(255,255,255,0.75)", display: { xs: "none", sm: "-webkit-box" }, WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{info.overview}</Typography>
+        )}
+        {up.how !== "done" && (
+          <Typography sx={{ mt: 1.25, color: "rgba(255,255,255,0.88)", fontWeight: 700 }} data-testid="show-next">
+            {up.how === "resume" ? "Resume" : "Up next"}: {episodeLabel(up.video)} · {up.video.name}{up.how === "resume" && p ? ` · ${fmtDuration(Math.max(60, p.d - p.t))} left` : ""}
+          </Typography>
+        )}
+        <Box sx={{ display: "flex", gap: 1.5, mt: 2.5, flexWrap: "wrap" }}>
+          <Button data-nav data-nav-autofocus data-testid="hero-play" onClick={() => playTitle(t)} startIcon={<PlayArrowRounded sx={{ fontSize: "28px !important" }} />}
+            sx={{ bgcolor: "#fff", color: "#000", px: 3, py: 1.2, fontSize: 18, "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.82)" } }}>
+            {playLabel(t)}
+          </Button>
+          {t.videos.length > 1 && (
+            <Button data-nav data-testid="show-shuffle" onClick={shuffle} startIcon={<ShuffleRounded />}
+              sx={{ bgcolor: "rgba(255,255,255,0.12)", color: "#fff", px: 3, py: 1.2, fontSize: 18, "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.2)" } }}>
+              Shuffle
+            </Button>
+          )}
+        </Box>
+      </Box>
     </Box>
   );
 }

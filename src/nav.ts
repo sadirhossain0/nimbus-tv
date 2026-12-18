@@ -18,6 +18,8 @@ export type Route =
   | { name: "settings"; focus?: string }
   | { name: "downloads" }
   | { name: "sort" }
+  | { name: "mylist" }
+  | { name: "source"; id: string }
   | { name: "add"; cat?: Cat }
   | { name: "player"; titleId: string; key: string; fromStart?: boolean; auto?: boolean };
 

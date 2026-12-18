@@ -290,7 +290,7 @@ function BatchPanel() {
   const failedN = b.failed.length;
   return (
     <Box data-testid="sort-batch" role="status" aria-live="polite"
-      sx={{ position: "sticky", top: 12, zIndex: 3, my: 2, p: 2, borderRadius: 3, bgcolor: "rgba(28,28,34,0.92)", backdropFilter: "blur(12px)", border: "1px solid", borderColor: "divider", animation: "sortIn 200ms ease both" }}>
+      sx={{ position: "sticky", top: "calc(var(--chrome-top, 0px) + 12px)", zIndex: 3, my: 2, p: 2, borderRadius: 3, bgcolor: "rgba(28,28,34,0.92)", backdropFilter: "blur(12px)", border: "1px solid", borderColor: "divider", animation: "sortIn 200ms ease both" }}>
       {b.running ? (
         <>
           <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
