@@ -1,4 +1,5 @@
-import { Box, ButtonBase, CssBaseline, ThemeProvider, Typography } from "@mui/material";
+import { Box, ButtonBase, CssBaseline, Drawer, ThemeProvider, Typography } from "@mui/material";
+import { MoreHorizRounded } from "@mui/icons-material";
 import { useLibrary } from "@core/library";
 import { setNetworkOff } from "@core/offline";
 import { restore } from "@core/session";
@@ -84,32 +85,52 @@ function boot() {
   })());
 }
 
-/** Phones: tabs at the bottom. */
+/** Phones: five tabs at the bottom; the rest of the sections sit under More. */
+const PHONE_TABS = ["Home", "Search", "Movies", "TV Series"];
 function Tabs({ route }: { route: Route }) {
-  // All sections but My List (it's on Home), Settings included (updates, sign-out, player).
-  const items = useNavItems().filter((n) => n.label !== "My List");
+  const all = useNavItems();
+  const tabs = PHONE_TABS.map((l) => all.find((n) => n.label === l)!).filter(Boolean);
+  const more = all.filter((n) => !PHONE_TABS.includes(n.label));
   const kid = useKid();
   const update = useUpdates((s) => s.available && s.latest?.version !== s.dismissed);
+  const [open, setOpen] = useState(false);
+  const moreOn = more.some((n) => n.match(route));
+  const tab = (key: string, label: string, icon: React.ReactNode, on: boolean, onClick: () => void, dot = false, testid = navId(key)) => (
+    <ButtonBase key={key} data-nav data-testid={testid} onClick={onClick} aria-current={on ? "page" : undefined}
+      sx={{ flexDirection: "column", flex: 1, minWidth: 0, px: 0.25, py: 0.5, borderRadius: 2, color: on ? "#fff" : "rgba(255,255,255,0.55)" }}>
+      <Box sx={{ position: "relative", display: "grid", placeItems: "center" }}>
+        {icon}
+        {dot && <Box data-testid="update-dot" sx={{ position: "absolute", top: -2, right: -4, width: 8, height: 8, borderRadius: "50%", bgcolor: "#ff4d7d" }} />}
+      </Box>
+      <Typography sx={{ fontSize: 11, fontWeight: 700 }}>{label}</Typography>
+    </ButtonBase>
+  );
   return (
-    <Box component="nav" sx={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 20, display: "flex", justifyContent: "space-around",
-      pb: "max(8px, env(safe-area-inset-bottom))", pt: 1, bgcolor: "rgba(11,10,16,0.94)", backdropFilter: "blur(16px)", borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-      {items.map((n) => {
-        const on = n.match(route);
-        return (
-          <ButtonBase key={n.label} data-nav data-testid={navId(n.label)} onClick={() => section(n.route)}
-            sx={{ flexDirection: "column", flex: 1, minWidth: 0, px: 0.25, py: 0.5, borderRadius: 2, color: on ? "#fff" : "rgba(255,255,255,0.55)" }}>
-            <Box sx={{ position: "relative", display: "grid", placeItems: "center" }}>
-              <n.Icon />
-              {update && n.label === "Settings" && <Box data-testid="update-dot" sx={{ position: "absolute", top: -2, right: -4, width: 8, height: 8, borderRadius: "50%", bgcolor: "#ff4d7d" }} />}
-            </Box>
-            <Typography sx={{ fontSize: 10.5, fontWeight: 700 }}>{n.label === "TV Series" ? "Series" : n.label}</Typography>
-          </ButtonBase>
-        );
-      })}
-      {kid && (
-        <Box sx={{ flex: 1, display: "grid", placeItems: "center" }}><ProfileButton compact /></Box>
-      )}
-    </Box>
+    <>
+      <Box component="nav" sx={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 20, display: "flex", justifyContent: "space-around",
+        pb: "max(8px, env(safe-area-inset-bottom))", pt: 1, bgcolor: "rgba(11,10,16,0.94)", backdropFilter: "blur(16px)", borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+        {tabs.map((n) => tab(n.label, n.label === "TV Series" ? "Series" : n.label, <n.Icon />, n.match(route), () => section(n.route)))}
+        {tab("more", "More", <MoreHorizRounded />, moreOn || open, () => setOpen(true), update && more.some((n) => n.label === "Settings"))}
+        {kid && (
+          <Box sx={{ flex: 1, display: "grid", placeItems: "center" }}><ProfileButton compact /></Box>
+        )}
+      </Box>
+      <Drawer anchor="bottom" open={open} onClose={() => setOpen(false)}
+        PaperProps={{ "data-testid": "more-sheet", sx: { bgcolor: "#16151c", backgroundImage: "none", borderRadius: "20px 20px 0 0", pb: "max(12px, env(safe-area-inset-bottom))", pt: 1 } } as any}>
+        <Box sx={{ width: 36, height: 4, borderRadius: 2, bgcolor: "rgba(255,255,255,0.2)", mx: "auto", mb: 1 }} />
+        {more.map((n) => {
+          const on = n.match(route);
+          return (
+            <ButtonBase key={n.label} data-testid={navId(n.label)} onClick={() => { setOpen(false); section(n.route); }}
+              sx={{ width: "100%", justifyContent: "flex-start", gap: 2, px: 3, py: 1.6, color: on ? "#fff" : "rgba(255,255,255,0.8)", fontSize: 16, fontWeight: on ? 700 : 500 }}>
+              <n.Icon sx={{ opacity: on ? 1 : 0.75 }} />
+              {n.label}
+              {update && n.label === "Settings" && <Box sx={{ ml: "auto", width: 8, height: 8, borderRadius: "50%", bgcolor: "#ff4d7d" }} />}
+            </ButtonBase>
+          );
+        })}
+      </Drawer>
+    </>
   );
 }
 
