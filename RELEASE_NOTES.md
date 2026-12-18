@@ -1,3 +1,7 @@
+**Nimbus TV 1.8.1**
+- **Phones: five tabs at the bottom.** Home, Search, Movies, Series and More. More holds Anime, My List, Downloads, Add and Settings. Before, eight tabs were squeezed in and their names ran together.
+- **Remote:** going back up to the top bar now scrolls the page back to the top, so the banner isn't cut off.
+
 **Nimbus TV 1.8.0**
 - **A new look, in four home styles:** choose in Settings → Appearance. If you used one of the old layouts, you're moved to Top 10.
   - **Top 10** (the new default).
