@@ -53,6 +53,11 @@ function best(from: DOMRect, dir: Dir, list: HTMLElement[], self: Element | null
 export function focusEl(el: HTMLElement | null) {
   if (!el) return;
   el.focus({ preventScroll: true });
+  // The top bar stays put while the page scrolls; going up to it brings the page back to the top.
+  if (el.closest("[data-testid=top-bar]")) {
+    window.scrollTo({ top: 0, behavior: scrollY > innerHeight ? "auto" : "smooth" });
+    return;
+  }
   // Held-down arrows restart the smooth scroll on every press and it falls behind; once the
   // focused item is off screen, jump to it instead.
   const at = el.getBoundingClientRect();
