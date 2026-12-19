@@ -49,6 +49,7 @@ import { CollectionRow } from "./Collections";
 import { AiringLine, UpcomingRow } from "./Upcoming";
 import { EpisodeVersions, VersionsCard, VersionsSection } from "./VersionScreens";
 import { TraktCard, WatchlistButton, WatchlistRow } from "./TraktCard";
+import { FilterButton, FilterDialog, useBrowseFilters } from "./FilterUI";
 import { UploadLinksCard } from "./UploadLinksCard";
 import { PhoneRemoteCard } from "./PhoneRemoteCard";
 import { SubsOnlineCard } from "./SubsOnlineCard";
@@ -281,6 +282,8 @@ export function Browse({ cat }: { cat: Cat }) {
     if (sort === "year") l.sort((a, b) => (b.year || 0) - (a.year || 0));
     return l;
   }, [titles, cat, sort]);
+  const { filters, setFilters, shown, options, sources, on } = useBrowseFilters(cat, list);
+  const [filtering, setFiltering] = useState(false);
   return (
     <Box sx={{ px: GUTTER, pt: { xs: 2, md: 5 }, pb: 10 }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", mb: 3 }}>
@@ -289,17 +292,26 @@ export function Browse({ cat }: { cat: Cat }) {
           <Chip key={s} data-nav clickable label={{ added: "Recently added", name: "A–Z", year: "Year" }[s]} onClick={() => setSort(s)}
             color={sort === s ? "primary" : "default"} variant={sort === s ? "filled" : "outlined"} sx={{ "&:focus-visible": { outline: "3px solid #fff" } }} />
         ))}
+        {cat !== "unsorted" && list.length > 1 && <FilterButton count={on} onClick={() => setFiltering(true)} />}
         {tmdbOn() && cat === "movies" && <Button data-nav data-testid="browse-collections" startIcon={<CollectionsBookmarkRounded />} onClick={() => go({ name: "collections" })}>Collections</Button>}
         {tmdbOn() && (cat === "series" || cat === "anime") && <Button data-nav data-testid="browse-upcoming" startIcon={<EventRounded />} onClick={() => go({ name: "upcoming" })}>New & coming up</Button>}
         {cat !== "unsorted" && <Button data-nav startIcon={<AddRounded />} onClick={() => go({ name: "add", cat })}>Add</Button>}
       </Box>
       {cat === "unsorted" && <Box sx={{ mx: { xs: -2, md: "-4vw" } }}><SortBanner /></Box>}
-      {list.length ? (
-        <TitleGrid items={list} xs={2} sm={3} min={260} gap={[12, 20]} guess={230} key={sort}
+      {on > 0 && (
+        <Box data-testid="filter-summary" sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 2, color: "text.secondary" }}>
+          <Typography>{shown.length} of {list.length} titles</Typography>
+          <Button data-nav data-testid="filter-summary-clear" size="small" onClick={() => setFilters({})}>Clear filters</Button>
+        </Box>
+      )}
+      {list.length > 0 && !shown.length && <Typography color="text.secondary" sx={{ mt: 6 }}>Nothing matches these filters.</Typography>}
+      {shown.length ? (
+        <TitleGrid items={shown} xs={2} sm={3} min={260} gap={[12, 20]} guess={230} key={sort}
           render={(t, i) => <Card key={t.id} title={t} width="100%" autofocus={i === 0} onClick={() => openTitle(t)} sub={titleMeta(t)} />} />
       ) : (
-        <Typography color="text.secondary" sx={{ mt: 6 }}>Nothing here yet.</Typography>
+        !list.length && <Typography color="text.secondary" sx={{ mt: 6 }}>Nothing here yet.</Typography>
       )}
+      <FilterDialog open={filtering} onClose={() => setFiltering(false)} filters={filters} setFilters={setFilters} options={options} sources={sources} total={list.length} count={shown.length} />
     </Box>
   );
 }
