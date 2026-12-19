@@ -42,7 +42,7 @@ import { EpisodeWatchedButton, MarkWatchedButton } from "./Watched";
 import { go, back, replace } from "./nav";
 import { clearLocalProgress } from "./progress";
 import { ACCENT } from "./theme";
-import { Card, GUTTER, Hero, Img, ProgressLine, Row, ROW_MAX, SeeAllCard, TitleGrid, progressOf, titleMeta } from "./ui";
+import { Card, GUTTER, Hero, Img, ProgressLine, Row, ROW_MAX, SeeAllCard, TitleGrid, useWide, progressOf, titleMeta } from "./ui";
 import { infoLine } from "./info";
 import { type SettingKey, settingDomId, settingShown } from "./SearchScreen";
 import { openTitle } from "./Peek";
@@ -273,6 +273,13 @@ function Welcome() {
 
 // ---- Browse a category ------------------------------------------------------------------
 
+/** A header button: icon and words, or just the icon on phones (the words become its label). */
+function HeaderButton({ testid, icon, label, compact, onClick }: { testid: string; icon: ReactNode; label: string; compact?: boolean; onClick: () => void }) {
+  return compact
+    ? <IconButton data-nav data-testid={testid} aria-label={label} title={label} onClick={onClick} sx={{ color: "primary.light", "&:focus-visible": { outline: "3px solid #fff" } }}>{icon}</IconButton>
+    : <Button data-nav data-testid={testid} startIcon={icon} onClick={onClick}>{label}</Button>;
+}
+
 export function Browse({ cat }: { cat: Cat }) {
   const titles = useTitles();
   const [sort, setSort] = useState<"added" | "name" | "year">("added");
@@ -285,18 +292,22 @@ export function Browse({ cat }: { cat: Cat }) {
   }, [titles, cat, sort]);
   const { filters, setFilters, shown, options, sources, on } = useBrowseFilters(cat, list);
   const [filtering, setFiltering] = useState(false);
+  const narrow = !useWide();
   return (
     <Box sx={{ px: GUTTER, pt: { xs: 2, md: 5 }, pb: 10 }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", mb: 3 }}>
-        <Typography variant="h3" sx={{ fontSize: { xs: 30, md: 44 }, flex: 1 }}>{label}</Typography>
-        {(["added", "name", "year"] as const).map((s) => (
-          <Chip key={s} data-nav clickable label={{ added: "Recently added", name: "A–Z", year: "Year" }[s]} onClick={() => setSort(s)}
-            color={sort === s ? "primary" : "default"} variant={sort === s ? "filled" : "outlined"} sx={{ "&:focus-visible": { outline: "3px solid #fff" } }} />
-        ))}
-        {cat !== "unsorted" && list.length > 1 && <FilterButton count={on} onClick={() => setFiltering(true)} />}
-        {tmdbOn() && cat === "movies" && <Button data-nav data-testid="browse-collections" startIcon={<CollectionsBookmarkRounded />} onClick={() => go({ name: "collections" })}>Collections</Button>}
-        {tmdbOn() && (cat === "series" || cat === "anime") && <Button data-nav data-testid="browse-upcoming" startIcon={<EventRounded />} onClick={() => go({ name: "upcoming" })}>New & coming up</Button>}
-        {cat !== "unsorted" && <Button data-nav startIcon={<AddRounded />} onClick={() => go({ name: "add", cat })}>Add</Button>}
+      {/* Phones: the name and icon buttons on one line, the sort chips under them (scrolling sideways). */}
+      <Box sx={{ display: "flex", alignItems: "center", columnGap: { xs: 0.5, md: 2 }, rowGap: 1.5, flexWrap: "wrap", mb: 3 }}>
+        <Typography variant="h3" sx={{ fontSize: { xs: 30, md: 44 }, flex: 1, minWidth: 0 }} noWrap>{label}</Typography>
+        <Box data-testid="browse-sorts" data-row sx={{ display: "flex", gap: 1, order: { xs: 3, md: 0 }, flexBasis: { xs: "100%", md: "auto" }, overflowX: "auto", scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" }, py: 0.5 }}>
+          {(["added", "name", "year"] as const).map((s) => (
+            <Chip key={s} data-nav clickable label={{ added: "Recently added", name: "A–Z", year: "Year" }[s]} onClick={() => setSort(s)}
+              color={sort === s ? "primary" : "default"} variant={sort === s ? "filled" : "outlined"} sx={{ flexShrink: 0, "&:focus-visible": { outline: "3px solid #fff" } }} />
+          ))}
+        </Box>
+        {cat !== "unsorted" && list.length > 1 && <FilterButton count={on} compact={narrow} onClick={() => setFiltering(true)} />}
+        {tmdbOn() && cat === "movies" && <HeaderButton testid="browse-collections" icon={<CollectionsBookmarkRounded />} label="Collections" compact={narrow} onClick={() => go({ name: "collections" })} />}
+        {tmdbOn() && (cat === "series" || cat === "anime") && <HeaderButton testid="browse-upcoming" icon={<EventRounded />} label="New & coming up" compact={narrow} onClick={() => go({ name: "upcoming" })} />}
+        {cat !== "unsorted" && <HeaderButton testid="browse-add" icon={<AddRounded />} label="Add" compact={narrow} onClick={() => go({ name: "add", cat })} />}
       </Box>
       {cat === "unsorted" && <Box sx={{ mx: { xs: -2, md: "-4vw" } }}><SortBanner /></Box>}
       {on > 0 && (
