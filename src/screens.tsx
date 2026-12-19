@@ -2,9 +2,9 @@ import { plainText } from "@core/plainError";
 import { TrailerButton } from "./Trailer";
 import {
   AddRounded, CollectionsBookmarkRounded, EventRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
-  ReplayRounded, SearchRounded, SubtitlesRounded,
+  SearchRounded,
   FolderSharedRounded,
-  GroupsRounded, ShuffleRounded,
+  GroupsRounded,
   AccountCircleRounded, PlayCircleRounded, VideoLibraryRounded, PaletteRounded, InfoOutlined,
 } from "@mui/icons-material";
 import {
@@ -21,7 +21,8 @@ import { installUpdateHere, platformLabel } from "./webos";
 import { showWhatsNew } from "@core/whatsNew";
 import { NATIVE_PREF, nativePlayerExists } from "./nativeMedia";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { CastRow, FindInfo, Overview, TmdbCard } from "./info";
+import { CastRow, FindInfo, TmdbCard } from "./info";
+import { TitleHeader } from "./TitleHeader";
 import { AutoDownloadCard } from "./AutoDownloadCard";
 import { DownloadQueue, DownloadSettingsCard } from "./DownloadManager";
 import { download, downloadedOf, removeDownloads, useDownloads } from "./downloads";
@@ -41,7 +42,7 @@ import { EpisodeWatchedButton, MarkWatchedButton } from "./Watched";
 import { go, back, replace } from "./nav";
 import { clearLocalProgress } from "./progress";
 import { ACCENT } from "./theme";
-import { Card, GUTTER, Hero, Img, ProgressLine, Row, ROW_MAX, SeeAllCard, TitleGrid, playLabel, progressOf, titleMeta, usePicture } from "./ui";
+import { Card, GUTTER, Hero, Img, ProgressLine, Row, ROW_MAX, SeeAllCard, TitleGrid, progressOf, titleMeta } from "./ui";
 import { infoLine } from "./info";
 import { type SettingKey, settingDomId, settingShown } from "./SearchScreen";
 import { openTitle } from "./Peek";
@@ -391,6 +392,12 @@ export function TitlePage({ id }: { id: string }) {
   const cur = season ?? up.video.season ?? t.seasons[0];
   const eps = t.kind === "show" ? t.videos.filter((v) => (v.season ?? 1) === cur) : [];
   const subs = t.videos.some((v) => v.sidecars.length || v.art.subs.length);
+  const shuffle = () => {
+    // A random episode you haven't seen (all seen: any of them).
+    const fresh = t.videos.filter((v) => !hasWatched(v.progress));
+    const pool = fresh.length ? fresh : t.videos;
+    playVideo(t, pool[Math.floor(Math.random() * pool.length)]);
+  };
 
   // Everything of yours stored for this title: videos, their artwork and subtitle files.
   const related = () => {
@@ -405,27 +412,28 @@ export function TitlePage({ id }: { id: string }) {
 
   return (
     <Box sx={{ pb: 10 }}>
-      {sideShow ? <ShowHeader t={t} /> : <Hero compact title={t} onPlay={() => playTitle(t)} />}
-      {partying && <PartyDialog t={t} v={up.video} open onClose={() => setPartying(false)} onPlay={() => playTitle(t)} />}
-      <Box sx={{ px: GUTTER, mt: 1 }}>
-        <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", mb: 3 }}>
-          {up.how === "resume" && <Button data-nav startIcon={<ReplayRounded />} onClick={() => playVideo(t, up.video, true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Start over</Button>}
+      <TitleHeader t={t} subs={subs} onPlay={() => playTitle(t)}
+        onStartOver={up.how === "resume" ? () => playVideo(t, up.video, true) : undefined}
+        onShuffle={t.kind === "show" && t.videos.length > 1 ? shuffle : undefined}
+        download={<DownloadButton title={t} videos={t.kind === "movie" ? t.videos : eps} label={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all episodes") : undefined} />}
+        actions={<>
           <MyListButton title={t} />
+          <MarkWatchedButton videos={t.kind === "movie" ? t.videos : eps} what={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all") : undefined} before={() => setSeason(cur)} />
+        </>}
+        more={<>
           <TrailerButton info={info} />
           {from && <Chip icon={<FolderSharedRounded />} label={from} data-testid="shared-from" variant="outlined" sx={{ alignSelf: "center" }} />}
           {!kid && t.cat === "unsorted" && mine.length > 0 && <Button data-nav data-testid="sort-title" startIcon={<DriveFileMoveRounded />} onClick={() => setMoving(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Move to Movies / Series / Anime</Button>}
           {!kid && t.cat === "unsorted" && mine.length > 0 && <Button data-nav data-testid="sort-open" onClick={() => go({ name: "sort" })} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Sort downloads</Button>}
           {!kid && mine.length > 0 && <Button data-nav data-testid="remove-title" startIcon={<DeleteOutlineRounded />} onClick={() => setConfirm(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Remove</Button>}
-          <DownloadButton title={t} videos={t.kind === "movie" ? t.videos : eps} label={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all episodes") : undefined} />
-          <MarkWatchedButton videos={t.kind === "movie" ? t.videos : eps} what={t.kind === "show" ? (t.seasons.length > 1 ? `season ${cur}` : "all") : undefined} before={() => setSeason(cur)} />
           <WatchlistButton title={t} />
           {!kid && partiesAvailable() && <Button data-nav data-testid="title-party" startIcon={<GroupsRounded />} onClick={() => setPartying(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Watch together</Button>}
           {!kid && <KidsButton title={t} />}
           {!kid && tmdbOn() && t.cat !== "unsorted" && <Button data-nav data-testid="find-info-button" startIcon={<SearchRounded />} onClick={() => setFinding(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>{info ? "Wrong info?" : "Find info"}</Button>}
-          {subs && <Chip icon={<SubtitlesRounded />} label="Subtitles" variant="outlined" sx={{ alignSelf: "center" }} />}
-        </Box>
+        </>} />
+      {partying && <PartyDialog t={t} v={up.video} open onClose={() => setPartying(false)} onPlay={() => playTitle(t)} />}
+      <Box sx={{ px: GUTTER }}>
         {t.kind === "show" && <AiringLine title={t} />}
-        <Overview title={t} />
 
         {t.kind === "show" && (
           <>
@@ -500,53 +508,6 @@ export function TitlePage({ id }: { id: string }) {
           ))}
         </List>
       </Dialog>
-    </Box>
-  );
-}
-
-/** Sidebar layout: a show's page opens with its poster, what's next, Resume and Shuffle. */
-function ShowHeader({ t }: { t: Title }) {
-  const info = useInfo(t);
-  const up = nextUp(t);
-  usePreloadShown(up.video, "focus");
-  const { url, fallback } = usePicture(t, up.video, false);
-  const poster = img(info?.poster, "w500");
-  const shuffle = () => {
-    // A random episode you haven't seen (all seen: any of them).
-    const fresh = t.videos.filter((v) => !hasWatched(v.progress));
-    const pool = fresh.length ? fresh : t.videos;
-    playVideo(t, pool[Math.floor(Math.random() * pool.length)]);
-  };
-  const p = up.video.progress;
-  return (
-    <Box data-testid="show-header" sx={{ px: GUTTER, pt: { xs: 2, md: 5 }, pb: 3, display: "flex", gap: { xs: 2, md: 4 }, alignItems: { xs: "flex-start", md: "flex-end" } }}>
-      <Box sx={{ position: "relative", width: { xs: 110, sm: 160, md: "clamp(180px, 15vw, 260px)" }, aspectRatio: "2 / 3", borderRadius: 3, overflow: "hidden", flexShrink: 0, bgcolor: "#1d1a27", boxShadow: "0 20px 50px rgba(0,0,0,0.5)" }}>
-        <Img url={poster || url} fallback={fallback} name={t.name} bare />
-      </Box>
-      <Box sx={{ minWidth: 0, flex: 1, maxWidth: 760 }}>
-        <Typography component="h2" sx={{ fontFamily: '"Bebas Neue", Inter, sans-serif', fontSize: { xs: 40, md: "clamp(56px, 5.5vw, 96px)" }, lineHeight: 0.92, letterSpacing: "0.01em" }}>{t.name}</Typography>
-        <Typography sx={{ mt: 1, color: "rgba(255,255,255,0.78)", fontWeight: 600 }} data-testid="hero-meta">{infoLine(t, info)}</Typography>
-        {info?.overview && (
-          <Typography sx={{ mt: 1.25, color: "rgba(255,255,255,0.75)", display: { xs: "none", sm: "-webkit-box" }, WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{info.overview}</Typography>
-        )}
-        {up.how !== "done" && (
-          <Typography sx={{ mt: 1.25, color: "rgba(255,255,255,0.88)", fontWeight: 700 }} data-testid="show-next">
-            {up.how === "resume" ? "Resume" : "Up next"}: {episodeLabel(up.video)} · {up.video.name}{up.how === "resume" && p ? ` · ${fmtDuration(Math.max(60, p.d - p.t))} left` : ""}
-          </Typography>
-        )}
-        <Box sx={{ display: "flex", gap: 1.5, mt: 2.5, flexWrap: "wrap" }}>
-          <Button data-nav data-nav-autofocus data-testid="hero-play" onClick={() => playTitle(t)} startIcon={<PlayArrowRounded sx={{ fontSize: "28px !important" }} />}
-            sx={{ bgcolor: "#fff", color: "#000", px: 3, py: 1.2, fontSize: 18, "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.82)" } }}>
-            {playLabel(t)}
-          </Button>
-          {t.videos.length > 1 && (
-            <Button data-nav data-testid="show-shuffle" onClick={shuffle} startIcon={<ShuffleRounded />}
-              sx={{ bgcolor: "rgba(255,255,255,0.12)", color: "#fff", px: 3, py: 1.2, fontSize: 18, "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.2)" } }}>
-              Shuffle
-            </Button>
-          )}
-        </Box>
-      </Box>
     </Box>
   );
 }
