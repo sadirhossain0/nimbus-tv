@@ -1,3 +1,17 @@
+**Nimbus TV 1.10.0**
+- **A better download manager** (Downloads):
+  - Downloads pick up where they stopped after a lost connection or closing the app, instead of starting again.
+  - The list survives a restart. One that fails is set aside with a *Retry* button, and the rest carry on.
+  - *Pause* and *Resume* for the whole list.
+  - **Storage limit:** 5, 10, 20 or 50 GB, or none. Downloads wait when the next one would go over it, or would leave less than 1 GB free on the device.
+  - **Episodes per show:** keep 3, 5 or 10 downloaded per show, or no limit. When a show goes over, the oldest episodes you've already watched are removed first.
+  - The download settings are included in settings backups, so they come with you to a new device.
+- **A new title page:** the poster on the left, and beside it the name, quality badges from your files (4K, HDR or Dolby Vision, 5.1 or 7.1, Atmos, CC), the year, length, age rating and genres, then Play, Download, My List and Watched, the story, and the director and writers.
+  - On phones it's one column, with Play and Download across the full width.
+  - Less used buttons (Trailer, Watch together, Remove, Wrong info?) sit in a smaller row under the story.
+- **Filters on Movies, Series and Anime:** a *Filter* button next to the sort choices. Filter by watched or not, quality (4K, 1080p, 720p or lower), genre, decade, subtitles and where the videos came from. Only choices that would narrow the list are shown, they're remembered, and *Clear* undoes them.
+- **Phones:** the Movies, Series and Anime header fits on two lines. Filter, Collections and Add become icons beside the name, and the sort choices sit underneath.
+
 **Nimbus TV 1.9.0**
 - **Download next episodes:** turn it on in Downloads. When you finish an episode, the next one or two download in the background, ready to watch offline.
   - Only on Wi-Fi. Away from Wi-Fi they wait, and start when you're back on it.
