@@ -23,6 +23,7 @@ import { NATIVE_PREF, nativePlayerExists } from "./nativeMedia";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { CastRow, FindInfo, Overview, TmdbCard } from "./info";
 import { AutoDownloadCard } from "./AutoDownloadCard";
+import { DownloadQueue, DownloadSettingsCard } from "./DownloadManager";
 import { download, downloadedOf, removeDownloads, useDownloads } from "./downloads";
 import { useOffline } from "@core/offline";
 import { BackupCard } from "./BackupCard";
@@ -589,7 +590,6 @@ export function Downloads() {
   const keys = useOffline((s) => s.keys);
   const sizes = useOffline((s) => s.sizes);
   const queue = useDownloads((s) => s.queue);
-  const error = useDownloads((s) => s.error);
   const offline = useLibrary((s) => s.offline);
   const list = useMemo(() => downloadedOf(titles, keys), [titles, keys]);
   const total = [...sizes.values()].reduce((a, b) => a + b, 0);
@@ -600,8 +600,9 @@ export function Downloads() {
         {list.length ? `${list.reduce((n, x) => n + x.videos.length, 0)} video${list.reduce((n, x) => n + x.videos.length, 0) === 1 ? "" : "s"} on this device · ${(total / 1e9).toFixed(total > 1e9 ? 1 : 2)} GB` : "Download movies and episodes from their pages to watch them without internet."}
         {queue.length ? ` · ${queue.length} downloading` : ""}
       </Typography>
-      {error && <Typography color="warning.main" sx={{ mb: 2 }}>{error}</Typography>}
+      {!offline && <DownloadQueue />}
       {!offline && <AutoDownloadCard />}
+      {!offline && <DownloadSettingsCard />}
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(3, 1fr)", md: "repeat(auto-fill, minmax(260px, 1fr))" }, gap: { xs: 1.5, md: 2.5 } }}>
         {list.flatMap(({ title, videos }) => videos.map((v, i) => (
           <Card key={v.file.key} title={title} video={v} width="100%" autofocus={i === 0} onClick={() => playVideo(title, v)} label={title.name}

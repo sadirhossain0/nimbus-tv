@@ -8,7 +8,8 @@ import { useLibrary } from "@core/library";
 import { isOffline } from "@core/offline";
 import { create } from "zustand";
 import { titlesNow } from "./data";
-import { download, removeDownloads, useDownloads } from "./downloads";
+import { showRoom } from "./downloadRules";
+import { download, removeDownloads, showCount, useDownloads } from "./downloads";
 import type { Video } from "./model";
 import { episodeOf, freshlyFinished, nextToFetch, toClear } from "./nextEpisodes";
 import { useProgress } from "./progress";
@@ -82,7 +83,10 @@ async function fetchAfter(keys: string[]) {
   for (const k of keys) {
     const e = episodeOf(titles, k);
     if (!e) continue;
-    for (const v of nextToFetch(e.title, e.index, count)) if (!isOffline(v.file.key) && !want.includes(v)) want.push(v);
+    // Episodes per show (Downloads): only as many as still fit.
+    const room = showRoom(showCount(e.title), useDownloads.getState().prefs.perShow);
+    const next = nextToFetch(e.title, e.index, count).filter((v) => !isOffline(v.file.key) && !want.includes(v));
+    want.push(...next.slice(0, room));
   }
   if (!want.length) return;
   for (const v of want) auto.add(v.file.key);
@@ -101,9 +105,9 @@ async function clearWatched(keep: string[] = []) {
   if (!auto.size) return;
   const titles = titlesNow();
   const gone = toClear(titles, auto).filter((v) => !keep.includes(v.file.key));
-  const { queue, current } = useDownloads.getState();
-  // Not on the device and not downloading: removed by hand.
-  const stale = [...auto].filter((k) => !isOffline(k) && !queue.includes(k) && current !== k);
+  const { queue, current, failed } = useDownloads.getState();
+  // Not on the device, not downloading and not set aside: removed by hand.
+  const stale = [...auto].filter((k) => !isOffline(k) && !queue.includes(k) && current !== k && !failed[k]);
   for (const k of stale) auto.delete(k);
   if (gone.length) {
     await removeDownloads(gone.filter((v) => isOffline(v.file.key)), titles).catch(() => {});
