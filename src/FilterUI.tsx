@@ -1,7 +1,7 @@
 /** The Filter button and panel on Movies / Series / Anime. Choices are kept per section on this device. */
 import { NS } from "@config";
 import { FilterListRounded } from "@mui/icons-material";
-import { Badge, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from "@mui/material";
+import { Badge, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Typography } from "@mui/material";
 import { useMemo, useState } from "react";
 import { sourcesOf } from "./homeRows";
 import { type Cat, type Title } from "./model";
@@ -33,10 +33,18 @@ export function useBrowseFilters(cat: Cat, list: Title[]) {
   return { filters, setFilters, shown, options, sources, on: active(filters) };
 }
 
-export function FilterButton({ count, onClick }: { count: number; onClick: () => void }) {
+export function FilterButton({ count, compact, onClick }: { count: number; compact?: boolean; onClick: () => void }) {
+  const icon = <Badge badgeContent={count} color="secondary" invisible={!count}><FilterListRounded /></Badge>;
+  if (compact) {
+    return (
+      <IconButton data-nav data-testid="browse-filter" aria-label={count ? `Filter (${count} on)` : "Filter"} title="Filter" onClick={onClick}
+        sx={{ color: count ? "#fff" : "primary.light", bgcolor: count ? "primary.main" : undefined, "&:hover": { bgcolor: count ? "primary.dark" : undefined }, "&:focus-visible": { outline: "3px solid #fff" } }}>
+        {icon}
+      </IconButton>
+    );
+  }
   return (
-    <Button data-nav data-testid="browse-filter" onClick={onClick} variant={count ? "contained" : "text"}
-      startIcon={<Badge badgeContent={count} color="secondary" invisible={!count}><FilterListRounded /></Badge>}>
+    <Button data-nav data-testid="browse-filter" onClick={onClick} variant={count ? "contained" : "text"} startIcon={icon}>
       Filter
     </Button>
   );

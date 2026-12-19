@@ -40,24 +40,35 @@ interface DownloadState {
 }
 
 const KEY = `${NS}-downloads`;
+/** The limits live apart from the queue: they go into settings backups, the queue doesn't. */
+const PREFS_KEY = `${NS}-download-prefs`;
+const readPrefs = (raw: unknown): DownloadPrefs => {
+  const p = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const n = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
+  return { limit: n(p.limit), perShow: Math.round(n(p.perShow)) };
+};
 function load(): Pick<DownloadState, "queue" | "failed" | "paused" | "prefs"> {
+  let j: any = {};
+  try { j = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch { /* broken: start empty */ }
+  let prefs: unknown = j.prefs; // 1.10 builds before the split kept them with the queue
   try {
-    const j = JSON.parse(localStorage.getItem(KEY) || "{}");
-    return {
-      queue: Array.isArray(j.queue) ? j.queue : [],
-      failed: j.failed && typeof j.failed === "object" ? j.failed : {},
-      paused: !!j.paused,
-      prefs: { limit: +j.prefs?.limit || 0, perShow: +j.prefs?.perShow || 0 },
-    };
-  } catch {
-    return { queue: [], failed: {}, paused: false, prefs: { limit: 0, perShow: 0 } };
-  }
+    const own = localStorage.getItem(PREFS_KEY);
+    if (own) prefs = JSON.parse(own);
+    else if (j.prefs) localStorage.setItem(PREFS_KEY, JSON.stringify(readPrefs(j.prefs))); // moved over once
+  } catch { /* keep the older copy */ }
+  return {
+    queue: Array.isArray(j.queue) ? j.queue : [],
+    failed: j.failed && typeof j.failed === "object" ? j.failed : {},
+    paused: !!j.paused,
+    prefs: readPrefs(prefs),
+  };
 }
 export const useDownloads = create<DownloadState>(() => load());
 useDownloads.subscribe((s, prev) => {
   if (s.queue === prev.queue && s.failed === prev.failed && s.paused === prev.paused && s.prefs === prev.prefs) return;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ queue: s.queue, failed: s.failed, paused: s.paused, prefs: s.prefs }));
+    localStorage.setItem(KEY, JSON.stringify({ queue: s.queue, failed: s.failed, paused: s.paused }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify(s.prefs));
   } catch {
     /* storage full */
   }
