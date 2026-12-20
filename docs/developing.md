@@ -100,4 +100,7 @@ you choose to update (and test).
     Apps → New application, Redirect URI `urn:ietf:wg:oauth:2.0:oob`). Built into the APK, the
     installers and the web app; without it Settings → Trakt isn't shown. No client secret is
     needed or used. A new Trakt app is limited to a few users until Trakt approves it for wider use.
+  - Optional `MAC_CERT_P12` and `MAC_CERT_PASSWORD`: the **same values as in the nimbus
+    repository**, your free Mac signing key, so Macs don't ask for the password after each update.
+    How to make the key: see *Publishing a new version* in Nimbus's `docs/developing.md`.
 - **Pages** (Settings → Pages → Source: “GitHub Actions”) for the web app.
