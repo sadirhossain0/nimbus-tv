@@ -24,6 +24,9 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
   const [error, setError] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState("");
+  // How many of the list are on screen; "Show more" adds a page. A new filter starts again at one page.
+  const [limit, setLimit] = useState(SHOWN);
+  useEffect(() => setLimit(SHOWN), [filter]);
   const [show, setShow] = useState("");
   const [step, setStep] = useState("");
   const [result, setResult] = useState<{ done: number; asked: number } | null>(null);
@@ -213,7 +216,7 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
             </Button>
           )}
           <Box sx={{ maxHeight: 420, overflowY: "auto", pr: 1 }}>
-            {shown.slice(0, SHOWN).map((v) => {
+            {shown.slice(0, limit).map((v) => {
               const on = picked.has(v.key);
               return (
                 <ButtonBase key={v.key} data-nav data-testid="nimbus-video" data-have={v.have || undefined} aria-pressed={on} disabled={v.have} onClick={() => toggle(v.key)}
@@ -229,7 +232,11 @@ export function FromNimbus({ cat, onClose }: { cat: Exclude<Cat, "unsorted">; on
                 </ButtonBase>
               );
             })}
-            {shown.length > SHOWN && <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>{shown.length - SHOWN} more: type in Filter to find them.</Typography>}
+            {shown.length > limit && (
+              <Button data-nav data-testid="nimbus-show-more" onClick={() => setLimit((n) => n + SHOWN)} sx={{ mt: 1, mr: 1 }}>
+                {shown.length - limit <= SHOWN ? `Show the other ${shown.length - limit}` : `Show ${SHOWN} more (${shown.length - limit} not shown yet)`}
+              </Button>
+            )}
             {list.more && (
               <Button data-nav data-testid="nimbus-more" onClick={loadMore} disabled={loadingMore} sx={{ mt: 1 }}>{loadingMore ? "Loading…" : "Load older videos"}</Button>
             )}
