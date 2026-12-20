@@ -38,7 +38,9 @@ export function Img({ url, fallback, name, big, bare }: { url: string | null | u
   // A picture from the web (TMDB) may not load offline: use the app's own picture instead.
   const [bad, setBad] = useState<string | null>(null);
   const src = url && url !== bad ? url : fallback;
-  if (src) return <Box component="img" src={src} alt="" loading="lazy" draggable={false} onError={() => url && setBad(url)} sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />;
+  // Fades in once loaded, over the card's dark background, instead of popping in.
+  if (src) return <img className="tv-img" src={src} alt="" loading="lazy" draggable={false} onError={() => url && setBad(url)}
+    onLoad={(e) => e.currentTarget.classList.add("on")} ref={(el) => { if (el?.complete && el.naturalWidth) el.classList.add("on"); }} />;
   return <TitleArt name={name} big={big} bare={bare} />;
 }
 
@@ -51,9 +53,9 @@ export function usePicture(title: Title, v: Video | undefined, wide: boolean) {
 
 export function ProgressLine({ value }: { value: number }) {
   return (
-    <Box sx={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 4, bgcolor: "rgba(255,255,255,0.22)" }}>
-      <Box sx={{ height: "100%", width: `${Math.max(2, Math.min(100, value * 100))}%`, background: ACCENT }} />
-    </Box>
+    <div className="tvc-prog">
+      <div style={{ width: `${Math.max(2, Math.min(100, value * 100))}%` }} />
+    </div>
   );
 }
 
@@ -89,35 +91,65 @@ export const LIFT = {
   "&:hover, &:focus-visible": { transform: "scale(1.06)", zIndex: 2, "&::after": { opacity: 1 } },
 };
 
-export function Card({ title, video, label, sub, progress, onClick, autofocus, width = CARD_W, watched, preload, badge }: CardProps) {
+// Cards are drawn by the hundred, so their look is one shared stylesheet (with the menus' icon bounce) rather than per-card
+// style objects (those were most of the time it took a big library screen to open).
+// "button.tvc" outranks the button's own default style.
+const CARD_CSS = `
+button.tvc{width:44vw;flex-shrink:0;display:block;text-align:left;border-radius:30px;position:relative;outline:none;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+@media (min-width:600px){button.tvc{width:30vw}}
+@media (min-width:900px){button.tvc{width:clamp(220px,17vw,340px)}}
+button.tvc::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 0 0 3px #fff,0 22px 44px rgba(0,0,0,.65);opacity:0;transition:opacity .18s ease}
+button.tvc:hover,button.tvc:focus-visible{transform:scale(1.06);z-index:2}
+button.tvc:hover::after,button.tvc:focus-visible::after{opacity:1}
+.tvc-pic{position:relative;aspect-ratio:16/9;border-radius:30px;overflow:hidden;background:#1d1a27}
+.tvc-shade{position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,rgba(0,0,0,.85) 100%);display:flex;flex-direction:column;justify-content:flex-end;padding:10px}
+.tvc-shade.tvc-p{padding-bottom:14px}
+.tvc-name{margin:0;font-family:"Bebas Neue",Inter,sans-serif;font-size:21px;line-height:1;letter-spacing:.01em;text-shadow:0 1px 6px rgba(0,0,0,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:900px){.tvc-name{font-size:25px}}
+.tvc-sub{margin:0;font-size:12.5px;line-height:1.5;letter-spacing:.00938em;color:rgba(255,255,255,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tvc-badge{position:absolute;top:8px;left:8px;padding:2px 6px;border-radius:12px;background:#ffb020;color:#000;font-size:11px;font-weight:900;letter-spacing:.04em}
+.tvc-prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.22)}
+.tvc-prog>div{height:100%;background:${ACCENT}}
+.tvc-done{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;font-size:13px;font-weight:900;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.tv-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s ease}
+.tv-img.on{opacity:1}
+@keyframes tvNavPop{0%{transform:scale(1)}35%{transform:scale(.84)}70%{transform:scale(1.1)}100%{transform:scale(1)}}
+nav [aria-current=page] svg{animation:tvNavPop .38s cubic-bezier(.3,.7,.4,1)}
+nav button svg{transition:transform .12s ease}
+nav button:active svg{transform:scale(.88)}
+@media (prefers-reduced-motion:reduce){nav [aria-current=page] svg{animation:none}.tv-img{transition:none}button.tvc,button.tvc::after{transition:none}button.tvc:hover,button.tvc:focus-visible{transform:none}}
+`;
+if (typeof document !== "undefined" && !document.getElementById("tv-card-css")) {
+  const el = document.createElement("style");
+  el.id = "tv-card-css";
+  el.textContent = CARD_CSS;
+  document.head.appendChild(el);
+}
+
+export function Card({ title, video, label, sub, progress, onClick, autofocus, width, watched, preload, badge }: CardProps) {
   const v = video || titleVideo(title);
   const { url, fallback } = usePicture(title, v, false);
   const done = watched ?? (video ? isFinished(video.progress) : titleWatched(title));
   return (
     <ButtonBase data-nav data-nav-autofocus={autofocus || undefined} onClick={onClick} data-testid="tv-card" aria-label={label || title.name}
-      focusRipple={false} {...dwellProps(preload)}
-      sx={{ width, flexShrink: 0, display: "block", textAlign: "left", borderRadius: 2.5, position: "relative", outline: "none", ...LIFT }}>
-      <Box sx={{ position: "relative", aspectRatio: "16 / 9", borderRadius: 2.5, overflow: "hidden", bgcolor: "#1d1a27" }}>
+      focusRipple={false} {...dwellProps(preload)} className="tvc" style={width ? { width } : undefined}>
+      <div className="tvc-pic">
         <Img url={url} fallback={fallback} name={title.name} bare />
-        {(
-          <Box sx={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 40%, rgba(0,0,0,0.85) 100%)", display: "flex", flexDirection: "column", justifyContent: "flex-end", p: 1.25, pb: progress !== undefined ? 1.75 : 1.25 }}>
-            <Typography noWrap sx={{ fontFamily: '"Bebas Neue", Inter, sans-serif', fontSize: { xs: 21, md: 25 }, lineHeight: 1, letterSpacing: "0.01em", textShadow: "0 1px 6px rgba(0,0,0,0.6)" }}>{label || title.name}</Typography>
-            {sub && <Typography noWrap sx={{ fontSize: 12.5, color: "rgba(255,255,255,0.78)" }}>{sub}</Typography>}
-          </Box>
-        )}
+        <div className={progress !== undefined ? "tvc-shade tvc-p" : "tvc-shade"}>
+          <p className="tvc-name">{label || title.name}</p>
+          {sub && <p className="tvc-sub">{sub}</p>}
+        </div>
         {done && <WatchedBadge />}
-        {badge && <Box data-testid="card-badge" sx={{ position: "absolute", top: 8, left: 8, px: 0.75, py: 0.25, borderRadius: 1, bgcolor: "#ffb020", color: "#000", fontSize: 11, fontWeight: 900, letterSpacing: "0.04em" }}>{badge}</Box>}
+        {badge && <div data-testid="card-badge" className="tvc-badge">{badge}</div>}
         {progress !== undefined && <ProgressLine value={progress} />}
-      </Box>
+      </div>
     </ButtonBase>
   );
 }
 
 /** The tick in the corner of a watched title's picture. */
 export function WatchedBadge() {
-  return (
-    <Box aria-label="Watched" data-testid="watched-badge" sx={{ position: "absolute", top: 8, right: 8, width: 22, height: 22, borderRadius: "50%", bgcolor: "#fff", color: "#000", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 900, boxShadow: "0 1px 4px rgba(0,0,0,0.5)" }}>✓</Box>
-  );
+  return <div aria-label="Watched" data-testid="watched-badge" className="tvc-done">✓</div>;
 }
 
 export function Row({ title, children, testid }: { title: string; children: ReactNode; testid?: string }) {

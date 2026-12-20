@@ -12,9 +12,10 @@ import { ProblemLayer } from "./ReportCard";
 import { setWhere } from "@core/problems";
 import { SignIn } from "./SignIn";
 import { SignInEnded } from "./SignInEnded";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AddMedia } from "./AddMedia";
 import { installHistory, section, useNav, type Route } from "./nav";
+import { installDesktopBack } from "@core/desktopBack";
 import { navId, SideBar, TopBar, underBar, useChrome, useNavItems } from "./chrome";
 import { MyListPage, SourcePage } from "./homes";
 import { useLayout } from "./layouts";
@@ -63,6 +64,8 @@ function boot() {
     installNativeBridge();
     // LG asks apps to confirm before Back leaves them.
     installSpatialNav(() => back() || (isWebOS ? askToLeave() : leaveApp()));
+    // Desktop app: two-finger swipe (Mac), ⌘[, the mouse's back button and Alt+← go back too.
+    installDesktopBack(back, { mouseAndAlt: true });
     keepLocalServer();
     installPhoneRemote();
     installVoiceKey();
@@ -215,13 +218,39 @@ function Shell() {
   const below = [...stack].reverse().find((r) => r.name !== "player")!;
 
   const mainRef = useRef<HTMLElement>(null);
+  // Where each screen was scrolled to and what had focus, so Back (or closing the player) returns
+  // to the same place instead of the top. Kept per screen in the stack; forgotten with it.
+  const places = useRef(new Map<Route, { y: number; focus: string | null }>());
+  const shown = useRef<Route | null>(null);
+  useLayoutEffect(() => { shown.current = player ? null : below; });
   useEffect(() => {
+    const save = () => {
+      const r = shown.current;
+      if (r) places.current.set(r, { y: window.scrollY, focus: placeKey(document.activeElement) });
+    };
+    window.addEventListener("scroll", save, { passive: true });
+    document.addEventListener("focusin", save);
+    return () => { window.removeEventListener("scroll", save); document.removeEventListener("focusin", save); };
+  }, []);
+  useEffect(() => {
+    // Screens that left the stack start fresh next time (a tab opened again starts at the top).
+    for (const r of places.current.keys()) if (!stack.includes(r)) places.current.delete(r);
     if (player) return;
-    window.scrollTo({ top: 0 });
+    const place = places.current.get(route);
+    const restore = () => window.scrollTo({ top: place ? place.y : 0 });
+    restore();
     // A short fade into the new screen (opacity only: cheap on TVs, and fixed layers don't move).
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) mainRef.current?.animate?.([{ opacity: 0.35 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
-    const id = setTimeout(focusFirst, 60);
-    return () => clearTimeout(id);
+    const frame = requestAnimationFrame(restore);
+    const id = setTimeout(() => {
+      if (!place) return focusFirst();
+      restore();
+      const all = [...document.querySelectorAll<HTMLElement>("main [data-nav]")];
+      const el = (place.focus && all.find((e) => placeKey(e) === place.focus)) || all.find(onScreen);
+      if (el) el.focus({ preventScroll: true });
+      else focusFirst();
+    }, 60);
+    return () => { cancelAnimationFrame(frame); clearTimeout(id); };
   }, [route]);
 
   return (
@@ -243,6 +272,18 @@ function Shell() {
       <ExitPrompt />
     </Box>
   );
+}
+
+/** Names a focused card or button well enough to find it again after Back. */
+function placeKey(el: Element | null) {
+  if (!(el instanceof HTMLElement) || !el.closest("main")) return null;
+  const id = el.getAttribute("data-testid"), label = el.getAttribute("aria-label") || el.textContent?.slice(0, 60);
+  return id || label ? `${id}|${label}` : null;
+}
+
+function onScreen(el: HTMLElement) {
+  const r = el.getBoundingClientRect();
+  return r.height > 0 && r.top >= 60 && r.bottom <= window.innerHeight;
 }
 
 function Splash() {

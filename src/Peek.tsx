@@ -155,7 +155,7 @@ function TitlePeek({ t }: { t: Title }) {
   const { url, fallback, info } = usePicture(t, titleVideo(t), false);
   const looking = useTmdb((s) => s.status !== "off" && s.status !== "badkey" && !(t.id in s.matches));
   return (
-    <Body pic={<Img url={url} fallback={fallback} name={t.name} big />} name={t.name} meta={infoLine(t, info)} overview={info?.overview}
+    <Body pic={<Img url={url} fallback={fallback} name={t.name} big bare />} name={t.name} meta={infoLine(t, info)} overview={info?.overview}
       loading={tmdbOn() && looking && t.cat !== "unsorted"} who={whoLines(info)}>
       <Button data-nav data-nav-autofocus autoFocus data-testid="peek-play" onClick={() => closePeek(() => playTitle(t))} startIcon={<PlayArrowRounded sx={{ fontSize: "26px !important" }} />}
         sx={{ flex: { xs: "1 1 100%", sm: "0 0 auto" }, px: 3, py: 1.1, fontSize: 16, bgcolor: "#fff", color: "#000", "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.82)" } }}>
@@ -192,7 +192,7 @@ function CreditPeek({ c, person }: { c: Credit; person?: string }) {
     c.type === "movie" ? "Movie" : "TV series",
   ].filter(Boolean).join(" · ");
   return (
-    <Body pic={<Img url={pic} name={c.title} big />} name={info?.title || c.title} meta={meta} loading={!info && !failed}
+    <Body pic={<Img url={pic} name={c.title} big bare />} name={info?.title || c.title} meta={meta} loading={!info && !failed}
       overview={info?.overview || (failed ? "Couldn't load the description." : undefined)} who={whoLines(info)}
       note={[person && c.role ? `${person}: ${c.role}` : c.role, "Not in your library"].filter(Boolean).join(" · ")} />
   );
