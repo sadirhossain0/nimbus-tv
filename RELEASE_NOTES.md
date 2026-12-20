@@ -1,3 +1,14 @@
+**Nimbus TV 1.10.1**
+- **A tidier player:** the time you've watched sits on the left of the bar and the time left on the right. All buttons are one size, and the bar is thinner, with a bigger dot when you point at it.
+  - **Volume on computers:** a mute button with a slider that opens when you point at it. Your level is remembered, and **M** mutes.
+  - A short icon shows in the middle when you play, pause or skip 10 seconds.
+- **Back takes you to where you were:** after a title or the player, the list is at the same spot with the same title picked.
+- **Smoother browsing:** Movies, Series and Anime open faster with big libraries, and posters fade in instead of popping in.
+- **Mac:** two-finger swipe goes back, and ⌘[ and ⌘] go back and forward. On a computer, the mouse's back button works too.
+- **Tap the Nimbus TV logo** to go Home. Tap the tab you're on again to go back to the top. Tab icons bounce when you pick them.
+- **Fixed:** *Add from Nimbus or a chat* said "400 more" without a way to see them. *Show more* now loads the rest.
+- **Mac updates stop asking for your password:** the Mac app is now signed with the same key every time. The first update to 1.10.1 may still ask once.
+
 **Nimbus TV 1.10.0**
 - **A better download manager** (Downloads):
   - Downloads pick up where they stopped after a lost connection or closing the app, instead of starting again.
