@@ -91,7 +91,7 @@ export const LIFT = {
   "&:hover, &:focus-visible": { transform: "scale(1.06)", zIndex: 2, "&::after": { opacity: 1 } },
 };
 
-// Cards are drawn by the hundred, so their look is one shared stylesheet rather than per-card
+// Cards are drawn by the hundred, so their look is one shared stylesheet (with the menus' icon bounce) rather than per-card
 // style objects (those were most of the time it took a big library screen to open).
 // "button.tvc" outranks the button's own default style.
 const CARD_CSS = `
@@ -113,7 +113,11 @@ button.tvc:hover::after,button.tvc:focus-visible::after{opacity:1}
 .tvc-done{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;font-size:13px;font-weight:900;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .tv-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s ease}
 .tv-img.on{opacity:1}
-@media (prefers-reduced-motion:reduce){.tv-img{transition:none}button.tvc,button.tvc::after{transition:none}button.tvc:hover,button.tvc:focus-visible{transform:none}}
+@keyframes tvNavPop{0%{transform:scale(1)}35%{transform:scale(.84)}70%{transform:scale(1.1)}100%{transform:scale(1)}}
+nav [aria-current=page] svg{animation:tvNavPop .38s cubic-bezier(.3,.7,.4,1)}
+nav button svg{transition:transform .12s ease}
+nav button:active svg{transform:scale(.88)}
+@media (prefers-reduced-motion:reduce){nav [aria-current=page] svg{animation:none}.tv-img{transition:none}button.tvc,button.tvc::after{transition:none}button.tvc:hover,button.tvc:focus-visible{transform:none}}
 `;
 if (typeof document !== "undefined" && !document.getElementById("tv-card-css")) {
   const el = document.createElement("style");

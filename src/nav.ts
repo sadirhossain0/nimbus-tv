@@ -50,11 +50,25 @@ export function section(r: Route) {
   const len = S().length;
   if (r.name === "home") {
     if (len > 1) history.go(-(len - 1));
+    else toTop();
+    return;
+  }
+  // The open section chosen again: back to its start, or up to the top when already there.
+  if (len >= 2 && sameRoute(S()[1], r)) {
+    if (len > 2) history.go(-(len - 2));
+    else toTop();
     return;
   }
   if (len === 1) return go(r);
   useNav.setState({ stack: [S()[0], r] });
   if (len > 2) history.go(-(len - 2));
+}
+
+const sameRoute = (a: Route, b: Route) => JSON.stringify(a) === JSON.stringify(b);
+
+function toTop() {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
 }
 
 /** Returns false when already on Home. */

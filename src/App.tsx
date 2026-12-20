@@ -15,6 +15,7 @@ import { SignInEnded } from "./SignInEnded";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AddMedia } from "./AddMedia";
 import { installHistory, section, useNav, type Route } from "./nav";
+import { installDesktopBack } from "@core/desktopBack";
 import { navId, SideBar, TopBar, underBar, useChrome, useNavItems } from "./chrome";
 import { MyListPage, SourcePage } from "./homes";
 import { useLayout } from "./layouts";
@@ -63,6 +64,8 @@ function boot() {
     installNativeBridge();
     // LG asks apps to confirm before Back leaves them.
     installSpatialNav(() => back() || (isWebOS ? askToLeave() : leaveApp()));
+    // Desktop app: two-finger swipe (Mac), ⌘[, the mouse's back button and Alt+← go back too.
+    installDesktopBack(back, { mouseAndAlt: true });
     keepLocalServer();
     installPhoneRemote();
     installVoiceKey();
