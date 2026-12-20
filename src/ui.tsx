@@ -38,7 +38,9 @@ export function Img({ url, fallback, name, big, bare }: { url: string | null | u
   // A picture from the web (TMDB) may not load offline: use the app's own picture instead.
   const [bad, setBad] = useState<string | null>(null);
   const src = url && url !== bad ? url : fallback;
-  if (src) return <Box component="img" src={src} alt="" loading="lazy" draggable={false} onError={() => url && setBad(url)} sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />;
+  // Fades in once loaded, over the card's dark background, instead of popping in.
+  if (src) return <img className="tv-img" src={src} alt="" loading="lazy" draggable={false} onError={() => url && setBad(url)}
+    onLoad={(e) => e.currentTarget.classList.add("on")} ref={(el) => { if (el?.complete && el.naturalWidth) el.classList.add("on"); }} />;
   return <TitleArt name={name} big={big} bare={bare} />;
 }
 
@@ -109,7 +111,9 @@ button.tvc:hover::after,button.tvc:focus-visible::after{opacity:1}
 .tvc-prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.22)}
 .tvc-prog>div{height:100%;background:${ACCENT}}
 .tvc-done{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;font-size:13px;font-weight:900;box-shadow:0 1px 4px rgba(0,0,0,.5)}
-@media (prefers-reduced-motion:reduce){button.tvc,button.tvc::after{transition:none}button.tvc:hover,button.tvc:focus-visible{transform:none}}
+.tv-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s ease}
+.tv-img.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.tv-img{transition:none}button.tvc,button.tvc::after{transition:none}button.tvc:hover,button.tvc:focus-visible{transform:none}}
 `;
 if (typeof document !== "undefined" && !document.getElementById("tv-card-css")) {
   const el = document.createElement("style");
