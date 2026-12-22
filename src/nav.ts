@@ -22,7 +22,7 @@ export type Route =
   | { name: "mylist" }
   | { name: "source"; id: string }
   | { name: "add"; cat?: Cat }
-  | { name: "player"; titleId: string; key: string; fromStart?: boolean; auto?: boolean; /** Playing on this channel. */ channel?: string };
+  | { name: "player"; titleId: string; key: string; fromStart?: boolean; auto?: boolean; /** Playing on this channel. */ channel?: string; /** Start here (s), whatever was saved. */ at?: number };
 
 export const useNav = create<{ stack: Route[] }>(() => ({ stack: [{ name: "home" }] }));
 const S = () => useNav.getState().stack;
