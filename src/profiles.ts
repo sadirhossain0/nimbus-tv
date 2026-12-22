@@ -193,6 +193,7 @@ export async function deleteProfile(id: string) {
   try {
     localStorage.removeItem(`${NS}-watch.${id}`);
     localStorage.removeItem(`${NS}-time-${id}`);
+    localStorage.removeItem(`${NS}-channels-${id}`);
   } catch {
     /* nothing kept here */
   }

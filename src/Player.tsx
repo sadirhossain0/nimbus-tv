@@ -20,7 +20,9 @@ import { streamUrl } from "@core/stream";
 import type { CloudFile } from "@core/types";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { imageUrl, useVideoPicture } from "./art";
-import { useTitle } from "./data";
+import { useTitle, useTitles } from "./data";
+import { channelsOf, notePlayed, pickNext } from "./channels";
+import { channelCanPlay } from "./ChannelsUI";
 import { copiesOf, episodeLabel, findVideo, fmtTime, isFinished, isStarted, nextUp, versionKey, type Asset, type Title, type Video } from "./model";
 import { useWatchNext } from "./recommend";
 import { Img, titleMeta } from "./ui";
@@ -161,7 +163,7 @@ function TrickFrame({ frame, scale }: { frame: { url?: string; x: number; y: num
 const failedHere = new Set<string>();
 
 /** `auto`: started by autoplay (not by someone pressing Play). */
-export function Player({ titleId, fileKey, fromStart, auto }: { titleId: string; fileKey: string; fromStart?: boolean; auto?: boolean }) {
+export function Player({ titleId, fileKey, fromStart, auto, channel }: { titleId: string; fileKey: string; fromStart?: boolean; auto?: boolean; channel?: string }) {
   const t = useTitle(titleId);
   const found = findVideo(t, fileKey);
   // Another copy of the movie (or episode) plays with its progress: watching belongs to the movie, not the file.
@@ -173,11 +175,11 @@ export function Player({ titleId, fileKey, fromStart, auto }: { titleId: string;
       </Box>
     );
   }
-  return <PlayerInner key={v.file.key} t={t} v={v} main={found.main} fromStart={fromStart} auto={auto} />;
+  return <PlayerInner key={v.file.key} t={t} v={v} main={found.main} fromStart={fromStart} auto={auto} channel={channel} />;
 }
 
-/** `main`: the movie or episode `v` is a copy of (itself, usually). */
-function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main: Video; fromStart?: boolean; auto?: boolean }) {
+/** `main`: the movie or episode `v` is a copy of (itself, usually). `channel`: playing on this channel. */
+function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Video; main: Video; fromStart?: boolean; auto?: boolean; channel?: string }) {
   const video = useRef<HTMLVideoElement>(null);
   // Android / Android TV: ExoPlayer behind the page (all decoders, audio tracks); elsewhere <video>.
   const native = useMemo(() => (nativePlayerAvailable() ? new NativeMedia(v.file.key, v.file.size) : null), [v.file.key]);
@@ -229,7 +231,23 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   }, []);
   const trick = useTrick(v.art.trick);
   const idx = t.videos.indexOf(main);
-  const next = t.kind === "show" && idx >= 0 ? t.videos[idx + 1] : undefined;
+  // On a channel, what's next is drawn once per episode.
+  const library = useTitles();
+  const [onAir] = useState(() => {
+    if (!channel) return null;
+    const c = channelsOf(activeId()).find((x) => x.id === channel);
+    return { name: c?.name || "Channel", next: c && pickNext(c, library, { t, v: main }, channelCanPlay()) };
+  });
+  useEffect(() => {
+    if (channel) notePlayed(activeId(), channel, main);
+  }, []);
+  const following = onAir ? onAir.next : t.kind === "show" && idx >= 0 && t.videos[idx + 1] ? { t, v: t.videos[idx + 1] } : undefined;
+  const next = following?.v;
+  /** The next episode's name, with its show when that's another one. */
+  const nextName = following ? `${onAir ? `${following.t.name} · ` : ""}${episodeLabel(following.v)} · ${following.v.name}` : "";
+  const playNext = (byItself = false) => {
+    if (following) replace({ name: "player", titleId: following.t.id, key: following.v.file.key, fromStart: true, auto: byItself || undefined, channel });
+  };
   const remaining = dur ? dur - time : Infinity;
   // Can't play this file: another copy of the same movie or episode might (the H.264 one, a downloaded one).
   const other = useMemo(() => {
@@ -266,8 +284,8 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   }, [nextSoon, next?.file.key]);
   // A movie, or a show's last episode: something like it from the library instead ("Not now" hides it).
   const [noSuggest, setNoSuggest] = useState(false);
-  const after = useWatchNext(t, !next && nearEnd && !noSuggest);
-  const showSuggest = !next && !!after && nearEnd && !noSuggest;
+  const after = useWatchNext(t, !channel && !next && nearEnd && !noSuggest);
+  const showSuggest = !channel && !next && !!after && nearEnd && !noSuggest;
   const [nextIn, setNextIn] = useState(10);
   // Leaving during the end credits counts as watched (so Continue watching moves on).
   const finishedFrom = useRef<number | null>(null);
@@ -286,7 +304,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   const holdRef = useRef(false);
   holdRef.current = !!sleeping || asking;
   // "Sleep at the end of this episode" turns autoplay off for it.
-  const autoOn = prefs.autoplay && !sleep.end;
+  const autoOn = (prefs.autoplay || !!channel) && !sleep.end;
   const autoplayRef = useRef(autoOn);
   autoplayRef.current = autoOn && nextIn !== 9999;
   /** The next episode by itself, unless it's time to ask "Are you still watching?". */
@@ -300,7 +318,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       return;
     }
     noteAutoplay();
-    replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true, auto: true });
+    playNext(true);
   };
   const autoNextRef = useRef(autoNext);
   autoNextRef.current = autoNext;
@@ -338,17 +356,19 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
   // On this device, while playing it's only written down: putting it on screen rebuilds the whole
   // library (a stall every few seconds with thousands of videos). Pausing, the end and leaving put it there.
   // Trakt: start / pause / stop for this playback (when connected and scrobbling is on).
-  const scrobble = useMemo(() => scrobbler(t, v), [v.file.key]);
+  const scrobble = useMemo(() => (channel ? { playing() {}, paused() {}, stopped() {} } : scrobbler(t, v)), [v.file.key]);
   // Whose progress this is: fixed for the whole visit to the player.
   const profile = useMemo(() => activeId(), []);
   // Opened by a watch party: start where the party is (and paused, if it is).
   const start = useMemo(() => partyStart(v.file.key), []);
   const waitingRef = useRef(true);
   waitingRef.current = waiting;
+  // A channel leaves your place in its shows alone.
+  const saveHere: typeof saveLocalProgress = (...a) => (channel ? undefined : saveLocalProgress(...a));
   const pctOf = (el: any) => (el?.duration ? (positionToSave(el) / el.duration) * 100 : 0);
   // `el`: the video when leaving (by then `media()` has nothing: the player is gone from the page).
   const saveRemote = (force = false, el = media()) => {
-    if (!el || !el.duration || !isFinite(el.duration)) return;
+    if (channel || !el || !el.duration || !isFinite(el.duration)) return;
     if (!force && Date.now() - lastRemote.current < REMOTE_EVERY) return;
     lastRemote.current = Date.now();
     keepPosition(profile, v.file.key, [Math.round(positionToSave(el)), Math.round(el.duration), Date.now()]);
@@ -395,7 +415,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       if (el.buffered.length) setBuffered(el.buffered.end(el.buffered.length - 1));
       if (Date.now() - lastLocal > 4000 && el.duration) {
         lastLocal = Date.now();
-        holdLocalProgress(v.file.key, positionToSave(el), el.duration, profile);
+        if (!channel) holdLocalProgress(v.file.key, positionToSave(el), el.duration, profile);
         saveRemote();
       }
     };
@@ -412,12 +432,12 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       watching.stop();
       setPlaying(false);
       setUi(true);
-      if (el.duration) saveLocalProgress(v.file.key, positionToSave(el), el.duration, profile);
+      if (el.duration) saveHere(v.file.key, positionToSave(el), el.duration, profile);
       saveRemote(true);
       if (!el.ended) scrobble.paused(pctOf(el));
     };
     const onEnded = () => {
-      saveLocalProgress(v.file.key, el.duration, el.duration, profile);
+      saveHere(v.file.key, el.duration, el.duration, profile);
       saveRemote(true);
       scrobble.stopped(100);
       if (useSleep.getState().end) {
@@ -461,7 +481,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       if (document.visibilityState === "visible") return;
       watching.stop();
       if (!el.duration || el.currentTime <= 1) return;
-      saveLocalProgress(v.file.key, positionToSave(el), el.duration, profile);
+      saveHere(v.file.key, positionToSave(el), el.duration, profile);
       saveRemote(true);
     };
     document.addEventListener("visibilitychange", onLeave);
@@ -477,7 +497,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       watching.stop();
       // Leaving: this save puts the position (and any held while playing) on the screen below.
       if (el.duration && el.currentTime > 1) {
-        saveLocalProgress(v.file.key, positionToSave(el), el.duration, profile);
+        saveHere(v.file.key, positionToSave(el), el.duration, profile);
         saveRemote(true, el);
       } else showHeldProgress();
       // Trakt counts a stop from 80% as watched: say "stop" only when it's finished here too, so a
@@ -622,9 +642,9 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       return;
     }
     skippedToEnd.current = true;
-    saveLocalProgress(v.file.key, el.duration, el.duration, profile);
+    saveHere(v.file.key, el.duration, el.duration, profile);
     saveRemote(true);
-    if (next) replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true });
+    if (next) playNext();
     else back();
   };
 
@@ -747,7 +767,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     const why = sleeping;
     setSleeping(null);
     if (why === "end") {
-      if (next) replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true });
+      if (next) playNext();
       else back();
     } else {
       holdRef.current = false;
@@ -1026,12 +1046,15 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
                 <Button data-pbtn autoFocus data-testid="try-other-version" variant="contained" onClick={() => {
                   // This file can't be decoded here: this device plays the other copy from now on. (Offline: just this time.)
                   if (!isNetworkOff()) chooseVersion(versionKey(t, main), other.file.key);
-                  replace({ name: "player", titleId: t.id, key: other.file.key });
+                  replace({ name: "player", titleId: t.id, key: other.file.key, channel, fromStart: !!channel });
                 }}>Play the other version{versionInfo(other.file).label ? ` (${versionInfo(other.file).label})` : ""}</Button>
                 <Button data-pbtn variant="outlined" onClick={() => back()} sx={{ color: "#fff", borderColor: "rgba(255,255,255,0.5)" }}>Back</Button>
               </Box>
             ) : (
-              <Button data-pbtn autoFocus variant="contained" sx={{ mt: 3 }} onClick={() => back()}>Back</Button>
+              <Box sx={{ mt: 3, display: "flex", gap: 1.5, justifyContent: "center" }}>
+                {channel && next && <Button data-pbtn autoFocus data-testid="channel-skip" variant="contained" onClick={() => playNext()}>Next episode</Button>}
+                <Button data-pbtn autoFocus={!(channel && next)} variant={channel && next ? "outlined" : "contained"} onClick={() => back()} sx={channel && next ? { color: "#fff", borderColor: "rgba(255,255,255,0.5)" } : undefined}>Back</Button>
+              </Box>
             )}
           </Box>
         </Box>
@@ -1043,7 +1066,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
         <IconButton data-pbtn onClick={() => back()} aria-label="Back" sx={PBTN}><ArrowBackRounded /></IconButton>
         <Box sx={{ minWidth: 0 }}>
           <Typography noWrap sx={{ fontWeight: 800, fontSize: { xs: 18, md: 26 } }}>{t.name}</Typography>
-          {t.kind === "show" && <Typography noWrap data-testid="player-episode" sx={{ color: "rgba(255,255,255,0.75)", fontSize: { xs: 14, md: 18 } }}>{episodeLabel(v)} · {v.name}</Typography>}
+          {t.kind === "show" && <Typography noWrap data-testid="player-episode" sx={{ color: "rgba(255,255,255,0.75)", fontSize: { xs: 14, md: 18 } }}>{episodeLabel(v)} · {v.name}{onAir ? ` · ${onAir.name}` : ""}</Typography>}
         </Box>
         <Box sx={{ flex: 1 }} />
         {inParty && (
@@ -1133,7 +1156,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
           )}
           {speed !== 1 && <Typography data-testid="speed-label" sx={{ fontWeight: 800, fontSize: 14, color: "rgba(255,255,255,0.85)", mr: 1 }}>{speed}×</Typography>}
           {next && (
-            <Button data-pbtn startIcon={<SkipNextRounded />} onClick={() => replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true })}
+            <Button data-pbtn startIcon={<SkipNextRounded />} onClick={() => playNext()}
               sx={{ color: "#fff", fontWeight: 700, borderRadius: 99, px: 1.75, mr: 0.5, "&:hover": { bgcolor: "rgba(255,255,255,0.12)" } }}>
               Next episode
             </Button>
@@ -1167,8 +1190,8 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
 
       {/* next episode card */}
       {showNext && next && !onHold && (
-        <NextCard v={next} count={autoOn && nextIn !== 9999 ? Math.max(0, nextIn) : null} playRef={nextRef}
-          onPlay={() => replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true })}
+        <NextCard v={next} name={nextName} count={autoOn && nextIn !== 9999 ? Math.max(0, nextIn) : null} playRef={nextRef}
+          onPlay={() => playNext()}
           other={inCredits
             ? { label: "Watch credits", testid: "watch-credits", run: () => { setWatchCredits(true); setNextIn(9999); root.current?.focus(); } }
             : autoOn && nextIn !== 9999 ? { label: "Cancel", testid: "next-cancel", run: () => { setNextIn(9999); root.current?.focus(); } } : null} />
@@ -1198,7 +1221,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
           <Box>
             <BedtimeRounded sx={{ fontSize: 56, color: "#b393ff" }} />
             <Typography variant="h5" sx={{ mt: 1, fontWeight: 800 }}>{sleeping === "end" ? (t.kind === "show" ? "Stopped at the end of the episode" : "Stopped at the end") : "Paused by the sleep timer"}</Typography>
-            <Typography color="text.secondary" sx={{ mt: 0.75 }}>Good night. Your place is saved.</Typography>
+            <Typography color="text.secondary" sx={{ mt: 0.75 }}>{channel ? "Good night." : "Good night. Your place is saved."}</Typography>
             <Box sx={{ display: "flex", gap: 1.5, justifyContent: "center", mt: 3, flexWrap: "wrap" }}>
               <Button data-pbtn autoFocus data-testid="sleep-resume" variant="contained" onClick={wake} sx={{ bgcolor: "#fff", color: "#000", "&:hover, &:focus-visible": { bgcolor: "#ddd", outline: "3px solid #fff", outlineOffset: 3 } }}>
                 {sleeping === "end" && next ? "Play next episode" : sleeping === "end" ? "Close" : "Keep watching"}
@@ -1213,11 +1236,11 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       {asking && next && (
         <Box data-ask data-testid="still-watching" sx={{ position: "absolute", inset: 0, zIndex: 5, bgcolor: "rgba(0,0,0,0.86)", display: "grid", placeItems: "center", textAlign: "center", p: 3 }}>
           <Box sx={{ maxWidth: 640 }}>
-            <Typography variant="h4" sx={{ fontWeight: 900, fontSize: { xs: 26, md: 38 }, letterSpacing: "-0.02em" }}>Are you still watching {t.name}?</Typography>
-            <Typography color="text.secondary" sx={{ mt: 1 }}>Next: {episodeLabel(next)} · {next.name}</Typography>
+            <Typography variant="h4" sx={{ fontWeight: 900, fontSize: { xs: 26, md: 38 }, letterSpacing: "-0.02em" }}>Are you still watching {onAir?.name || t.name}?</Typography>
+            <Typography color="text.secondary" sx={{ mt: 1 }}>Next: {nextName}</Typography>
             <Box sx={{ display: "flex", gap: 1.5, justifyContent: "center", mt: 3, flexWrap: "wrap" }}>
               <Button data-pbtn autoFocus data-testid="still-continue" variant="contained" startIcon={<PlayArrowRounded />}
-                onClick={() => { noteInteraction(); replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true }); }}
+                onClick={() => { noteInteraction(); playNext(); }}
                 sx={{ bgcolor: "#fff", color: "#000", "&:hover, &:focus-visible": { bgcolor: "#ddd", outline: "3px solid #fff", outlineOffset: 3 } }}>Continue watching</Button>
               <Button data-pbtn data-testid="still-done" onClick={() => back()} sx={{ color: "#fff", "&:focus-visible": { outline: "2px solid #fff" } }}>I'm done</Button>
             </Box>
@@ -1349,8 +1372,8 @@ const RING = 2 * Math.PI * 19;
  * "Next episode": the episode's picture with a ring that runs down while it counts, its name, and
  * Play now (plus Cancel while counting, or Watch credits over the credits).
  */
-function NextCard({ v, count, playRef, onPlay, other }: {
-  v: Video; count: number | null; playRef: React.Ref<HTMLButtonElement>; onPlay: () => void;
+function NextCard({ v, name, count, playRef, onPlay, other }: {
+  v: Video; name: string; count: number | null; playRef: React.Ref<HTMLButtonElement>; onPlay: () => void;
   other: { label: string; testid: string; run: () => void } | null;
 }) {
   const pic = useVideoPicture(v);
@@ -1383,7 +1406,7 @@ function NextCard({ v, count, playRef, onPlay, other }: {
           {count === null ? "Next episode" : `Next episode in ${count}`}
         </Typography>
         <Typography sx={{ fontWeight: 800, fontSize: { xs: 14, md: 16 }, lineHeight: 1.3, mt: 0.25, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-          {episodeLabel(v)} · {v.name}
+          {name}
         </Typography>
         <Box sx={{ display: "flex", gap: 1, mt: 1.25, flexWrap: "wrap" }}>
           <Button ref={playRef} data-pbtn data-testid="play-next" variant="contained" size="small" onClick={onPlay} startIcon={<PlayArrowRounded />}
