@@ -14,7 +14,7 @@ import { APP_NAME, APP_VERSION } from "@config";
 import { ReportCard, ShortcutsCard } from "./ReportCard";
 import { HealthCard } from "./HealthCard";
 import { deleteForever, isShared, moveFiles, sync, useLibrary } from "@core/library";
-import { logout } from "@core/session";
+import { endSession, logout } from "@core/session";
 import { useSettings } from "@core/settings";
 import { checkForUpdates, dismissUpdate, updateLabel, useUpdates } from "@core/updates";
 import { installUpdateHere, platformLabel } from "./webos";
@@ -257,19 +257,25 @@ function Loading({ text }: { text: string }) {
 
 const sentence = (t: string) => (/[.!?]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
 
+/** The listing failed because the Telegram login has ended: trying again can't help, signing in can. */
+const SIGNED_OUT = plainText(new Error("SESSION_REVOKED"));
+const useSignedOut = () => useLibrary((s) => !!s.error && s.error.includes(SIGNED_OUT));
+const retry = (out: boolean) => (out ? endSession() : void sync());
+
 /** The library couldn't be listed and nothing is saved on this device yet. */
 function SyncFailed() {
   const error = useLibrary((s) => s.error);
+  const out = useSignedOut();
   return (
     <Box sx={{ minHeight: "70vh", display: "grid", placeItems: "center", px: 3, textAlign: "center" }} data-testid="sync-failed">
       <Box sx={{ maxWidth: 560 }}>
         <CloudOffRounded sx={{ fontSize: 64, color: "text.secondary" }} />
-        <Typography variant="h4" sx={{ mt: 1, fontSize: { xs: 26, md: 34 } }}>Couldn't load your library</Typography>
+        <Typography variant="h4" sx={{ mt: 1, fontSize: { xs: 26, md: 34 } }}>{out ? "Your Telegram sign-in has ended" : "Couldn't load your library"}</Typography>
         <Typography color="text.secondary" sx={{ mt: 1.25, fontSize: { xs: 15, md: 17 } }}>
-          {sentence(error.replace(/^Sync failed: /, ""))} Your movies and shows are safe in Telegram.
+          {out ? "Sign in again to see your library." : sentence(error.replace(/^Sync failed: /, ""))} Your movies and shows are safe in Telegram.
         </Typography>
-        <Button data-nav data-nav-autofocus data-testid="sync-retry" size="large" variant="contained" startIcon={<RefreshRounded />} onClick={() => sync()} sx={{ mt: 3, px: 4 }}>
-          Try again
+        <Button data-nav data-nav-autofocus data-testid="sync-retry" size="large" variant="contained" startIcon={out ? undefined : <RefreshRounded />} onClick={() => retry(out)} sx={{ mt: 3, px: 4 }}>
+          {out ? "Sign in again" : "Try again"}
         </Button>
       </Box>
     </Box>
@@ -278,12 +284,15 @@ function SyncFailed() {
 
 /** Home with what's saved on this device, when the latest listing failed. */
 function SyncBanner() {
+  const out = useSignedOut();
   return (
     <Box data-testid="sync-banner" role="status" sx={{ mx: GUTTER, mb: 2, px: 2, py: 1.25, display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap",
       borderRadius: 2, bgcolor: "rgba(255,176,32,0.12)", border: "1px solid rgba(255,176,32,0.35)", position: "relative", zIndex: 2 }}>
       <WarningAmberRounded sx={{ color: "#ffb020" }} />
-      <Typography sx={{ flex: 1, minWidth: 200, fontSize: { xs: 14, md: 16 } }}>Couldn't update your library. Showing what's saved on this device.</Typography>
-      <Button data-nav data-testid="sync-retry" size="small" startIcon={<RefreshRounded />} onClick={() => sync()}>Try again</Button>
+      <Typography sx={{ flex: 1, minWidth: 200, fontSize: { xs: 14, md: 16 } }}>
+        {out ? "Your Telegram sign-in has ended." : "Couldn't update your library."} Showing what's saved on this device.
+      </Typography>
+      <Button data-nav data-testid="sync-retry" size="small" startIcon={out ? undefined : <RefreshRounded />} onClick={() => retry(out)}>{out ? "Sign in again" : "Try again"}</Button>
     </Box>
   );
 }
