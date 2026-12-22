@@ -11,7 +11,7 @@ import {
   ArrowBackRounded, CastConnectedRounded, CastRounded, Forward10Rounded, GroupsRounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded,
   PlayArrowRounded, Replay10Rounded, SkipNextRounded, SubtitlesRounded, FastForwardRounded, BedtimeRounded, VolumeDownRounded, VolumeOffRounded, VolumeUpRounded,
 } from "@mui/icons-material";
-import { Box, Button, IconButton, Typography } from "@mui/material";
+import { Box, Button, ButtonBase, IconButton, Typography } from "@mui/material";
 import { NS } from "@config";
 import { isShared, setMediaDetails, useLibrary } from "@core/library";
 import { readAll } from "@core/reader";
@@ -19,11 +19,11 @@ import { isNetworkOff, isOffline } from "@core/offline";
 import { streamUrl } from "@core/stream";
 import type { CloudFile } from "@core/types";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { imageUrl } from "./art";
+import { imageUrl, useVideoPicture } from "./art";
 import { useTitle } from "./data";
 import { copiesOf, episodeLabel, findVideo, fmtTime, isFinished, isStarted, nextUp, versionKey, type Asset, type Title, type Video } from "./model";
 import { useWatchNext } from "./recommend";
-import { titleMeta } from "./ui";
+import { Img, titleMeta } from "./ui";
 import { back, replace } from "./nav";
 import { NativeMedia, nativePlayerAvailable } from "./nativeMedia";
 import { CastPanel } from "./CastPanel";
@@ -1160,19 +1160,11 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
 
       {/* next episode card */}
       {showNext && next && !onHold && (
-        <Box data-overlay data-testid="next-card" sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 140, md: 170 }, width: { xs: 260, md: 360 }, bgcolor: "rgba(20,18,28,0.94)", borderRadius: 3, p: 2, boxShadow: "0 20px 50px rgba(0,0,0,0.6)" }}>
-          <Typography variant="body2" color="text.secondary" data-testid="next-label">{autoOn && nextIn !== 9999 ? `Next episode in ${Math.max(0, nextIn)}` : "Next episode"}</Typography>
-          <Typography sx={{ fontWeight: 800, mt: 0.5 }} noWrap>{episodeLabel(next)} · {next.name}</Typography>
-          <Box sx={{ display: "flex", gap: 1, mt: 1.5 }}>
-            <Button ref={nextRef} data-pbtn data-testid="play-next" variant="contained" onClick={() => replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true })}
-              sx={{ bgcolor: "#fff", color: "#000", "&:hover": { bgcolor: "#ddd" }, "&:focus-visible": { outline: "3px solid #fff", outlineOffset: 3 } }} startIcon={<PlayArrowRounded />}>Play now</Button>
-            {inCredits ? (
-              <Button data-pbtn data-testid="watch-credits" onClick={() => { setWatchCredits(true); setNextIn(9999); root.current?.focus(); }} sx={{ color: "#fff" }}>Watch credits</Button>
-            ) : (
-              autoOn && nextIn !== 9999 && <Button data-pbtn onClick={() => setNextIn(9999)} sx={{ color: "#fff" }}>Cancel</Button>
-            )}
-          </Box>
-        </Box>
+        <NextCard v={next} count={autoOn && nextIn !== 9999 ? Math.max(0, nextIn) : null} playRef={nextRef}
+          onPlay={() => replace({ name: "player", titleId: t.id, key: next.file.key, fromStart: true })}
+          other={inCredits
+            ? { label: "Watch credits", testid: "watch-credits", run: () => { setWatchCredits(true); setNextIn(9999); root.current?.focus(); } }
+            : autoOn && nextIn !== 9999 ? { label: "Cancel", testid: "next-cancel", run: () => { setNextIn(9999); root.current?.focus(); } } : null} />
       )}
 
       {/* after a movie or a show's last episode: something like it */}
@@ -1339,6 +1331,66 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
           </Box>
         </Box>
       )}
+    </Box>
+  );
+}
+
+const NEXT_SECONDS = 10;
+const RING = 2 * Math.PI * 19;
+
+/**
+ * "Next episode": the episode's picture with a ring that runs down while it counts, its name, and
+ * Play now (plus Cancel while counting, or Watch credits over the credits).
+ */
+function NextCard({ v, count, playRef, onPlay, other }: {
+  v: Video; count: number | null; playRef: React.Ref<HTMLButtonElement>; onPlay: () => void;
+  other: { label: string; testid: string; run: () => void } | null;
+}) {
+  const pic = useVideoPicture(v);
+  const left = count === null ? 0 : count / NEXT_SECONDS;
+  return (
+    <Box data-overlay data-testid="next-card"
+      sx={{ position: "absolute", right: { xs: 12, md: 48 }, bottom: { xs: 128, md: 168 }, width: { xs: "min(340px, calc(100% - 24px))", md: 440 }, display: "flex", gap: { xs: 1.5, md: 2 }, p: { xs: 1.25, md: 1.5 },
+        bgcolor: "rgba(18,16,26,0.92)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "16px", boxShadow: "0 20px 50px rgba(0,0,0,0.55)",
+        animation: "nextIn .32s cubic-bezier(.2,.8,.3,1) both", "@keyframes nextIn": { from: { opacity: 0, transform: "translateY(12px)" }, to: { opacity: 1, transform: "none" } },
+        "@media (prefers-reduced-motion: reduce)": { animation: "none" } }}>
+      <ButtonBase onClick={onPlay} tabIndex={-1} aria-hidden data-testid="next-picture"
+        sx={{ position: "relative", width: { xs: 112, md: 160 }, flexShrink: 0, aspectRatio: "16/9", alignSelf: "center", borderRadius: "10px", overflow: "hidden", bgcolor: "#1d1a27",
+          "& img": { width: "100%", height: "100%", objectFit: "cover", display: "block" } }}>
+        <Img url={pic} name={v.name} bare />
+        <Box sx={{ position: "absolute", inset: 0, bgcolor: "rgba(0,0,0,0.35)", display: "grid", placeItems: "center" }}>
+          <Box sx={{ position: "relative", width: 44, height: 44, display: "grid", placeItems: "center" }}>
+            {count !== null && (
+              <Box component="svg" viewBox="0 0 44 44" aria-hidden sx={{ position: "absolute", inset: 0, transform: "rotate(-90deg)" }}>
+                <circle cx="22" cy="22" r="19" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="3" />
+                <Box component="circle" data-testid="next-ring" cx="22" cy="22" r="19" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round"
+                  strokeDasharray={RING} strokeDashoffset={RING * (1 - left)} sx={{ transition: "stroke-dashoffset 1s linear", "@media (prefers-reduced-motion: reduce)": { transition: "none" } }} />
+              </Box>
+            )}
+            <PlayArrowRounded sx={{ fontSize: 28, color: "#fff" }} />
+          </Box>
+        </Box>
+      </ButtonBase>
+      <Box sx={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column", justifyContent: "center" }}>
+        <Typography data-testid="next-label" sx={{ fontSize: { xs: 12, md: 13 }, fontWeight: 600, color: "rgba(255,255,255,0.7)", letterSpacing: ".02em" }}>
+          {count === null ? "Next episode" : `Next episode in ${count}`}
+        </Typography>
+        <Typography sx={{ fontWeight: 800, fontSize: { xs: 14, md: 16 }, lineHeight: 1.3, mt: 0.25, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+          {episodeLabel(v)} · {v.name}
+        </Typography>
+        <Box sx={{ display: "flex", gap: 1, mt: 1.25, flexWrap: "wrap" }}>
+          <Button ref={playRef} data-pbtn data-testid="play-next" variant="contained" size="small" onClick={onPlay} startIcon={<PlayArrowRounded />}
+            sx={{ bgcolor: "#fff", color: "#000", fontWeight: 700, px: 1.75, borderRadius: 999, "&:hover": { bgcolor: "#e6e6e6" }, "&:focus-visible": { outline: "3px solid #fff", outlineOffset: 3 } }}>
+            Play now
+          </Button>
+          {other && (
+            <Button data-pbtn data-testid={other.testid} size="small" onClick={other.run}
+              sx={{ color: "#fff", fontWeight: 600, px: 1.5, borderRadius: 999, "&:hover": { bgcolor: "rgba(255,255,255,0.12)" }, "&:focus-visible": { outline: "2px solid #fff", outlineOffset: 2 } }}>
+              {other.label}
+            </Button>
+          )}
+        </Box>
+      </Box>
     </Box>
   );
 }
