@@ -64,6 +64,7 @@ import { hiddenNow, isHidden, useContinueHidden } from "./continueHidden";
 import { useMyList } from "./mylist";
 import { useBecauseYouWatched, useMoreLikeThis } from "./recommend";
 import { useKid } from "./kids";
+import { ChannelsIcon, ChannelsRow } from "./ChannelsUI";
 import { disconnectTrakt } from "./trakt";
 import { usePreloadShown } from "./preload";
 
@@ -189,6 +190,7 @@ function HomeRows({ titles, cont }: { titles: Title[]; cont: ReturnType<typeof c
       <NewEpisodesRow titles={titles} />
       <PosterRow title="Recently added movies" list={movies} testid="row-recent-movies" more={() => go({ name: "browse", cat: "movies" })} />
       <MyListRow titles={titles} />
+      <ChannelsRow titles={titles} />
       <SharedRows titles={titles} />
       <BecauseRows titles={titles} />
       {catRow("series", "Shows")}
@@ -388,6 +390,7 @@ export function Browse({ cat }: { cat: Cat }) {
         {cat !== "unsorted" && list.length > 1 && <FilterButton count={on} compact={narrow} onClick={() => setFiltering(true)} />}
         {tmdbOn() && cat === "movies" && <HeaderButton testid="browse-collections" icon={<CollectionsBookmarkRounded />} label="Collections" compact={narrow} onClick={() => go({ name: "collections" })} />}
         {tmdbOn() && (cat === "series" || cat === "anime") && <HeaderButton testid="browse-upcoming" icon={<EventRounded />} label="New & coming up" compact={narrow} onClick={() => go({ name: "upcoming" })} />}
+        {(cat === "series" || cat === "anime") && list.length > 0 && <HeaderButton testid="browse-channels" icon={<ChannelsIcon />} label="Channels" compact={narrow} onClick={() => go({ name: "channels" })} />}
         {cat !== "unsorted" && <HeaderButton testid="browse-add" icon={<AddRounded />} label="Add" compact={narrow} onClick={() => go({ name: "add", cat })} />}
       </Box>
       {cat === "unsorted" && <Box sx={{ mx: { xs: -2, md: "-4vw" } }}><SortBanner /></Box>}

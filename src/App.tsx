@@ -12,6 +12,7 @@ import { ProblemLayer } from "./ReportCard";
 import { setWhere } from "@core/problems";
 import { SignIn } from "./SignIn";
 import { SignInEnded } from "./SignInEnded";
+import { ChannelsPage } from "./ChannelsUI";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AddMedia } from "./AddMedia";
 import { installHistory, section, useNav, type Route } from "./nav";
@@ -164,6 +165,8 @@ function Screen({ route }: { route: Route }) {
       return <CollectionsPage />;
     case "upcoming":
       return <UpcomingPage />;
+    case "channels":
+      return <ChannelsPage />;
     case "versions":
       return <VersionsPage />;
     case "settings":
@@ -268,7 +271,7 @@ function Shell() {
         </Typography>
         <Screen route={below} />
       </Box>
-      {player && <Player titleId={player.titleId} fileKey={player.key} fromStart={player.fromStart} auto={player.auto} />}
+      {player && <Player titleId={player.titleId} fileKey={player.key} fromStart={player.fromStart} auto={player.auto} channel={player.channel} />}
       <PeekSheet />
       <UploadNotice />
       {!player && <ActivityPill wide={wide} />}

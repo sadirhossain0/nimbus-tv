@@ -13,6 +13,7 @@ export type Route =
   | { name: "collection"; id: number; label: string }
   | { name: "collections" }
   | { name: "upcoming" }
+  | { name: "channels" }
   | { name: "versions" }
   | { name: "search" }
   | { name: "settings"; focus?: string }
@@ -21,7 +22,7 @@ export type Route =
   | { name: "mylist" }
   | { name: "source"; id: string }
   | { name: "add"; cat?: Cat }
-  | { name: "player"; titleId: string; key: string; fromStart?: boolean; auto?: boolean };
+  | { name: "player"; titleId: string; key: string; fromStart?: boolean; auto?: boolean; /** Playing on this channel. */ channel?: string };
 
 export const useNav = create<{ stack: Route[] }>(() => ({ stack: [{ name: "home" }] }));
 const S = () => useNav.getState().stack;
