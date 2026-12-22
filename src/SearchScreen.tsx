@@ -17,8 +17,10 @@ import {
   PhonelinkRounded,
   GroupsRounded,
   MicRounded,
+  HistoryRounded,
+  CloseRounded,
 } from "@mui/icons-material";
-import { Box, ButtonBase, Chip, IconButton, InputBase, Tooltip, Typography } from "@mui/material";
+import { Box, Button, ButtonBase, Chip, IconButton, InputBase, Tooltip, Typography } from "@mui/material";
 import { rank, type Entry } from "@core/finder";
 import { sync, useLibrary } from "@core/library";
 import { checkForUpdates, useUpdates } from "@core/updates";
@@ -39,6 +41,7 @@ import { partiesAvailable } from "./party";
 import { PersonChip } from "./info";
 import { Card, GUTTER, progressOf, titleMeta } from "./ui";
 import { listen, useSpoken, useVoice, voiceAvailable } from "./voice";
+import { clearSearches, forgetSearch, recentSearches, rememberSearch, useRecent } from "./recentSearches";
 
 const canShare = () => !!useLibrary.getState().backend?.createShare;
 const canJoin = () => !!useLibrary.getState().backend?.joinShare;
@@ -122,6 +125,9 @@ export function Search() {
   const kid = useKid();
   const tm = useTmdb();
   const [q, setQ] = useState("");
+  const profile = useProfiles((s) => s.active);
+  const rev = useRecent((s) => s.rev);
+  const recent = useMemo(() => (kid ? [] : recentSearches(profile)), [kid, profile, rev]);
   useUpdates((s) => s.available); // keep the update action fresh
   // Voice search (and "search for …" from outside the app) fills the box.
   const spoken = useSpoken();
@@ -206,7 +212,25 @@ export function Search() {
         </Typography>
       )}
 
-      <Box ref={results}>
+      {/* Opening a result keeps the search under "Recent searches" (not for kids profiles). */}
+      <Box ref={results} onClickCapture={() => { if (query && !kid) rememberSearch(profile, query); }}>
+      {!query && recent.length > 0 && (
+        <Box data-testid="search-recent" sx={{ mb: 3, maxWidth: 820 }}>
+          <Box sx={{ display: "flex", alignItems: "center", mb: 1 }}>
+            <Typography variant="h6" sx={{ flex: 1, fontSize: { xs: 17, md: 20 } }}>Recent searches</Typography>
+            <Button data-nav data-testid="search-recent-clear" size="small" onClick={() => clearSearches(profile)} sx={{ color: "text.secondary", "&:focus-visible": { outline: "2px solid #fff" } }}>Clear</Button>
+          </Box>
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+            {recent.map((r) => (
+              <Chip key={r} data-nav clickable data-testid="search-recent-item" icon={<HistoryRounded />} label={r} onClick={() => setQ(r)}
+                // (Not from the keyboard: Backspace there means Back.)
+                onDelete={(e: any) => { if (e?.type !== "keyup") forgetSearch(profile, r); }}
+                deleteIcon={<CloseRounded aria-label={`Remove ${r}`} data-testid="search-recent-remove" />}
+                sx={{ fontSize: 15, height: 38, px: 0.5, "&:focus-visible": { outline: "2px solid #fff" } }} />
+            ))}
+          </Box>
+        </Box>
+      )}
       {!query && genres.length > 0 && (
         <Box data-testid="search-genres" sx={{ mb: 3 }}>
           <Typography variant="h6" sx={{ mb: 1.25, fontSize: { xs: 17, md: 20 } }}>Browse by genre</Typography>
