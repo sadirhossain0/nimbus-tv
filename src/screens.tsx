@@ -59,6 +59,8 @@ import { ShareCard, SharedWithYouCard, useShareOf, useSharedRows } from "./Share
 import { partiesAvailable } from "./party";
 import { PartyDialog, WatchTogetherCard } from "./PartyUI";
 import { MyListButton } from "./MyListUI";
+import { ContinueButton, EditCard, EditContinue } from "./ContinueUI";
+import { hiddenNow, isHidden, useContinueHidden } from "./continueHidden";
 import { useMyList } from "./mylist";
 import { useBecauseYouWatched, useMoreLikeThis } from "./recommend";
 import { useKid } from "./kids";
@@ -85,7 +87,11 @@ export function Home() {
   // Category pills: everything on Home follows the one picked.
   const pillTitles = usePillTitles(all);
   const titles = layout === "pills" ? pillTitles : all;
-  const cont = useMemo(() => continueWatching(titles), [titles]);
+  const hiddenRev = useContinueHidden((s) => s.rev);
+  const cont = useMemo(() => {
+    const h = hiddenNow();
+    return continueWatching(titles, (t) => isHidden(h, t));
+  }, [titles, hiddenRev]);
   // The first two you're in the middle of: likely next, and on a phone nothing rests on them first.
   usePreloadShown(cont[0]?.up.video);
   usePreloadShown(cont[1]?.up.video);
@@ -136,6 +142,7 @@ function TopTag() {
 
 /** The rows every home layout shows, in order. */
 function HomeRows({ titles, cont }: { titles: Title[]; cont: ReturnType<typeof continueWatching> }) {
+  const [editing, setEditing] = useState<Title[] | null>(null);
   const offline = useLibrary((s) => s.offline);
   const keys = useOffline((s) => s.keys);
   const downloaded = useMemo(() => downloadedOf(titles, keys), [titles, keys]);
@@ -175,8 +182,10 @@ function HomeRows({ titles, cont }: { titles: Title[]; cont: ReturnType<typeof c
               sub={title.kind === "show" ? `${up.how === "next" ? "Next: " : ""}${episodeLabel(up.video)} · ${up.video.name}` : up.video.progress ? `${fmtDuration(up.video.progress.d - up.video.progress.t)} left` : undefined}
               progress={up.how === "resume" ? progressOf(up.video) : undefined} />
           ))}
+          <EditCard onClick={() => setEditing(cont.map((c) => c.title))} />
         </Row>
       )}
+      {editing && <EditContinue titles={editing} onClose={() => setEditing(null)} />}
       <NewEpisodesRow titles={titles} />
       <PosterRow title="Recently added movies" list={movies} testid="row-recent-movies" more={() => go({ name: "browse", cat: "movies" })} />
       <MyListRow titles={titles} />
@@ -471,6 +480,7 @@ export function TitlePage({ id }: { id: string }) {
         </>}
         more={<>
           <TrailerButton info={info} />
+          <ContinueButton title={t} />
           {from && <Chip icon={<FolderSharedRounded />} label={from} data-testid="shared-from" variant="outlined" sx={{ alignSelf: "center" }} />}
           {!kid && t.cat === "unsorted" && mine.length > 0 && <Button data-nav data-testid="sort-title" startIcon={<DriveFileMoveRounded />} onClick={() => setMoving(true)} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Move to Movies / Series / Anime</Button>}
           {!kid && t.cat === "unsorted" && mine.length > 0 && <Button data-nav data-testid="sort-open" onClick={() => go({ name: "sort" })} sx={{ bgcolor: "rgba(255,255,255,0.08)", color: "#fff" }}>Sort downloads</Button>}

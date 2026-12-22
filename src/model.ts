@@ -325,10 +325,10 @@ export function nextUp(t: Title): Up {
 }
 
 /** The "Continue watching" row: unfinished videos and next episodes, most recent first. */
-export function continueWatching(titles: Title[]) {
+export function continueWatching(titles: Title[], hidden: (t: Title) => boolean = () => false) {
   const out: { title: Title; up: Up }[] = [];
   for (const t of titles) {
-    if (!t.lastWatched) continue;
+    if (!t.lastWatched || hidden(t)) continue;
     const up = nextUp(t);
     if (up.how === "resume" || up.how === "next") out.push({ title: t, up });
   }
