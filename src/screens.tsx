@@ -28,6 +28,7 @@ import { DownloadQueue, DownloadSettingsCard } from "./DownloadManager";
 import { download, downloadedOf, removeDownloads, useDownloads } from "./downloads";
 import { useOffline } from "@core/offline";
 import { BackupCard } from "./BackupCard";
+import { YourYearCard } from "./YourYear";
 import { SkipsCard } from "./SkipsCard";
 import { SortBanner, SortCard } from "./SortScreen";
 import { FirstFinds, useFirstFindsBusy } from "./FirstFindsCard";
@@ -688,7 +689,7 @@ type GroupKey = "account" | "watching" | "library" | "sharing" | "appearance" | 
 /** Settings in a few short groups instead of one long page. */
 const GROUPS: { key: GroupKey; title: string; sub: string; Icon: typeof InfoOutlined; cards: SettingKey[] }[] = [
   { key: "account", title: "Account", sub: "Sign-in, profiles and library health", Icon: AccountCircleRounded, cards: ["account", "health", "profiles"] },
-  { key: "watching", title: "Watching", sub: "Player, skipping and subtitles", Icon: PlayCircleRounded, cards: ["player", "skips", "subs"] },
+  { key: "watching", title: "Watching", sub: "Player, skipping, subtitles and your year", Icon: PlayCircleRounded, cards: ["player", "skips", "subs", "year"] },
   { key: "library", title: "Library", sub: "Sorting, versions and movie info", Icon: VideoLibraryRounded, cards: ["sort", "versions", "tmdb", "trakt"] },
   { key: "sharing", title: "Sharing", sub: "Friends, parties, phone remote and links", Icon: GroupsRounded, cards: ["share", "shared", "party", "remote", "links", "bot"] },
   { key: "appearance", title: "Appearance", sub: "Home screen style", Icon: PaletteRounded, cards: ["appearance"] },
@@ -710,6 +711,7 @@ function SettingCard({ k }: { k: SettingKey }) {
     case "versions": return <VersionsCard />;
     case "tmdb": return <TmdbCard />;
     case "trakt": return <TraktCard />;
+    case "year": return <YourYearCard />;
     case "subs": return <SubsOnlineCard />;
     case "appearance": return <AppearanceCard />;
     case "backup": return <BackupCard />;

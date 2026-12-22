@@ -19,6 +19,7 @@ import {
   MicRounded,
   HistoryRounded,
   CloseRounded,
+  InsightsRounded,
 } from "@mui/icons-material";
 import { Box, Button, ButtonBase, Chip, IconButton, InputBase, Tooltip, Typography } from "@mui/material";
 import { rank, type Entry } from "@core/finder";
@@ -49,7 +50,7 @@ const canJoin = () => !!useLibrary.getState().backend?.joinShare;
 // ---- settings and actions -------------------------------------------------------------------
 
 /** Settings cards: id `tv-setting-<key>` on the Settings page. */
-export type SettingKey = "account" | "health" | "profiles" | "share" | "shared" | "party" | "remote" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "subs" | "appearance" | "backup" | "updates" | "links" | "bot";
+export type SettingKey = "account" | "health" | "profiles" | "share" | "shared" | "party" | "remote" | "player" | "skips" | "sort" | "versions" | "trakt" | "tmdb" | "subs" | "year" | "appearance" | "backup" | "updates" | "links" | "bot";
 export const settingDomId = (k: SettingKey) => `tv-setting-${k}`;
 
 interface Item extends Entry {
@@ -103,6 +104,7 @@ const ACTIONS: Item[] = [
   act("anime", "Anime", ["all anime"], <AnimationRounded />, () => section({ name: "browse", cat: "anime" })),
   act("unsorted", "Unsorted videos", ["not sorted", "other videos"], <MovieRounded />, () => go({ name: "browse", cat: "unsorted" })),
   act("upcoming", "New & coming up", ["new episodes", "coming soon", "calendar", "schedule", "airing", "upcoming", "next episode", "release dates"], <EventRounded />, () => go({ name: "upcoming" }), tmdbOn),
+  act("year", "Your year", ["watch time", "how long", "statistics", "stats", "recap", "hours watched", "most watched", "binge"], <InsightsRounded />, () => go({ name: "year" })),
   act("collections", "Collections", ["movie series", "franchise", "saga", "box set", "film series"], <CollectionsBookmarkRounded />, () => go({ name: "collections" }), tmdbOn),
   act("versions", "Versions", ["duplicates", "duplicate", "copies", "same movie twice", "4k and 1080p", "quality", "remove copies", "versions"], <LayersRounded />, () => go({ name: "versions" })),
   act("sort", "Sort downloads", ["file downloads", "organize", "unsorted"], <AutoFixHighRounded />, () => go({ name: "sort" })),
