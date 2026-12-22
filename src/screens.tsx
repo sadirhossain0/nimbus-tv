@@ -1,7 +1,7 @@
 import { plainText } from "@core/plainError";
 import { TrailerButton } from "./Trailer";
 import {
-  AddRounded, CollectionsBookmarkRounded, EventRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
+  AddRounded, AnimationRounded, CollectionsBookmarkRounded, EventRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LiveTvRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
   SearchRounded,
   FolderSharedRounded,
   GroupsRounded,
@@ -320,6 +320,31 @@ function Welcome() {
 
 // ---- Browse a category ------------------------------------------------------------------
 
+const EMPTY: Record<Cat, { icon: typeof MovieRounded; what: string; text: string }> = {
+  movies: { icon: MovieRounded, what: "movies", text: "Movies you add show up here, with posters and details." },
+  series: { icon: LiveTvRounded, what: "shows", text: "Shows you add show up here, sorted into seasons and episodes." },
+  anime: { icon: AnimationRounded, what: "anime", text: "Anime you add shows up here, sorted into seasons and episodes." },
+  unsorted: { icon: MovieRounded, what: "unsorted videos", text: "Videos that aren't in a category yet show up here." },
+};
+
+/** A category with nothing in it: say what goes here, with one button to add some. */
+function EmptyCategory({ cat }: { cat: Cat }) {
+  const { icon: Icon, what, text } = EMPTY[cat];
+  return (
+    <Box data-testid="browse-empty" sx={{ display: "grid", placeItems: "center", textAlign: "center", py: { xs: 8, md: 12 } }}>
+      <Icon sx={{ fontSize: { xs: 56, md: 72 }, color: "#b393ff" }} />
+      <Typography variant="h5" sx={{ mt: 1.5, fontSize: { xs: 22, md: 28 } }}>No {what} yet</Typography>
+      <Typography color="text.secondary" sx={{ mt: 1, maxWidth: 520, fontSize: { xs: 15, md: 17 } }}>{text}</Typography>
+      {cat !== "unsorted" && (
+        <Button data-nav data-nav-autofocus data-testid="browse-empty-add" size="large" startIcon={<AddRounded />} onClick={() => go({ name: "add", cat })}
+          sx={{ mt: 3, px: 4, background: ACCENT, color: "#fff" }}>
+          Add {what}
+        </Button>
+      )}
+    </Box>
+  );
+}
+
 /** A header button: icon and words, or just the icon on phones (the words become its label). */
 function HeaderButton({ testid, icon, label, compact, onClick }: { testid: string; icon: ReactNode; label: string; compact?: boolean; onClick: () => void }) {
   return compact
@@ -345,7 +370,7 @@ export function Browse({ cat }: { cat: Cat }) {
       {/* Phones: the name and icon buttons on one line, the sort chips under them (scrolling sideways). */}
       <Box sx={{ display: "flex", alignItems: "center", columnGap: { xs: 0.5, md: 2 }, rowGap: 1.5, flexWrap: "wrap", mb: 3 }}>
         <Typography variant="h3" sx={{ fontSize: { xs: 30, md: 44 }, flex: 1, minWidth: 0 }} noWrap>{label}</Typography>
-        <Box data-testid="browse-sorts" data-row sx={{ display: "flex", gap: 1, order: { xs: 3, md: 0 }, flexBasis: { xs: "100%", md: "auto" }, overflowX: "auto", scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" }, py: 0.5 }}>
+        <Box data-testid="browse-sorts" data-row sx={{ display: list.length ? "flex" : "none", gap: 1, order: { xs: 3, md: 0 }, flexBasis: { xs: "100%", md: "auto" }, overflowX: "auto", scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" }, py: 0.5 }}>
           {(["added", "name", "year"] as const).map((s) => (
             <Chip key={s} data-nav clickable label={{ added: "Recently added", name: "A–Z", year: "Year" }[s]} onClick={() => setSort(s)}
               color={sort === s ? "primary" : "default"} variant={sort === s ? "filled" : "outlined"} sx={{ flexShrink: 0, "&:focus-visible": { outline: "3px solid #fff" } }} />
@@ -368,7 +393,7 @@ export function Browse({ cat }: { cat: Cat }) {
         <TitleGrid items={shown} xs={2} sm={3} min={260} gap={[12, 20]} guess={230} key={sort}
           render={(t, i) => <Card key={t.id} title={t} width="100%" autofocus={i === 0} onClick={() => openTitle(t)} sub={titleMeta(t)} />} />
       ) : (
-        !list.length && <Typography color="text.secondary" sx={{ mt: 6 }}>Nothing here yet.</Typography>
+        !list.length && <EmptyCategory cat={cat} />
       )}
       <FilterDialog open={filtering} onClose={() => setFiltering(false)} filters={filters} setFilters={setFilters} options={options} sources={sources} total={list.length} count={shown.length} />
     </Box>
