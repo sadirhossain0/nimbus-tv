@@ -192,6 +192,7 @@ export async function deleteProfile(id: string) {
   await save(list.filter((p) => p.id !== id));
   try {
     localStorage.removeItem(`${NS}-watch.${id}`);
+    localStorage.removeItem(`${NS}-time-${id}`);
   } catch {
     /* nothing kept here */
   }
