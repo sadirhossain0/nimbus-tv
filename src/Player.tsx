@@ -23,7 +23,8 @@ import { imageUrl, useVideoPicture } from "./art";
 import { useTitle, useTitles } from "./data";
 import { channelsOf, notePlayed, pickNext } from "./channels";
 import { channelCanPlay } from "./ChannelsUI";
-import { copiesOf, episodeLabel, findVideo, fmtTime, isFinished, isStarted, nextUp, versionKey, type Asset, type Title, type Video } from "./model";
+import { awakeAt, type Doze, dozeFor, forgetDoze, pressedAfter, startedByItself, stoppedFor } from "./doze";
+import { copiesOf, episodeLabel, findVideo, fmtTime, hasWatched, isFinished, isStarted, nextUp, versionKey, type Asset, type Title, type Video } from "./model";
 import { useWatchNext } from "./recommend";
 import { Img, titleMeta } from "./ui";
 import { back, replace } from "./nav";
@@ -33,7 +34,7 @@ import { EngineMedia, describeVideo, engineAvailable, engineReady } from "@core/
 import { holdLocalProgress, saveLocalProgress, showHeldProgress } from "./progress";
 import { watchTimer } from "./watchTime";
 import { activeId } from "./profiles";
-import { keepPosition } from "./Watched";
+import { keepPosition, setWatched } from "./Watched";
 import { SOUNDS, applySound, releaseSound, setSound, soundCode, useSound, wakeSound } from "./sound";
 import { OFFSET_STEP, clampOffset, offsetLabel, saveSubOffset, shiftVtt, subOffset } from "./subTiming";
 import { creditsSure, skipsFor, useSkipPrefs } from "./skips";
@@ -163,7 +164,7 @@ function TrickFrame({ frame, scale }: { frame: { url?: string; x: number; y: num
 const failedHere = new Set<string>();
 
 /** `auto`: started by autoplay (not by someone pressing Play). */
-export function Player({ titleId, fileKey, fromStart, auto, channel }: { titleId: string; fileKey: string; fromStart?: boolean; auto?: boolean; channel?: string }) {
+export function Player({ titleId, fileKey, fromStart, auto, channel, at }: { titleId: string; fileKey: string; fromStart?: boolean; auto?: boolean; channel?: string; at?: number }) {
   const t = useTitle(titleId);
   const found = findVideo(t, fileKey);
   // Another copy of the movie (or episode) plays with its progress: watching belongs to the movie, not the file.
@@ -175,11 +176,11 @@ export function Player({ titleId, fileKey, fromStart, auto, channel }: { titleId
       </Box>
     );
   }
-  return <PlayerInner key={v.file.key} t={t} v={v} main={found.main} fromStart={fromStart} auto={auto} channel={channel} />;
+  return <PlayerInner key={v.file.key} t={t} v={v} main={found.main} fromStart={fromStart} auto={auto} channel={channel} at={at} />;
 }
 
 /** `main`: the movie or episode `v` is a copy of (itself, usually). `channel`: playing on this channel. */
-function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Video; main: Video; fromStart?: boolean; auto?: boolean; channel?: string }) {
+function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v: Video; main: Video; fromStart?: boolean; auto?: boolean; channel?: string; at?: number }) {
   const video = useRef<HTMLVideoElement>(null);
   // Android / Android TV: ExoPlayer behind the page (all decoders, audio tracks); elsewhere <video>.
   const native = useMemo(() => (nativePlayerAvailable() ? new NativeMedia(v.file.key, v.file.size) : null), [v.file.key]);
@@ -313,6 +314,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
     // (Not in a watch party: someone there is awake.)
     if (prefs.ask && shouldAsk() && !useParty.getState().party) {
       media()?.pause();
+      setDozed(whereDozed());
       setAsking(true);
       setUi(true);
       return;
@@ -336,6 +338,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
   };
   const skipRef = useRef<HTMLButtonElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
+  const dozeRef = useRef<HTMLButtonElement>(null);
   const [markStart, setMarkStart] = useState<number | null>(null);
   const [pip, setPip] = useState(false);
   // Casting (Android phones): the TV it plays on, or "".
@@ -365,6 +368,62 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
   waitingRef.current = waiting;
   // A channel leaves your place in its shows alone.
   const saveHere: typeof saveLocalProgress = (...a) => (channel ? undefined : saveLocalProgress(...a));
+  const resumeAt = start ? start.at : at ?? (!fromStart && v.progress && isStarted(v.progress) ? v.progress.t : 0);
+
+  // ---- where you dozed off ---------------------------------------------------------------
+  /** Someone's there: a button was pressed (or this was opened by hand). */
+  const awakeHere = () => awakeAt({ titleId: t.id, key: v.file.key, at: media()?.currentTime || resumeAt, channel });
+  const press = () => {
+    noteInteraction();
+    if (holdRef.current) pressedAfter(profile, dozed);
+    else awakeHere();
+  };
+  /** (Not in a watch party: going back would take everyone along.) */
+  const whereDozed = () => (useParty.getState().party ? null : stoppedFor(profile));
+  /** Offered on the "stopped" screens, and once when the title is opened again. */
+  const [dozed, setDozed] = useState<Doze | null>(() => (auto || channel || start || at !== undefined ? null : dozeFor(profile, t.id)));
+  const dozedAt = dozed ? findVideo(library.find((x) => x.id === dozed.spot.titleId), dozed.spot.key) : undefined;
+  const dozedName = dozed && dozedAt
+    ? `${dozedAt.main === main || !episodeLabel(dozedAt.main) ? "" : `${dozed.spot.titleId === t.id ? "" : `${library.find((x) => x.id === dozed.spot.titleId)!.name} · `}${episodeLabel(dozedAt.main)} · `}${fmtTime(dozed.spot.at)}`
+    : "";
+  useLayoutEffect(() => {
+    if (!auto) awakeHere();
+    else if (!channel) startedByItself(v.file.key, !hasWatched(v.progress));
+  }, []);
+  /** Back to the last button press. What played while nobody watched is unwatched again. */
+  const undoze = () => {
+    const d = dozed!;
+    noteInteraction();
+    forgetDoze(profile);
+    setDozed(null);
+    if (!d.spot.channel && d.slept.length) {
+      const videos = d.slept.map((k) => findVideo(t, k)?.main).filter((x): x is Video => !!x);
+      // (After this player has closed and saved its own place.)
+      setTimeout(() => setWatched(videos, false), 500);
+    }
+    if (d.spot.key !== v.file.key) {
+      replace({ name: "player", titleId: d.spot.titleId, key: d.spot.key, at: d.spot.at, channel: d.spot.channel });
+      return;
+    }
+    setSleeping(null);
+    setAsking(false);
+    holdRef.current = false;
+    skippedToEnd.current = false;
+    seekTo(d.spot.at);
+    media()?.play().catch(() => {});
+    root.current?.focus();
+  };
+  const showDozed = !!dozedName && !sleeping && !asking && !error && dur > 0;
+  // Seen and not taken: not offered again.
+  useEffect(() => {
+    if (!showDozed || !playing) return;
+    const id = setTimeout(() => {
+      forgetDoze(profile);
+      setDozed(null);
+    }, 20_000);
+    return () => clearTimeout(id);
+  }, [showDozed, playing]);
+
   const pctOf = (el: any) => (el?.duration ? (positionToSave(el) / el.duration) * 100 : 0);
   // `el`: the video when leaving (by then `media()` has nothing: the player is gone from the page).
   const saveRemote = (force = false, el = media()) => {
@@ -376,8 +435,6 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
 
   useEffect(() => {
     const el = media()!;
-    const p = v.progress;
-    const resumeAt = start ? start.at : !fromStart && p && isStarted(p) ? p.t : 0;
     engine?.attach(resumeAt);
     const readAudio = () => {
       const at = (el as any).audioTracks;
@@ -443,6 +500,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
       if (useSleep.getState().end) {
         // The sleep timer was set for the end of this episode (or movie).
         setSleep(null);
+        setDozed(whereDozed());
         setSleeping("end");
         setUi(true);
       } else if (next && autoplayRef.current) autoNextRef.current();
@@ -608,9 +666,9 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
   // Skip intro, Skip credits and the next-episode card take the remote's focus when they come up,
   // so OK presses them (as on Netflix). When one goes away while it has the focus (pressed, or its
   // time is over), the focus goes back to the player, or Back and OK would go nowhere.
-  const overlay = (showNext && next) || showSuggest ? "next" : inIntro ? "intro" : inCredits && !watchCredits ? "credits" : null;
+  const overlay = showDozed ? "doze" : (showNext && next) || showSuggest ? "next" : inIntro ? "intro" : inCredits && !watchCredits ? "credits" : null;
   useEffect(() => {
-    if (overlay && !panel) (overlay === "next" ? nextRef : skipRef).current?.focus();
+    if (overlay && !panel) (overlay === "doze" ? dozeRef : overlay === "next" ? nextRef : skipRef).current?.focus();
     else if (!overlay && (!document.activeElement || document.activeElement === document.body)) root.current?.focus();
   }, [overlay]);
   // When the panel closes, the remote's keys (Back, OK, arrows) go to the player again.
@@ -627,7 +685,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
     if (!prefs.autoSkip || !intro || autoSkipped.current || !inIntro || !playing || useParty.getState().party) return;
     if (time - intro[0] > 3) return; // started (or resumed) in the middle of it: leave it
     autoSkipped.current = true;
-    seekTo(intro[1]);
+    seekTo(intro[1], true);
     setToast("Skipped the intro");
     setTimeout(() => setToast(""), 3000);
   }, [inIntro, playing, prefs.autoSkip]);
@@ -754,6 +812,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
       if (at === null || Date.now() < at) return;
       setSleep(null);
       media()?.pause();
+      setDozed(whereDozed());
       setSleeping("timer");
       setUi(true);
     };
@@ -764,6 +823,8 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
   /** Keep watching after the sleep timer: go on where it stopped (or with the next episode). */
   const wake = () => {
     noteInteraction();
+    forgetDoze(profile);
+    setDozed(null);
     const why = sleeping;
     setSleeping(null);
     if (why === "end") {
@@ -771,6 +832,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
       else back();
     } else {
       holdRef.current = false;
+      awakeHere();
       media()?.play().catch(() => {});
       partyCatchUp();
       root.current?.focus();
@@ -856,11 +918,12 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
     else partyLocal(wasPaused);
     poke();
   };
-  const seekTo = (s: number) => {
+  const seekTo = (s: number, byItself = false) => {
     const el = media();
     if (!el) return; // the player already closed
     el.currentTime = Math.max(0, Math.min(s, (el.duration || s) - 0.25));
     setTime(el.currentTime);
+    if (!byItself) awakeHere();
     partyLocal();
     poke();
   };
@@ -919,7 +982,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
 
   const onKey = (e: React.KeyboardEvent) => {
     const k = keyOf(e);
-    noteInteraction();
+    press();
     retrySound();
     if (isBackKey(k) || k === "Backspace" || k === "MediaStop") {
       e.preventDefault();
@@ -952,7 +1015,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
       e.preventDefault();
     } else if (k === "ArrowDown") {
       // From the picture, ↓ goes to the skip button or next-episode card first, then the buttons.
-      const ov = overlay && !box && focusZone === "bar" ? (overlay === "next" ? nextRef : skipRef).current : null;
+      const ov = overlay && !box && focusZone === "bar" ? (overlay === "doze" ? dozeRef : overlay === "next" ? nextRef : skipRef).current : null;
       if (ov) ov.focus();
       else {
         setFocusZone("buttons");
@@ -990,7 +1053,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
   };
 
   return (
-    <Box ref={root} tabIndex={-1} data-nav-keys data-nav-layer data-testid="player" onKeyDown={onKey} onMouseMove={poke} onPointerDown={() => { noteInteraction(); retrySound(); }}
+    <Box ref={root} tabIndex={-1} data-nav-keys data-nav-layer data-testid="player" onKeyDown={onKey} onMouseMove={poke} onPointerDown={() => { press(); retrySound(); }}
       sx={{ position: "fixed", inset: 0, bgcolor: native ? "transparent" : "#000", zIndex: 2000, outline: "none", cursor: ui ? "default" : "none", overflow: "hidden" }}>
       {native ? (
         <>
@@ -1172,7 +1235,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
         </Box>
       </Box>
 
-      {inIntro && !showNext && !onHold && (
+      {inIntro && !showNext && !showDozed && !onHold && (
         <Button ref={skipRef} data-pbtn data-overlay data-testid="skip-intro" onClick={() => { seekTo(intro![1]); setToast(""); root.current?.focus(); }} startIcon={<FastForwardRounded />}
           sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 130, md: 160 }, bgcolor: "rgba(20,18,28,0.85)", color: "#fff", border: "2px solid rgba(255,255,255,0.8)", px: 2.5, py: 1.25, fontSize: 18, fontWeight: 800,
             "&:hover, &:focus-visible": { bgcolor: "#fff", color: "#000" } }}>
@@ -1180,7 +1243,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
         </Button>
       )}
 
-      {inCredits && !showNext && !watchCredits && !onHold && (
+      {inCredits && !showNext && !showDozed && !watchCredits && !onHold && (
         <Button ref={skipRef} data-pbtn data-overlay data-testid="skip-credits" onClick={skipCredits} startIcon={<FastForwardRounded />}
           sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 130, md: 160 }, bgcolor: "rgba(20,18,28,0.85)", color: "#fff", border: "2px solid rgba(255,255,255,0.8)", px: 2.5, py: 1.25, fontSize: 18, fontWeight: 800,
             "&:hover, &:focus-visible": { bgcolor: "#fff", color: "#000" } }}>
@@ -1189,7 +1252,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
       )}
 
       {/* next episode card */}
-      {showNext && next && !onHold && (
+      {showNext && next && !showDozed && !onHold && (
         <NextCard v={next} name={nextName} count={autoOn && nextIn !== 9999 ? Math.max(0, nextIn) : null} playRef={nextRef}
           onPlay={() => playNext()}
           other={inCredits
@@ -1198,7 +1261,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
       )}
 
       {/* after a movie or a show's last episode: something like it */}
-      {showSuggest && after && !onHold && (
+      {showSuggest && after && !showDozed && !onHold && (
         <Box data-overlay data-testid="suggest-card" sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 140, md: 170 }, width: { xs: 260, md: 360 }, bgcolor: "rgba(20,18,28,0.94)", borderRadius: 3, p: 2, boxShadow: "0 20px 50px rgba(0,0,0,0.6)" }}>
           <Typography variant="body2" color="text.secondary">Watch next</Typography>
           <Typography data-testid="suggest-name" sx={{ fontWeight: 800, mt: 0.5 }} noWrap>{after.name}</Typography>
@@ -1215,6 +1278,19 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
         </Box>
       )}
 
+      {/* opened again after dozing off */}
+      {showDozed && (
+        <Box data-overlay data-testid="doze-card" sx={{ position: "absolute", right: { xs: 16, md: 48 }, bottom: { xs: 140, md: 170 }, width: { xs: 280, md: 360 }, bgcolor: "rgba(20,18,28,0.94)", borderRadius: 3, p: 2, boxShadow: "0 20px 50px rgba(0,0,0,0.6)" }}>
+          <Typography sx={{ fontWeight: 800 }}>Did you doze off?</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>You last pressed a button at {dozedName}.</Typography>
+          <Box sx={{ display: "flex", gap: 1, mt: 1.5 }}>
+            <Button ref={dozeRef} data-pbtn data-testid="doze-back" variant="contained" onClick={undoze}
+              sx={{ bgcolor: "#fff", color: "#000", "&:hover": { bgcolor: "#ddd" }, "&:focus-visible": { outline: "3px solid #fff", outlineOffset: 3 } }}>Go back there</Button>
+            <Button data-pbtn data-testid="doze-close" onClick={() => { forgetDoze(profile); setDozed(null); root.current?.focus(); }} sx={{ color: "#fff" }}>Not now</Button>
+          </Box>
+        </Box>
+      )}
+
       {/* sleep timer: paused, the screen dimmed */}
       {sleeping && (
         <Box data-ask data-testid="sleep-screen" sx={{ position: "absolute", inset: 0, zIndex: 5, bgcolor: "rgba(0,0,0,0.94)", display: "grid", placeItems: "center", textAlign: "center", p: 3 }}>
@@ -1222,10 +1298,12 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
             <BedtimeRounded sx={{ fontSize: 56, color: "#b393ff" }} />
             <Typography variant="h5" sx={{ mt: 1, fontWeight: 800 }}>{sleeping === "end" ? (t.kind === "show" ? "Stopped at the end of the episode" : "Stopped at the end") : "Paused by the sleep timer"}</Typography>
             <Typography color="text.secondary" sx={{ mt: 0.75 }}>{channel ? "Good night." : "Good night. Your place is saved."}</Typography>
+            {dozedName && <Typography data-testid="doze-line" color="text.secondary" sx={{ mt: 0.75 }}>Dozed off? You last pressed a button at {dozedName}.</Typography>}
             <Box sx={{ display: "flex", gap: 1.5, justifyContent: "center", mt: 3, flexWrap: "wrap" }}>
               <Button data-pbtn autoFocus data-testid="sleep-resume" variant="contained" onClick={wake} sx={{ bgcolor: "#fff", color: "#000", "&:hover, &:focus-visible": { bgcolor: "#ddd", outline: "3px solid #fff", outlineOffset: 3 } }}>
                 {sleeping === "end" && next ? "Play next episode" : sleeping === "end" ? "Close" : "Keep watching"}
               </Button>
+              {dozedName && <Button data-pbtn data-testid="doze-back" variant="outlined" onClick={undoze} sx={{ color: "#fff", borderColor: "rgba(255,255,255,0.5)", "&:focus-visible": { outline: "3px solid #fff", outlineOffset: 3 } }}>Go back there</Button>}
               {!(sleeping === "end" && !next) && <Button data-pbtn data-testid="sleep-close" onClick={() => back()} sx={{ color: "#fff", "&:focus-visible": { outline: "2px solid #fff" } }}>Close</Button>}
             </Box>
           </Box>
@@ -1238,10 +1316,12 @@ function PlayerInner({ t, v, main, fromStart, auto, channel }: { t: Title; v: Vi
           <Box sx={{ maxWidth: 640 }}>
             <Typography variant="h4" sx={{ fontWeight: 900, fontSize: { xs: 26, md: 38 }, letterSpacing: "-0.02em" }}>Are you still watching {onAir?.name || t.name}?</Typography>
             <Typography color="text.secondary" sx={{ mt: 1 }}>Next: {nextName}</Typography>
+            {dozedName && <Typography data-testid="doze-line" color="text.secondary" sx={{ mt: 0.75 }}>Dozed off? You last pressed a button at {dozedName}.</Typography>}
             <Box sx={{ display: "flex", gap: 1.5, justifyContent: "center", mt: 3, flexWrap: "wrap" }}>
               <Button data-pbtn autoFocus data-testid="still-continue" variant="contained" startIcon={<PlayArrowRounded />}
-                onClick={() => { noteInteraction(); playNext(); }}
+                onClick={() => { noteInteraction(); forgetDoze(profile); playNext(); }}
                 sx={{ bgcolor: "#fff", color: "#000", "&:hover, &:focus-visible": { bgcolor: "#ddd", outline: "3px solid #fff", outlineOffset: 3 } }}>Continue watching</Button>
+              {dozedName && <Button data-pbtn data-testid="doze-back" variant="outlined" onClick={undoze} sx={{ color: "#fff", borderColor: "rgba(255,255,255,0.5)", "&:focus-visible": { outline: "3px solid #fff", outlineOffset: 3 } }}>Go back there</Button>}
               <Button data-pbtn data-testid="still-done" onClick={() => back()} sx={{ color: "#fff", "&:focus-visible": { outline: "2px solid #fff" } }}>I'm done</Button>
             </Box>
           </Box>

@@ -271,7 +271,7 @@ function Shell() {
         </Typography>
         <Screen route={below} />
       </Box>
-      {player && <Player titleId={player.titleId} fileKey={player.key} fromStart={player.fromStart} auto={player.auto} channel={player.channel} />}
+      {player && <Player titleId={player.titleId} fileKey={player.key} fromStart={player.fromStart} auto={player.auto} channel={player.channel} at={player.at} />}
       <PeekSheet />
       <UploadNotice />
       {!player && <ActivityPill wide={wide} />}
