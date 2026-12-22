@@ -1,3 +1,15 @@
+**Nimbus TV 1.12.0**
+- **Channels:** pick a few shows and they play non-stop, in random order. Make one with the *Channels* button on Shows or Anime. Your place in each show stays as it is.
+- **Did you doze off?** When the sleep timer or "Are you still watching?" stops the video, you can go back to where you last pressed a button.
+- **Your year:** how long you watched, month by month, and what you watched most. It's in Settings → Watching, for each profile. Counting starts with this version, and it's part of the settings backup.
+- **Missing episodes:** a show's page and *New & coming up* say which episodes are out but not in your library. This needs movie & show info turned on.
+- **Remove from Continue watching:** use the *Edit* card at the end of the row, or the button on the title's page. Your place is kept.
+- **Faster start:** your saved library shows at once, and the app connects to Telegram behind it.
+- **Easier updates:** when Settings has a red dot, it opens right at the update.
+- Empty Movies, Shows and Anime pages now say what goes there, with an *Add* button.
+- **Fixed:** on a phone, screens opened from *More* could start on the wrong item.
+- This update is a full download, a bit bigger than usual.
+
 **Nimbus TV 1.11.0**
 - **A new "Next episode" card:** a picture of the next episode with a ring that counts down, plus **Play now** and **Cancel**. Near the end credits it offers **Watch credits** instead.
 - **Recent searches:** your last 8 searches show under the search box. Tap one to search again, ✕ to remove one, or *Clear* to remove them all. Each profile has its own list, and kids profiles don't keep one.
