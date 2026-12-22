@@ -5,7 +5,7 @@ import {
   SearchRounded,
   FolderSharedRounded,
   GroupsRounded,
-  AccountCircleRounded, PlayCircleRounded, VideoLibraryRounded, PaletteRounded, InfoOutlined,
+  AccountCircleRounded, PlayCircleRounded, VideoLibraryRounded, PaletteRounded, InfoOutlined, CloudOffRounded, RefreshRounded, WarningAmberRounded,
 } from "@mui/icons-material";
 import {
   Box, Button, ButtonBase, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputBase, List, ListItemButton, ListItemText, Typography,
@@ -79,6 +79,8 @@ export function playVideo(t: Title, v: Video, fromStart = false) {
 export function Home() {
   const all = useTitles();
   const syncing = useLibrary((s) => s.syncing);
+  // Telegram couldn't be reached or refused the listing (not offline: that has its own notice).
+  const failed = useLibrary((s) => !s.offline && !s.syncing && !!s.error);
   const layout = useLayout((s) => s.layout);
   // Category pills: everything on Home follows the one picked.
   const pillTitles = usePillTitles(all);
@@ -93,11 +95,13 @@ export function Home() {
   const findsBusy = useFirstFindsBusy();
   // (Home's banner runs under the top bar; these don't.)
   if (findsBusy) return <Box sx={{ pt: "var(--chrome-top)" }}><Welcome /></Box>;
-  if (!all.length) return <Box sx={{ pt: "var(--chrome-top)" }}>{syncing ? <Loading text="Loading your library…" /> : <Welcome />}</Box>;
+  // Nothing saved here yet and the listing failed: say so, rather than "add movies" as if the library were empty.
+  if (!all.length) return <Box sx={{ pt: "var(--chrome-top)" }}>{syncing ? <Loading text="Loading your library…" /> : failed ? <SyncFailed /> : <Welcome />}</Box>;
   if (layout === "sidebar") {
     return (
       <Box sx={{ pb: 8 }} data-testid="home-sidebar">
         <SearchBar />
+        {failed && <SyncBanner />}
         <Box sx={{ mt: 1 }}><HomeRows titles={titles} cont={cont} /></Box>
       </Box>
     );
@@ -117,6 +121,7 @@ export function Home() {
         <Box sx={{ height: { xs: 24, md: 110 } }} />
       )}
       <Box sx={{ mt: pick ? { xs: -2, md: -8 } : 0, position: "relative", "@media (max-height: 640px)": { mt: pick ? -1 : 0 } }}>
+        {failed && <SyncBanner />}
         {!titles.length && <Typography color="text.secondary" sx={{ px: GUTTER, py: 6 }}>Nothing here yet.</Typography>}
         {layout === "top10" && <TopTenRow top={top} />}
         <HomeRows titles={titles} cont={cont} />
@@ -248,6 +253,39 @@ function MoreLikeThisRow({ title }: { title: Title }) {
 
 function Loading({ text }: { text: string }) {
   return <Box sx={{ minHeight: "70vh", display: "grid", placeItems: "center", color: "text.secondary" }}>{text}</Box>;
+}
+
+const sentence = (t: string) => (/[.!?]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
+
+/** The library couldn't be listed and nothing is saved on this device yet. */
+function SyncFailed() {
+  const error = useLibrary((s) => s.error);
+  return (
+    <Box sx={{ minHeight: "70vh", display: "grid", placeItems: "center", px: 3, textAlign: "center" }} data-testid="sync-failed">
+      <Box sx={{ maxWidth: 560 }}>
+        <CloudOffRounded sx={{ fontSize: 64, color: "text.secondary" }} />
+        <Typography variant="h4" sx={{ mt: 1, fontSize: { xs: 26, md: 34 } }}>Couldn't load your library</Typography>
+        <Typography color="text.secondary" sx={{ mt: 1.25, fontSize: { xs: 15, md: 17 } }}>
+          {sentence(error.replace(/^Sync failed: /, ""))} Your movies and shows are safe in Telegram.
+        </Typography>
+        <Button data-nav data-nav-autofocus data-testid="sync-retry" size="large" variant="contained" startIcon={<RefreshRounded />} onClick={() => sync()} sx={{ mt: 3, px: 4 }}>
+          Try again
+        </Button>
+      </Box>
+    </Box>
+  );
+}
+
+/** Home with what's saved on this device, when the latest listing failed. */
+function SyncBanner() {
+  return (
+    <Box data-testid="sync-banner" role="status" sx={{ mx: GUTTER, mb: 2, px: 2, py: 1.25, display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap",
+      borderRadius: 2, bgcolor: "rgba(255,176,32,0.12)", border: "1px solid rgba(255,176,32,0.35)", position: "relative", zIndex: 2 }}>
+      <WarningAmberRounded sx={{ color: "#ffb020" }} />
+      <Typography sx={{ flex: 1, minWidth: 200, fontSize: { xs: 14, md: 16 } }}>Couldn't update your library. Showing what's saved on this device.</Typography>
+      <Button data-nav data-testid="sync-retry" size="small" startIcon={<RefreshRounded />} onClick={() => sync()}>Try again</Button>
+    </Box>
+  );
 }
 
 function Welcome() {
