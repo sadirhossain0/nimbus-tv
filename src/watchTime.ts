@@ -22,7 +22,7 @@ export interface Watched { id: string; name: string; kind: Title["kind"]; ep: st
 
 const BREAK_MS = 30 * 60_000;
 /** Titles kept per year (the least watched go first). */
-const MAX_TITLES = 400;
+export const MAX_TITLES = 400;
 export const timeKey = (profile: string) => `${NS}-time-${profile}`;
 
 export function readTime(profile: string): WatchLog {
