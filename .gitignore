@@ -18,3 +18,6 @@ desktop/ota.js
 desktop/fetch-engine.cjs
 desktop/engine/
 webos/out/
+
+# Screenshots from scripts/check-screens.mjs
+screens/
