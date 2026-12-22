@@ -3,7 +3,9 @@
  * are Nimbus's (shared through the submodule). On a TV there's no easy browser to type in, so it shows
  * a QR code instead: scan it with a phone and the report opens there, ready to read and submit.
  */
-import { BugReportRounded } from "@mui/icons-material";
+import { BugReportRounded, KeyboardRounded } from "@mui/icons-material";
+import { openShortcuts } from "@core/shortcutSheet";
+import { showShortcuts } from "./shortcuts";
 import { Box, Button, Typography } from "@mui/material";
 import QRCode from "qrcode";
 import { useEffect, useState, type ReactNode } from "react";
@@ -57,6 +59,18 @@ export function ReportCard() {
           : "Opens a report on GitHub with the details filled in. Nothing is sent until you submit it there. File and people names are taken out."}
       </Typography>
       <Button data-nav data-testid="settings-report" variant="outlined" startIcon={<BugReportRounded />} sx={{ mt: 2 }} onClick={() => openReport()}>Report a problem</Button>
+    </Box>
+  );
+}
+
+/** Settings → About, on a computer: the keyboard shortcuts sheet. */
+export function ShortcutsCard() {
+  if (!showShortcuts()) return null;
+  return (
+    <Box sx={card} data-testid="shortcuts-card">
+      <Typography variant="h6">Keyboard shortcuts</Typography>
+      <Typography color="text.secondary" sx={{ mt: 0.5 }}>Every shortcut in one list. Press ? any time to see it.</Typography>
+      <Button data-nav data-testid="settings-shortcuts" variant="outlined" startIcon={<KeyboardRounded />} sx={{ mt: 2 }} onClick={openShortcuts}>Show shortcuts</Button>
     </Box>
   );
 }
