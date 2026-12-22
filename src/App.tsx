@@ -16,6 +16,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AddMedia } from "./AddMedia";
 import { installHistory, section, useNav, type Route } from "./nav";
 import { installDesktopBack } from "@core/desktopBack";
+import { installShortcutKey, ShortcutSheet } from "@core/shortcutSheet";
+import { showShortcuts, tvShortcuts } from "./shortcuts";
 import { navId, SideBar, TopBar, underBar, useChrome, useNavItems } from "./chrome";
 import { MyListPage, SourcePage } from "./homes";
 import { useLayout } from "./layouts";
@@ -66,6 +68,7 @@ function boot() {
     installSpatialNav(() => back() || (isWebOS ? askToLeave() : leaveApp()));
     // Desktop app: two-finger swipe (Mac), ⌘[, the mouse's back button and Alt+← go back too.
     installDesktopBack(back, { mouseAndAlt: true });
+    installShortcutKey(showShortcuts);
     keepLocalServer();
     installPhoneRemote();
     installVoiceKey();
@@ -257,6 +260,7 @@ function Shell() {
     <Box sx={{ minHeight: "100dvh", pl: `${chrome.left}px`, pb: wide ? 0 : "72px", "--chrome-left": `${chrome.left}px`, "--chrome-top": `${chrome.top}px` }}>
       {!player && (chrome.kind === "side" ? <SideBar route={below} /> : chrome.kind === "top" ? <TopBar route={below} /> : <Tabs route={below} />)}
       <WhatsNewDialog />
+      <ShortcutSheet groups={tvShortcuts()} />
       <Box component="main" ref={mainRef} sx={{ display: player ? "none" : "block", pt: underBar(below, layout) ? 0 : `${chrome.top}px` }}>
         {/* A heading for screen readers; the screen's visible title follows as h2. */}
         <Typography component="h1" sx={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, m: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>

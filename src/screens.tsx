@@ -11,7 +11,7 @@ import {
   Box, Button, ButtonBase, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputBase, List, ListItemButton, ListItemText, Typography,
 } from "@mui/material";
 import { APP_NAME, APP_VERSION } from "@config";
-import { ReportCard } from "./ReportCard";
+import { ReportCard, ShortcutsCard } from "./ReportCard";
 import { HealthCard } from "./HealthCard";
 import { deleteForever, isShared, moveFiles, sync, useLibrary } from "@core/library";
 import { logout } from "@core/session";
@@ -720,6 +720,7 @@ export function SettingsPage({ focus }: { focus?: string }) {
           {group.cards.filter((k) => k !== "account").map((k) => <Box key={k} id={settingDomId(k)}><SettingCard k={k} /></Box>)}
           {group.key === "about" && <>
             <Box><ReportCard /></Box>
+            <ShortcutsCard />
             <Typography variant="body2" color="text.secondary">
               {APP_NAME} {APP_VERSION}. Your library is a private channel called “Nimbus TV” in your Telegram. Posters and seek previews are
               stored there too, in the hidden .art folder, so every device sees them.
