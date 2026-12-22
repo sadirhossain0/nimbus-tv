@@ -41,6 +41,8 @@ export interface Info {
   status?: string;
   last?: Air;
   next?: Air;
+  /** Shows: how many episodes each season has (specials are 0), those not out yet included. */
+  eps?: Record<number, number>;
   /** Age ratings by country ("US": "PG-13", "GB": "12A"…), for kids profiles. */
   certs?: Record<string, string>;
   /** The trailer on YouTube (its video id), when TMDB lists one. */
@@ -138,7 +140,7 @@ const airOf = (a: any): Air | undefined =>
 
 /** Kept a week; shows still airing a day, or until their next episode's date has come. */
 function fresh(i: Info) {
-  if (i.v !== INFO_V) return false;
+  if (i.v !== INFO_V || (i.type === "tv" && !i.eps)) return false;
   const age = Date.now() - i.at;
   if (i.type === "tv" && i.status && AIRING.includes(i.status)) {
     const today = new Date();
@@ -176,6 +178,7 @@ export async function loadInfo(m: Match): Promise<Info> {
     status: m.type === "tv" ? d.status || undefined : undefined,
     last: m.type === "tv" ? airOf(d.last_episode_to_air) : undefined,
     next: m.type === "tv" ? airOf(d.next_episode_to_air) : undefined,
+    eps: m.type === "tv" ? Object.fromEntries((d.seasons || []).map((x: any) => [x.season_number, x.episode_count || 0])) : undefined,
     certs: certsOf(d),
     trailer: trailerOf(d),
     at: Date.now(),
