@@ -5,13 +5,16 @@ import { APP_NAME } from "@config";
 import { useLibrary } from "@core/library";
 import { applyPrefs, backupToFile, backupToTelegram, differences, isPrefsItem, readBackupFile, telegramBackups } from "@core/prefsBackup";
 import type { PrefsData } from "@core/types";
+import { installTimeBackup } from "./watchTimeBackup";
 import { useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+
+installTimeBackup();
 
 const when = (ms: number) => new Date(ms).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const errText = (e: any) => plainText(e);
 
-/** Settings → Backup & restore: settings, TMDB key, subtitle style and player choice. */
+/** Settings → Backup & restore: settings, TMDB key, subtitle style, player choice and watch time. */
 export function BackupCard() {
   const items = useLibrary(useShallow((s) => s.items.filter(isPrefsItem)));
   const offline = useLibrary((s) => s.offline);
@@ -57,8 +60,8 @@ export function BackupCard() {
     <Box data-testid="backup-card" sx={{ mt: 4, p: 3, borderRadius: 3, bgcolor: "rgba(255,255,255,0.04)", border: "1px solid", borderColor: "divider" }}>
       <Typography variant="h6">Backup & restore</Typography>
       <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-        Your settings, TMDB key, subtitle style and player choice, for a new TV or after reinstalling. Your movies, shows and where
-        you stopped are already in Telegram.
+        Your settings, TMDB key, subtitle style, player choice and how long you watched, for a new TV or after reinstalling. Your movies,
+        shows and where you stopped are already in Telegram.
       </Typography>
       <Typography data-testid="backup-last" variant="body2" color="text.secondary" sx={{ mt: 1 }}>
         {backups[0] ? `Last backup ${when(backups[0].pf.at)} · ${backups[0].pf.dev} · ${backups.length} kept in ${place}` : `No backups in ${place} yet.`}
