@@ -20,7 +20,7 @@ import { checkForUpdates, dismissUpdate, updateLabel, useUpdates } from "@core/u
 import { installUpdateHere, platformLabel } from "./webos";
 import { showWhatsNew } from "@core/whatsNew";
 import { NATIVE_PREF, nativePlayerExists } from "./nativeMedia";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CastRow, FindInfo, TmdbCard } from "./info";
 import { TitleHeader } from "./TitleHeader";
 import { AutoDownloadCard } from "./AutoDownloadCard";
@@ -28,6 +28,7 @@ import { DownloadQueue, DownloadSettingsCard } from "./DownloadManager";
 import { download, downloadedOf, removeDownloads, useDownloads } from "./downloads";
 import { useOffline } from "@core/offline";
 import { BackupCard } from "./BackupCard";
+import { useUpdateDot } from "./chrome";
 import { SkipsCard } from "./SkipsCard";
 import { SortBanner, SortCard } from "./SortScreen";
 import { FirstFinds, useFirstFindsBusy } from "./FirstFindsCard";
@@ -744,10 +745,20 @@ function AccountSummary() {
   );
 }
 
-export function SettingsPage({ focus }: { focus?: string }) {
+export function SettingsPage({ focus: asked }: { focus?: string }) {
+  const update = useUpdateDot();
+  // The red dot on Settings leads to the update: with one waiting, Settings opens there.
+  const [waiting] = useState(update);
+  const focus = asked || (waiting ? "updates" : undefined);
   const groups = GROUPS.filter((g) => g.cards.some(settingShown));
   const [open, setOpen] = useState<GroupKey>(() => groupOf(focus) || "account");
   const group = groups.find((g) => g.key === open) || groups[0];
+  // On a phone the groups are a strip wider than the screen: keep the open one in sight.
+  const strip = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const at = strip.current?.querySelector<HTMLElement>("[aria-current=page]");
+    if (at && strip.current!.scrollWidth > strip.current!.clientWidth) strip.current!.scrollLeft = at.offsetLeft - (strip.current!.clientWidth - at.offsetWidth) / 2;
+  }, [group.key]);
   // Opened from search: show that card's group, bring the card into view highlighted, with its first button focused.
   useEffect(() => {
     const g = groupOf(focus);
@@ -770,13 +781,13 @@ export function SettingsPage({ focus }: { focus?: string }) {
       <Typography variant="h3" sx={{ fontSize: { xs: 30, md: 44 }, mb: { xs: 2, md: 4 } }}>Settings</Typography>
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "250px minmax(0, 1fr)" }, gap: { xs: 2, md: 6 }, alignItems: "start" }}>
         {/* Moving along the list (remote, keyboard or tap) shows that group; Right goes into it. */}
-        <Box component="nav" aria-label="Settings groups" data-testid="tv-settings-nav"
-          sx={{ position: { md: "sticky" }, top: { md: 24 }, display: "flex", flexDirection: { xs: "row", md: "column" }, gap: 0.5,
+        <Box component="nav" ref={strip} aria-label="Settings groups" data-testid="tv-settings-nav"
+          sx={{ position: { xs: "relative", md: "sticky" }, top: { md: 24 }, display: "flex", flexDirection: { xs: "row", md: "column" }, gap: 0.5,
             overflowX: { xs: "auto", md: "visible" }, mx: { xs: -0.5, md: 0 }, px: { xs: 0.5, md: 0 }, py: 0.5, scrollbarWidth: "none" }}>
           {groups.map((g) => {
             const on = g.key === group.key;
             return (
-              <ButtonBase key={g.key} data-nav data-nav-autofocus={on && !focus ? true : undefined} data-testid={`tv-settings-${g.key}`}
+              <ButtonBase key={g.key} data-nav data-nav-autofocus={on || undefined} data-testid={`tv-settings-${g.key}`}
                 aria-current={on ? "page" : undefined} onFocus={() => setOpen(g.key)} onClick={() => setOpen(g.key)}
                 sx={{ justifyContent: "flex-start", gap: 1.5, px: { xs: 1.75, md: 2 }, py: { xs: 1, md: 1.4 }, borderRadius: 999, flexShrink: 0,
                   color: on ? "text.primary" : "text.secondary", bgcolor: on ? "rgba(255,255,255,0.1)" : "transparent",
@@ -785,6 +796,7 @@ export function SettingsPage({ focus }: { focus?: string }) {
                   "&:focus-visible": { outline: "2px solid #fff", outlineOffset: 2, color: "text.primary" } }}>
                 <g.Icon sx={{ fontSize: 22, display: { xs: "none", md: "block" } }} />
                 {g.title}
+                {update && g.key === "about" && <Box role="img" aria-label="Update ready" data-testid="settings-update-dot" sx={{ width: 9, height: 9, borderRadius: "50%", bgcolor: "#ff4d7d", ml: { xs: 0, md: "auto" }, flexShrink: 0 }} />}
               </ButtonBase>
             );
           })}

@@ -235,8 +235,10 @@ function Shell() {
       if (r) places.current.set(r, { y: window.scrollY, focus: placeKey(document.activeElement) });
     };
     window.addEventListener("scroll", save, { passive: true });
-    document.addEventListener("focusin", save);
-    return () => { window.removeEventListener("scroll", save); document.removeEventListener("focusin", save); };
+    // Only focus in the screen itself: a closing menu gives it back to its button, on a screen just opened.
+    const focused = (e: FocusEvent) => { if (mainRef.current?.contains(e.target as Node)) save(); };
+    document.addEventListener("focusin", focused);
+    return () => { window.removeEventListener("scroll", save); document.removeEventListener("focusin", focused); };
   }, []);
   useEffect(() => {
     // Screens that left the stack start fresh next time (a tab opened again starts at the top).
