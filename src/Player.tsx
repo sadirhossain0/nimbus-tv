@@ -29,6 +29,7 @@ import { NativeMedia, nativePlayerAvailable } from "./nativeMedia";
 import { CastPanel } from "./CastPanel";
 import { EngineMedia, describeVideo, engineAvailable, engineReady } from "@core/engine";
 import { holdLocalProgress, saveLocalProgress, showHeldProgress } from "./progress";
+import { watchTimer } from "./watchTime";
 import { activeId } from "./profiles";
 import { keepPosition } from "./Watched";
 import { SOUNDS, applySound, releaseSound, setSound, soundCode, useSound, wakeSound } from "./sound";
@@ -387,7 +388,9 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       if (!holdRef.current && start?.pl !== false) el.play().catch(() => setPlaying(false));
     };
     let lastLocal = 0;
+    const watching = watchTimer(t, v, profile);
     const onTime = () => {
+      watching.tick(!el.paused);
       setTime(el.currentTime);
       if (el.buffered.length) setBuffered(el.buffered.end(el.buffered.length - 1));
       if (Date.now() - lastLocal > 4000 && el.duration) {
@@ -406,6 +409,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
       scrobble.playing(pctOf(el));
     };
     const onPause = () => {
+      watching.stop();
       setPlaying(false);
       setUi(true);
       if (el.duration) saveLocalProgress(v.file.key, positionToSave(el), el.duration, profile);
@@ -454,7 +458,9 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     el.addEventListener("audiotrackschange", readAudio);
     // The app put away (another app, the window closed, the TV's Home button): save the place now.
     const onLeave = () => {
-      if (document.visibilityState === "visible" || !el.duration || el.currentTime <= 1) return;
+      if (document.visibilityState === "visible") return;
+      watching.stop();
+      if (!el.duration || el.currentTime <= 1) return;
       saveLocalProgress(v.file.key, positionToSave(el), el.duration, profile);
       saveRemote(true);
     };
@@ -468,6 +474,7 @@ function PlayerInner({ t, v, main, fromStart, auto }: { t: Title; v: Video; main
     return () => {
       document.removeEventListener("visibilitychange", onLeave);
       window.removeEventListener("pagehide", onLeave);
+      watching.stop();
       // Leaving: this save puts the position (and any held while playing) on the screen below.
       if (el.duration && el.currentTime > 1) {
         saveLocalProgress(v.file.key, positionToSave(el), el.duration, profile);
