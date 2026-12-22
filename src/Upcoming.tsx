@@ -11,7 +11,27 @@ import { openTitle } from "./Peek";
 import { playVideo } from "./screens";
 import { refreshAiring, useInfo, useTmdb } from "./tmdb";
 import { Card, GUTTER, Row } from "./ui";
+import { gapsText, missingEpisodes, seasonsText } from "./missingEpisodes";
+import { useKid } from "./kids";
 import { type AirEntry, airLabel, localToday, upcoming } from "./airing";
+
+/** Shows with episodes missing from a season that's in the library, by name. */
+function useMissing(titles: Title[]) {
+  const matches = useTmdb((s) => s.matches);
+  const infos = useTmdb((s) => s.info);
+  const on = useTmdb((s) => s.status !== "off" && s.status !== "badkey");
+  const kid = useKid();
+  return useMemo(() => {
+    if (!on || kid) return [];
+    const today = localToday();
+    return titles.flatMap((t) => {
+      const m = matches[t.id];
+      const info = t.kind === "show" && m?.type === "tv" ? infos[`tv:${m.id}`] : undefined;
+      const sub = info ? gapsText(missingEpisodes(t, info, today), 2) : "";
+      return sub ? [{ title: t, sub }] : [];
+    }).sort((a, b) => a.title.name.localeCompare(b.title.name));
+  }, [titles, matches, infos, on, kid]);
+}
 
 export function useUpcoming(titles: Title[]) {
   const matches = useTmdb((s) => s.matches);
@@ -38,6 +58,7 @@ export function UpcomingPage() {
   const titles = useTitles();
   const on = useTmdb((s) => s.status !== "off" && s.status !== "badkey");
   const { out, soon, returning } = useUpcoming(titles);
+  const missing = useMissing(titles);
   // Air dates change: shows still being made are looked up again when they're due.
   useEffect(() => {
     refreshAiring(titles);
@@ -53,7 +74,7 @@ export function UpcomingPage() {
           <Typography color="text.secondary" sx={{ mb: 2 }}>Episode dates come from TMDB: turn on movie & show info in Settings to see them.</Typography>
           <Button data-nav data-nav-autofocus variant="contained" onClick={() => go({ name: "settings", focus: "tmdb" })}>Open Settings</Button>
         </Box>
-      ) : !out.length && !soon.length && !returning.length ? (
+      ) : !out.length && !soon.length && !returning.length && !missing.length ? (
         <Typography color="text.secondary" data-testid="upcoming-empty">
           {anyShows ? "Nothing new or coming up for your shows right now." : "Add a show and its new episodes show up here."}
         </Typography>
@@ -86,6 +107,17 @@ export function UpcomingPage() {
               <Box sx={grid}>
                 {returning.map((t, i) => (
                   <Card key={t.id} title={t} width="100%" autofocus={!out.length && !soon.length && i === 0} label={t.name} sub="Date not announced" onClick={() => openTitle(t)} />
+                ))}
+              </Box>
+            </Box>
+          )}
+          {missing.length > 0 && (
+            <Box data-testid="upcoming-missing">
+              <Typography variant="h6" sx={{ mb: 0.5 }}>Missing episodes</Typography>
+              <Typography sx={{ color: "text.secondary", mb: 1.5, fontSize: 14 }}>Already out, but not in your library.</Typography>
+              <Box sx={grid}>
+                {missing.map((x, i) => (
+                  <Card key={x.title.id} title={x.title} width="100%" autofocus={!out.length && !soon.length && !returning.length && i === 0} label={x.title.name} sub={x.sub} onClick={() => openTitle(x.title)} />
                 ))}
               </Box>
             </Box>
@@ -126,4 +158,15 @@ export function AiringLine({ title }: { title: Title }) {
   else if (info.status === "Returning Series") text = "Another season is planned; no date yet.";
   if (!text) return null;
   return <Typography data-testid="airing-line" sx={{ mb: 2, color: "#ffd479", fontWeight: 600 }}>{text}</Typography>;
+}
+
+/** A show's page: which episodes that are out aren't in the library. */
+export function MissingLine({ title }: { title: Title }) {
+  const info = useInfo(title);
+  const kid = useKid();
+  if (kid || info?.type !== "tv") return null;
+  const m = missingEpisodes(title, info, localToday());
+  const text = [gapsText(m), seasonsText(m)].filter(Boolean).join(" · ");
+  if (!text) return null;
+  return <Typography data-testid="missing-line" sx={{ mb: 2, color: "text.secondary" }}>{text}</Typography>;
 }

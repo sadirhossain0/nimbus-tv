@@ -47,7 +47,7 @@ import { infoLine } from "./info";
 import { type SettingKey, settingDomId, settingShown } from "./SearchScreen";
 import { openTitle } from "./Peek";
 import { CollectionRow } from "./Collections";
-import { AiringLine, UpcomingRow } from "./Upcoming";
+import { AiringLine, MissingLine, UpcomingRow } from "./Upcoming";
 import { EpisodeVersions, VersionsCard, VersionsSection } from "./VersionScreens";
 import { TraktCard, WatchlistButton, WatchlistRow } from "./TraktCard";
 import { FilterButton, FilterDialog, useBrowseFilters } from "./FilterUI";
@@ -526,7 +526,7 @@ export function TitlePage({ id }: { id: string }) {
         </>} />
       {partying && <PartyDialog t={t} v={up.video} open onClose={() => setPartying(false)} onPlay={() => playTitle(t)} />}
       <Box sx={{ px: GUTTER }}>
-        {t.kind === "show" && <AiringLine title={t} />}
+        {t.kind === "show" && <><AiringLine title={t} /><MissingLine title={t} /></>}
 
         {t.kind === "show" && (
           <>
