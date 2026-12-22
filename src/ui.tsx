@@ -59,7 +59,7 @@ export function ProgressLine({ value }: { value: number }) {
   );
 }
 
-const CARD_W = { xs: "44vw", sm: "30vw", md: "clamp(220px, 17vw, 340px)" };
+export const CARD_W = { xs: "44vw", sm: "30vw", md: "clamp(220px, 17vw, 340px)" };
 
 interface CardProps {
   title: Title;

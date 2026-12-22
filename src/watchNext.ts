@@ -4,6 +4,7 @@
  * Nimbus TV and plays it. The app side is WatchNext.java; this keeps its list in step with
  * Continue watching (for whoever is watching now).
  */
+import { hiddenNow, isHidden, useContinueHidden } from "./continueHidden";
 import { useEffect } from "react";
 import { go } from "./nav";
 import { searchFor } from "./voice";
@@ -36,7 +37,8 @@ export interface Entry {
 const MAX = 12;
 
 export function entries(titles: Title[], info: (t: Title) => { poster?: string; backdrop?: string } | undefined): Entry[] {
-  return continueWatching(titles).slice(0, MAX).map(({ title: t, up }) => {
+  const h = hiddenNow();
+  return continueWatching(titles, (t) => isHidden(h, t)).slice(0, MAX).map(({ title: t, up }) => {
     const i = info(t);
     const show = t.kind === "show";
     const p = up.how === "resume" ? up.video.progress : undefined;
@@ -62,6 +64,7 @@ let sent = "";
 /** Keep the TV's Play next row in step (Android TV app only; a no-op elsewhere). */
 export function useWatchNext(titles: Title[]) {
   const version = useTmdb((s) => s.version);
+  const hiddenRev = useContinueHidden((s) => s.rev);
   useEffect(() => {
     const n = nat();
     if (!n?.watchNext) return;
@@ -74,7 +77,7 @@ export function useWatchNext(titles: Title[]) {
     sent = json;
     // Off the main path: the TV's content provider can take a moment.
     setTimeout(() => n.watchNext!(json), 0);
-  }, [titles, version]);
+  }, [titles, version, hiddenRev]);
 }
 
 let pending = "";
