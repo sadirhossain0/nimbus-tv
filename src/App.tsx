@@ -32,6 +32,7 @@ import { VersionsPage } from "./VersionScreens";
 import { autoSyncTrakt } from "./trakt";
 import { resolveAll, useTmdb } from "./tmdb";
 import { UpcomingPage } from "./Upcoming";
+import { YourYearPage } from "./YourYear";
 import { PeekSheet } from "./Peek";
 import { focusFirst, installSpatialNav } from "./spatial";
 import { installVoiceKey } from "./voice";
@@ -163,6 +164,8 @@ function Screen({ route }: { route: Route }) {
       return <CollectionPage id={route.id} label={route.label} />;
     case "collections":
       return <CollectionsPage />;
+    case "year":
+      return <YourYearPage />;
     case "upcoming":
       return <UpcomingPage />;
     case "channels":

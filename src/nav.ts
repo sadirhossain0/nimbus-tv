@@ -13,6 +13,7 @@ export type Route =
   | { name: "collection"; id: number; label: string }
   | { name: "collections" }
   | { name: "upcoming" }
+  | { name: "year" }
   | { name: "channels" }
   | { name: "versions" }
   | { name: "search" }
