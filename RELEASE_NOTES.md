@@ -1,3 +1,9 @@
+**Nimbus TV 1.11.0**
+- **A new "Next episode" card:** a picture of the next episode with a ring that counts down, plus **Play now** and **Cancel**. Near the end credits it offers **Watch credits** instead.
+- **Recent searches:** your last 8 searches show under the search box. Tap one to search again, ✕ to remove one, or *Clear* to remove them all. Each profile has its own list, and kids profiles don't keep one.
+- **Keyboard shortcuts:** on a computer, press **?** to see them all, or open Settings → Backup & updates → *Show shortcuts*.
+- **Fixed:** when your library couldn't be loaded from Telegram, the app showed the welcome screen as if it were empty. It now says *Couldn't load your library* with a **Try again** button. If your library is saved on the device, it shows with a notice above it.
+
 **Nimbus TV 1.10.1**
 - **A tidier player:** the time you've watched sits on the left of the bar and the time left on the right. All buttons are one size, and the bar is thinner, with a bigger dot when you point at it.
   - **Volume on computers:** a mute button with a slider that opens when you point at it. Your level is remembered, and **M** mutes.
