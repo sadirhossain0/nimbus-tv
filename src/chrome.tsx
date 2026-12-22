@@ -41,7 +41,9 @@ export const useNavItems = () => {
   const kid = useKid();
   return kid ? NAV.filter((n) => !KIDS_OFF.has(n.label)) : NAV;
 };
-const useUpdateDot = () => useUpdates((s) => s.available && s.latest?.version !== s.dismissed);
+/** An update is waiting, and wasn't skipped. */
+const updateWaiting = (s = useUpdates.getState()) => !!s.available && s.latest?.version !== s.dismissed;
+export const useUpdateDot = () => useUpdates(updateWaiting);
 
 export const SIDEBAR_W = 232;
 const TOP_H = 72;
