@@ -7,6 +7,8 @@ import type { CloudFile } from "@core/types";
 import { allVideos, buildLibrary, continueWatching, copiesOf, fmtDuration, norm, runtimeOf, versionKey, type Title } from "../../src/model";
 import { hasReleaseTags, hasSeasonEpisode, parseName, seasonFromFolder, subtitleLanguage } from "../../src/parse";
 import { isExtra, versionInfo, versionScore } from "../../src/versions";
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
 import { daysBetween, upcoming, whenLabel } from "../../src/airing";
 import { autoName, pickNext } from "../../src/channels";
 import { addedAgo, newEpisodes, recentMovies, sourcesOf, topTen, unwatched } from "../../src/homeRows";
@@ -15,12 +17,12 @@ import { applyFilters, optionsFor } from "../../src/libraryFilters";
 import { episodesIn, gapsText, missingEpisodes, seasonsText } from "../../src/missingEpisodes";
 import { keyOf, keysOf, listHash } from "../../src/mylist";
 import { addRecent } from "../../src/recentSearches";
-import { similarity } from "../../src/recommend";
+import { like, useBecauseYouWatched, useFeatures, useMoreLikeThis } from "../../src/recommend";
 import { episodeQuery, libraryGenres, searchEpisodes, searchTitles, withAliases } from "../../src/search";
 import { groupWaiting, memberGuess, skippedText } from "../../src/sortBatch";
 import { identify, isInbox, placeFor, settle, type Guess, type SeasonInfo } from "../../src/sortGuess";
 import { crewGroups, factBits, qualityBadges } from "../../src/titleFacts";
-import type { Info } from "../../src/tmdb";
+import { type Info, useTmdb } from "../../src/tmdb";
 import { cleanQuery, pickMatch, type SearchResult } from "../../src/tmdbMatch";
 import { addTime, type WatchLog } from "../../src/watchTime";
 import { howLong, summarize, yearsOf } from "../../src/yearStats";
@@ -133,33 +135,42 @@ function about(t: Title): Info {
   const air = (n: number) => ({ s: 1 + rnd(3), e: 1 + rnd(9), name: "x", date: day(n) });
   return {
     type: t.kind === "show" ? "tv" : "movie", id: rnd(5000) + 1, title: rnd(4) ? t.name : one(TITLES), year: maybe(80, () => 1990 + rnd(36)), overview: "", genres: Array.from({ length: rnd(4) }, () => one(GENRES)).filter((g, i, a) => a.indexOf(g) === i),
-    runtime: maybe(50, () => 90 + rnd(60)), at: 1, cast: Array.from({ length: rnd(5) }, () => rnd(PEOPLE.length)).filter((g, i, a) => a.indexOf(g) === i).map((i) => ({ ...(i % 3 ? { id: i } : {}), name: PEOPLE[i] })),
+    runtime: maybe(50, () => 90 + rnd(60)), at: 1, cast: Array.from({ length: rnd(9) }, () => rnd(PEOPLE.length)).filter((g, i, a) => a.indexOf(g) === i).map((i) => ({ ...(i % 3 ? { id: i } : {}), name: PEOPLE[i] })),
     crew: maybe(70, () => [{ name: one(PEOPLE), job: one(["Director", "Creator", "Director, Writer"]) }, { id: 77, name: "Jo Falk", job: one(["Writer", "Novel", "Producer"]) }]),
     collection: maybe(15, () => ({ id: 1 + rnd(2), name: "Collection" })), status: one(["Returning Series", "Ended", "Canceled", "In Production", undefined]),
     last: maybe(70, () => air(-rnd(60))), next: maybe(40, () => air(rnd(20) - 3)), eps: maybe(75, () => ({ 0: 4, 1: 6 + rnd(9), 2: 6 + rnd(9), 3: 6 + rnd(9) })),
-    certs: maybe(80, () => one<Record<string, string>>([{ US: "PG-13", GB: "12A" }, { US: "TV-Y7" }, { GB: "PG" }, { US: "NR", GB: "U" }, { DE: "6", FR: "12" }, { KR: "All" }, { DE: "16+" }, { US: "R" }, { SG: "M18" }])),
+    certs: maybe(80, () => one<Record<string, string>>([{ US: "PG-13", GB: "12A" }, { US: "PG" }, { US: "TV-PG", GB: "U" }, { US: "R", GB: "PG" }, { US: "G", GB: "15" }, { US: "TV-Y7" }, { GB: "PG" }, { US: "NR", GB: "U" }, { DE: "6", FR: "12" }, { KR: "All" }, { DE: "16+" }, { US: "R" }, { SG: "M18" }])),
+    // Most shows: seasons with a few more episodes than there are here, and maybe one more season.
+    ...(t.kind === "show" && rnd(5) ? { status: "Ended", last: undefined, eps: Object.fromEntries([...new Set([...t.videos.map((v) => v.season ?? 1), ...(rnd(3) ? [] : [1, 2])])].filter((n) => n > 0).map((n) => [n, Math.max(1, ...t.videos.filter((v) => (v.season ?? 1) === n).flatMap(episodesIn)) + rnd(4)])) } : {}),
   } as Info;
 }
 const now = 1_790_000_000_000;
 const { files, here } = library(170);
 for (const f of files) if (!rnd(4)) f.parts[0].meta!.hn = one(["Film club · Night · x", "Sam Lee", "film club"]);
 for (const f of files) if (!rnd(12)) Object.assign(f, { src: one(["saved", "share:77:main"]) });
+for (const f of files) if (!rnd(6) && f.parts[0].meta) f.parts[0].meta.md = { ...f.parts[0].meta.md, ks: 1 } as never;
 const titles = buildLibrary(files, here);
 const infos: Record<string, Info> = {};
 for (const t of titles) if (rnd(5)) infos[t.id] = JSON.parse(JSON.stringify(about(t)));
 const infoOf = (t: Title) => infos[t.id];
 const ctx = { genres: (t: Title) => infoOf(t)?.genres, year: (t: Title) => t.year ?? infoOf(t)?.year, sources: (t: Title) => t.videos.map((v) => sourcesOf([{ ...t, videos: [v] }])[0]?.id).filter(Boolean) };
 const ids = (l: Title[]) => l.map((t) => t.id);
-const QUERIES = ["glass", "glass harbor", "shogun", "wal", "harbr", "comedy", "comedy 2019", "movies drama", "ana reyes", "ana", "tom okaf", "anime", "x265", "s2e3", "glass 1x05", "season 1 episode 3", "ozymandias", "by hand", "дом", "2019", "  ", "a", "sci-fi", "u", "named", "tide long"];
+const QUERIES = ["glass", "glass harbor", "shogun", "wal", "harbr", "comedy", "comedy 2019", "movies drama", "ana reyes", "ana", "tom okaf", "anime", "x265", "s2e3", "glass 1x05", "season 1 episode 3", "ozymandias", "by hand", "дом", "2019", "  ", "a", "sci-fi", "u", "named", "tide long", "lighthouse", "quiet", "way home"];
 const FILTERS = [{ quality: "4k" }, { quality: "1080", watched: "unwatched" }, { watched: "progress" }, { watched: "watched" }, { decade: 2010 }, { genre: "Drama" }, { subs: true }, { source: "saved" }, { source: "chat:film club", decade: 2010 }] as const;
-const featOf = (t: Title, i: Info) => {
-  const who = (p: { id?: number; name: string }) => (p.id !== undefined ? `#${p.id}` : p.name.toLowerCase());
-  return { genres: new Set(withAliases(i.genres)), coll: i.collection?.id, cast: new Set(i.cast.slice(0, 10).map(who)), makers: new Set((i.crew || []).filter((p) => /director|creator/i.test(p.job || "")).map(who)), year: t.year ?? i.year, cat: t.cat };
-};
 const known = titles.filter((t) => infoOf(t) && t.cat !== "unsorted");
-/** The same as `like` in src/recommend.ts, whose features come from a store. */
-const like = (t: Title, fresh: boolean) => known.filter((b) => b.id !== t.id && !(fresh && b.lastWatched)).map((b) => [b, similarity(featOf(t, infoOf(t)), featOf(b, infoOf(b)))] as [Title, number]).filter((x) => x[1] >= 0.9)
-  .map(([b, s]) => [b, b.videos.every((v) => v.progress && v.progress.d > 0 && (v.progress.t / v.progress.d > 0.92 || v.progress.d - v.progress.t < 30)) ? s * 0.7 : s] as [Title, number]).sort((x, y) => y[1] - x[1] || y[0].added - x[0].added).slice(0, 12).map(([b]) => b.id);
+/** What a hook of the web app answers, with the made-up titles and what TMDB says about them. */
+function asked<T>(hook: () => T): T {
+  let out!: T;
+  renderToString(createElement(() => { out = hook(); return null; }));
+  return out;
+}
+Object.assign(useTmdb.getInitialState(), { status: "ok", info: Object.fromEntries(titles.filter(infoOf).map((t) => [`movie:${t.id}`, infoOf(t)])), matches: Object.fromEntries(titles.filter(infoOf).map((t) => [t.id, { type: "movie", id: t.id }])) });
+(globalThis as { madeUpTitles?: Title[] }).madeUpTitles = titles;
+const feats = asked(() => useFeatures(titles));
+/** Every third episode has a name from TMDB. */
+const EPS = ["The Lighthouse", "Glass and Water", "Long Way Home", "A Quiet Tide"];
+const epNames: Record<string, string> = {};
+titles.forEach((t) => t.kind === "show" && t.videos.forEach((v, i) => { if (rnd(3) === 1) epNames[v.file.key] = one(EPS); }));
 const top = topTen(titles, now);
 const up = upcoming(titles.filter((t) => t.kind === "show" && infoOf(t)).map((t) => ({ ...infoOf(t), title: t })), today, "en-US");
 const allow = new Set(ids(titles).filter(() => !rnd(9))), block = new Set(ids(titles).filter(() => !rnd(9)));
@@ -171,21 +182,36 @@ const rows = {
   top: [ids(top.list), top.thisWeek], fresh: newEpisodes(titles, now).map((e) => [e.title.id, e.video.file.key, e.count]), movies: ids(recentMovies(titles)), unwatched: ids(unwatched(titles)),
   ago: [0, 1, 2, 9].map((d) => addedAgo(now - d * 86400000, now)), sources: sourcesOf(titles, (id) => `share ${id}`).map((s) => [s.id, s.label, ids(s.titles)]),
   filters: FILTERS.map((f) => [f, ids(applyFilters(titles, f, ctx))]), offered: opts,
-  found: QUERIES.map((q) => [q, searchTitles(titles, q, infoOf).map((h) => [h.title.id, h.why ?? null]), searchEpisodes(titles, q, () => undefined).map((h) => [h.title.id, h.video.file.key, h.name]), episodeQuery(q)]),
-  genres: libraryGenres(titles, infoOf), like: known.map((t) => [t.id, like(t, false), like(t, true)]),
+  found: QUERIES.map((q) => [q, searchTitles(titles, q, infoOf).map((h) => [h.title.id, h.why ?? null]), searchEpisodes(titles, q, (_, v) => epNames[v.file.key]).map((h) => [h.title.id, h.video.file.key, h.name]), episodeQuery(q)]),
+  genres: libraryGenres(titles, infoOf), like: known.map((t) => [t.id, ids(like(t, titles, feats, 12)), ids(like(t, titles, feats, 12, true)), ids(asked(() => useMoreLikeThis(t)))]), because: [1, 2, 5].map((n) => [n, asked(() => useBecauseYouWatched(titles, n)).map((r) => [r.seed.id, ids(r.list)])]), epNames,
   up: { out: up.out.map((e) => [e.title.id, e.when, e.days, e.have?.file.key ?? null, e.missing ?? null]), soon: up.soon.map((e) => [e.title.id, e.when, e.days]), returning: ids(up.returning) },
   when: [-40, -13, -5, -1, 0, 1, 3, 7, 200].map((d) => [day(d), whenLabel(day(d), today, "en-US"), daysBetween(today, day(d))]),
   each: titles.map((t) => { const i = infoOf(t); const m = missingEpisodes(t, i || {}, today); return [t.id, m.gaps.map((g) => [g.s, g.eps]), m.seasons, gapsText(m), seasonsText(m), factBits(t, i, runtimeOf, fmtDuration), qualityBadges(t.videos), crewGroups(i).map(([l, p]) => [l, p.map((x) => x.name)]),
     [6, 10, 13].map((age) => certOk(i?.certs, age as 6) ?? null), kidsMay(t, { allow, block, age: 10, matches: { [t.id]: { type: "movie", id: 1 } }, info: i ? { "movie:1": i } : {} }), listHash(keyOf(t)), [...new Set(keysOf(t).map(listHash))].sort(), t.videos.map(episodesIn)]; }),
   allow: [...allow], block: [...block], channel, dice, plays: (() => { let i = 0; const r = () => dice[i++]; const out = []; let at: { t: Title; v: Title["videos"][0] } | undefined; for (let k = 0; k < 25; k++) { at = pickNext(channel, titles, at, undefined, r)!; out.push([at.t.id, at.v.file.key]); } return out; })(),
 };
+/** Shows with gaps, one rule each: episodes here, and what TMDB says. */
+const eps = (s: number, ...n: number[]) => n.map((e) => `Tide Lines S${String(s).padStart(2, "0")}E${String(e).padStart(2, "0")}.mkv`);
+const aired = (s: number, e: number, ago: number) => ({ s, e, name: "", date: day(-ago) });
+const gapped = ([
+  ...[0, 3, 5, 7, 8, 30].map((ago) => [eps(1, 1, 2, 4), { eps: { 1: 8 }, last: aired(1, 6, ago) }]),
+  [[...eps(0, 1, 9), ...eps(1, 1, 3)], { eps: { 0: 3, 1: 3 }, status: "Ended" }],
+  [[...eps(1, 1, 3), "Tide Lines Season 1 bonus.mkv"], { eps: { 1: 5, 2: 4 }, status: "Ended" }],
+  [eps(1, 1, 9), { eps: { 1: 5 }, status: "Ended" }], [eps(3, 1), { eps: { 1: 5, 2: 5 }, status: "Ended" }], [eps(1, 1), { eps: { 1: 5 }, status: "Returning Series" }],
+  [eps(2, 2), { eps: { 1: 5, 2: 5, 3: 9, 4: 0 }, last: aired(3, 2, 40) }], [eps(1, 1), { eps: { 1: 5 }, last: aired(1, 7, 40) }], [eps(1, 1), { eps: { 1: 3, 2: 2 }, last: aired(0, 1, 40) }], [eps(1, 1), {}],
+] as [string[], Partial<Info>][]).map(([names, info]) => {
+  const list = names.map((n, i) => ({ key: `g${i}`, src: "main", name: n, size: 1, mime: "", category: "video", folder: "/TV Series/Tide Lines/Season 1", date: i, fav: false, tags: [], parts: [{ src: "main", id: i, meta: { v: 1, p: "/" } }], partCount: 1, missing: [] })) as unknown as CloudFile[];
+  const m = missingEpisodes(buildLibrary(list, {})[0], info, today);
+  return { files: list, info, got: [m.gaps.map((g) => [g.s, g.eps]), m.seasons, gapsText(m), seasonsText(m)] };
+});
 const doubles = ["S01E01E02", "S01E01-E03", "1x01-02", "S01E01-14", "S01E01 720p", "S01E01.E02", "s01e01&02", "S01E02", "S01E01-1080p"].map((n) => ({ n: `Show ${n}.mkv`, e: episodesIn({ episode: 1, file: { name: `Show ${n}.mkv` } } as never) }));
 
 // ---- Watch time.
 const log: WatchLog = { years: {} };
 const watched = Array.from({ length: 900 }, (_, i) => ({ id: `t${rnd(i < 400 ? 9 : 450)}`, name: "N", kind: one(["show", "show", "movie"]) as "show", ep: `e${rnd(6)}`, secs: 20 + rnd(1800), at: Date.UTC(2025, 9, 1) + i * 4_000_000 + rnd(9) * 60_000 }));
+watched.unshift({ id: "t0", name: "N", kind: "show", ep: "e1", secs: 30, at: Date.UTC(2023, 4, 5) }, { id: "t0", name: "N", kind: "show", ep: "e1", secs: 60, at: Date.UTC(2024, 4, 5) }, { id: "t0", name: "N", kind: "show", ep: "e1", secs: 59, at: Date.UTC(2024, 4, 9) });
 for (const w of watched) addTime(log, w);
-const year = { watched, log, years: yearsOf(log), of: [2024, 2025, 2026].map((y) => summarize(log, y)), long: [0, 59, 60, 2700, 3600, 12000, 359999, 360000, 4000000].map((s) => [s, howLong(s)]) };
+const year = { watched, log, years: yearsOf(log), of: [2023, 2024, 2025, 2026].map((y) => summarize(log, y)), long: [0, 59, 60, 2700, 3600, 12000, 359999, 360000, 4000000].map((s) => [s, howLong(s)]) };
 
 // ---- TMDB's search answers, made up, and sorting downloads with them.
 const result = (name: string): SearchResult => ({ id: 1 + rnd(90000), ...(rnd(2) ? { title: name } : { name }), ...(rnd(3) ? {} : { original_name: one(["葬送のフリーレン", "Der Hafen", name.toUpperCase()]) }), ...(rnd(6) ? { release_date: `${1995 + rnd(30)}-05-01` } : { first_air_date: "2016-02-02" }), genre_ids: one([[16], [18, 35], [], [16, 10759]]),
@@ -217,4 +243,4 @@ const sorting = { db, seasons: SEASONS, sorted, guesses, loose: loose.map((v) =>
   skipped: [[0, 0], [1, 0], [0, 1], [2, 1], [3, 4]].map(([a, b]) => [a, b, skippedText({ noGuess: a, needSeason: b })]), inbox: ["", "/", "/Downloads", "/downloads/x", "/Downloads2", "/Movies"].map((f) => [f, isInbox(f)]) };
 const small = { hash: ["", "a", "r:m:main:12", "s:shogun moon", "葬送🎬"].map((s) => [s, listHash(s)]), clean: ["Glass Harbor Season 2", "Up (2009)", "Series 3", "  a  b ", "S.W.A.T"].map((s) => [s, cleanQuery(s)]),
   recent: [["Dune", ["dune", "x"]], ["a", ["x"]], [" the  sea ", ["1", "2", "3", "4", "5", "6", "7", "8"]]].map(([q, l]) => [q, l, addRecent(l as string[], q as string)]), channel: [1, 2, 5].map((n) => [TITLES.slice(0, n), autoName(TITLES.slice(0, n).map((name) => ({ name }) as Title))]) };
-writeFileSync(process.argv[2], JSON.stringify({ thisYear, names: nameAnswers, sizes, subs, folders, order, libraries, lengths, rows, doubles, year, matches, sorting, small }) + "\n");
+writeFileSync(process.argv[2], JSON.stringify({ thisYear, gapped, names: nameAnswers, sizes, subs, folders, order, libraries, lengths, rows, doubles, year, matches, sorting, small }) + "\n");

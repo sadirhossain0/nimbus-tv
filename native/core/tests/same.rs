@@ -121,7 +121,7 @@ fn rows_and_lists_are_the_same() {
         let q = text(&x[0]);
         (q.into(), json!([x[1], x[2], x[3]]), json!([
             find::titles(&titles, q, info).iter().map(|(t, why)| json!([t.id, why])).collect::<Vec<_>>(),
-            find::episodes(&titles, q, |_, _| None, 12).iter().map(|(t, v, n)| json!([t.id, v.file.key, n])).collect::<Vec<_>>(),
+            find::episodes(&titles, q, |_, v| a["epNames"][&v.file.key].as_str().map(String::from), 12).iter().map(|(t, v, n)| json!([t.id, v.file.key, n])).collect::<Vec<_>>(),
             find::episode_query(q).map(|(s, e, r)| json!({ "season": s, "episode": e, "rest": r })),
         ]))
     }));
@@ -129,8 +129,9 @@ fn rows_and_lists_are_the_same() {
     let alike = find::Alike::new(&titles, info);
     all("like", list(&a["like"]).iter().map(|x| {
         let t = titles.iter().find(|t| t.id == x[0]).unwrap();
-        (t.id.clone(), json!([x[1], x[2]]), json!([ids(&alike.like(t, 12, false, |_| false)), ids(&alike.like(t, 12, true, |_| false))]))
+        (t.id.clone(), json!([x[1], x[2], x[3]]), json!([ids(&alike.like(t, 12, false, |_| false)), ids(&alike.like(t, 12, true, |_| false)), ids(&alike.more(t))]))
     }));
+    all("because", list(&a["because"]).iter().map(|x| (x[0].to_string(), x[1].clone(), json!(alike.because(x[0].as_u64().unwrap() as usize).iter().map(|(s, l)| json!([s.id, ids(l)])).collect::<Vec<_>>()))));
     let up = info::upcoming(titles.iter().filter(|t| t.kind == library::Kind::Show).filter_map(|t| Some((t, info(t)?))), today);
     one("coming up", &a["up"], json!({
         "out": up.out.iter().map(|e| json!([e.title.id, e.when, e.days, e.have.map(|v| &v.file.key), e.missing])).collect::<Vec<_>>(),
@@ -174,6 +175,10 @@ fn small_things_are_the_same() {
         let f: File = read(&json!({ "key": "k", "src": "main", "name": x["n"], "size": 1, "mime": "", "category": "video", "folder": "/TV Series", "date": 0, "fav": false, "tags": [], "parts": [{ "src": "main", "id": 1, "meta": { "md": { "e": 1 } } }], "partCount": 1, "missing": [] }));
         (x["n"].to_string(), x["e"].clone(), json!(info::episodes_in(&library::build(&[f], &HashMap::new(), &Options::default())[0].videos[0])))
     }));
+    all("missing", list(&a["gapped"]).iter().map(|x| {
+        let m = info::missing(&library::build(&read::<Vec<File>>(&x["files"]), &HashMap::new(), &Options::default())[0], &read(&x["info"]), text(&a["rows"]["today"]));
+        (json!([x["files"].as_array().unwrap().iter().map(|f| &f["name"]).collect::<Vec<_>>(), x["info"]]).to_string(), x["got"].clone(), json!([m.gaps, m.seasons, m.gaps_text(), m.seasons_text()]))
+    }));
     let s = &a["small"];
     all("hash", list(&s["hash"]).iter().map(|x| (x[0].to_string(), x[1].clone(), json!(lists::hash(text(&x[0]))))));
     all("query", list(&s["clean"]).iter().map(|x| (x[0].to_string(), x[1].clone(), json!(info::clean_query(text(&x[0]))))));
@@ -196,7 +201,7 @@ fn watch_time_adds_up_the_same() {
     assert!(same(&y["log"], &json!(log)), "the log differs");
     assert_eq!(read::<lists::WatchLog>(&y["log"]), log);
     assert_eq!(y["years"], json!(log.years()));
-    all("year", list(&y["of"]).iter().zip([2024, 2025, 2026]).map(|(want, n)| (n.to_string(), want.clone(), json!(log.summary(n)))));
+    all("year", list(&y["of"]).iter().zip([2023, 2024, 2025, 2026]).map(|(want, n)| (n.to_string(), want.clone(), json!(log.summary(n)))));
     all("how long", list(&y["long"]).iter().map(|x| (x[0].to_string(), x[1].clone(), json!(lists::how_long(x[0].as_i64().unwrap())))));
 }
 
