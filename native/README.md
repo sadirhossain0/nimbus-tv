@@ -21,5 +21,6 @@ cd native/core && cargo test
 - [x] Reading names, the library, versions, continue watching
 - [x] Home's rows, filters, search, "More like this", new and missing episodes, kids' ratings
 - [x] My List, channels, watch time, sorting downloads (the rules)
-- [ ] TMDB, profiles and saving any of it to Telegram
+- [x] TMDB, profiles, and saving all of it to Telegram
+- [x] Every screen's contents, sorting downloads, kids' profiles, channels: `core/tests/live.rs` goes through an evening with them on a made-up account
 - [ ] The apps

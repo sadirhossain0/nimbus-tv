@@ -1,0 +1,272 @@
+//! The whole engine on the made-up library, called the way the apps call it. One account at a time, so it's one long evening.
+#![cfg(feature = "demo")]
+use nimbus_tv_core::ffi::call;
+use serde_json::{json, Value};
+use std::time::{Duration, Instant};
+
+#[track_caller]
+fn ask(what: Value) -> Value {
+    let v: Value = serde_json::from_str(&call(&what.to_string())).unwrap();
+    assert!(v.get("error").is_none(), "{what}\n{v}");
+    v["ok"].clone()
+}
+fn no(what: Value) -> String {
+    serde_json::from_str::<Value>(&call(&what.to_string())).unwrap()["error"].as_str().unwrap_or("it worked").into()
+}
+#[track_caller]
+fn until(what: &str, f: impl Fn() -> bool) {
+    let from = Instant::now();
+    while !f() {
+        assert!(from.elapsed() < Duration::from_secs(40), "still waiting for {what}");
+        std::thread::sleep(Duration::from_millis(60));
+    }
+}
+fn list(v: &Value) -> Vec<Value> {
+    v.as_array().cloned().unwrap_or_default()
+}
+fn names(cards: &Value) -> Vec<String> {
+    list(cards).iter().map(|c| c["name"].as_str().unwrap_or_default().to_string()).collect()
+}
+fn home(pill: &str) -> Value {
+    ask(json!({ "call": "tvHome", "pill": pill }))
+}
+fn row(h: &Value, id: &str) -> Value {
+    list(&h["rows"]).into_iter().find(|r| r["id"] == id).unwrap_or(Value::Null)
+}
+fn browse(cat: &str) -> Vec<String> {
+    names(&ask(json!({ "call": "tvBrowse", "cat": cat, "sort": "name" }))["cards"])
+}
+fn id(cat: &str, name: &str) -> String {
+    list(&ask(json!({ "call": "tvBrowse", "cat": cat }))["cards"]).iter().find(|c| c["name"] == name).unwrap_or_else(|| panic!("no {name} in {cat}"))["id"].as_str().unwrap().into()
+}
+fn title(cat: &str, name: &str) -> Value {
+    ask(json!({ "call": "tvTitle", "id": id(cat, name) }))
+}
+fn start(at: &std::path::Path, saved: &str) {
+    ask(json!({ "call": "settings", "at": at.join("settings.json") }));
+    ask(json!({ "call": "start", "app": "tv", "device": "Test", "cache": at.join("cache"), "demo": true, "saved": saved }));
+    ask(json!({ "call": "ready" }));
+    ask(json!({ "call": "refresh" }));
+}
+
+#[test]
+fn an_evening() {
+    let at = std::env::temp_dir().join(format!("nimbustv-live-{}", std::process::id()));
+    std::fs::remove_dir_all(&at).ok();
+    assert_eq!(no(json!({ "call": "tvHome" })), "The app hasn't started yet.");
+    start(&at, "yes");
+
+    // Home, with what TMDB knows once it has answered.
+    until("info", || home("")["hero"]["overview"].is_string());
+    until("the download that files itself", || list(&row(&home(""), "unsorted")["cards"]).len() == 2);
+    let h = home("");
+    assert_eq!((h["state"].as_str(), h["hero"]["name"].as_str(), h["hero"]["kicker"].as_str()), (Some("ready"), Some("Harbor Lights"), Some("#1 in your library this week")));
+    assert_eq!(h["hero"]["play"]["label"], "Play S2:E2");
+    assert_eq!(names(&row(&h, "top")["cards"]).len(), 7, "those watched this week");
+    let going = row(&h, "continue");
+    assert_eq!(going["cards"][0]["name"], "Glass Harbor");
+    assert_eq!(going["cards"][0]["sub"], "5m left");
+    assert!((going["cards"][0]["progress"].as_f64().unwrap() - 204.0 / 480.0).abs() < 0.001, "{going}");
+    assert!(list(&going["cards"]).iter().any(|c| c["name"] == "Moon Courier" && c["sub"].as_str().unwrap().starts_with("Next: S1:E3 · ") && c["progress"].is_null()), "{going}");
+    assert_eq!(names(&row(&h, "mylist")["cards"]), ["Northbound", "Fox Letters"]);
+    assert_eq!(h["toSort"], "2 downloads to sort");
+    for r in ["movies", "series", "anime", "unwatched", "upcoming"] {
+        assert!(row(&h, r).is_object(), "no {r} in {}", list(&h["rows"]).iter().map(|r| r["id"].to_string()).collect::<String>());
+    }
+    let soon = row(&h, "upcoming");
+    assert!(soon["cards"][0]["sub"].as_str().unwrap().starts_with("S2:E4 · "), "{soon}");
+    assert!(soon["cards"][0]["sub"].as_str().unwrap().ends_with(" · In your library"), "{soon}");
+    // Pictures: the first one there is, on this device.
+    for from in [json!(["tmdb:w1280/nothing.jpg", "tmdb:w342/glass.jpg"]), h["hero"]["pictures"].clone()] {
+        let p = ask(json!({ "call": "tvPicture", "pictures": from }));
+        assert!(std::fs::metadata(p.as_str().unwrap()).unwrap().len() > 3000, "{p}");
+    }
+    assert_eq!(ask(json!({ "call": "tvPicture", "pictures": ["tmdb:w342/nothing.jpg", "nonsense"] })), Value::Null);
+
+    // Categories.
+    assert_eq!(browse("movies"), ["A Quiet Orbit", "Copper Valley", "Glass Harbor", "Lantern Road", "Night Shift", "Paper Planets", "The Long Tide", "The Long Tide Slack Water"]);
+    assert_eq!(browse("series"), ["Fern & Frost", "Harbor Lights", "Northbound"]);
+    assert_eq!(browse("anime"), ["Fox Letters", "Moon Courier"]);
+    let some = ask(json!({ "call": "tvBrowse", "cat": "movies", "filters": { "genre": "Family" } }));
+    assert_eq!((names(&some["cards"]), some["count"].as_str()), (vec!["Paper Planets".to_string()], Some("1 of 8 titles")));
+
+    // A movie.
+    let g = title("movies", "Glass Harbor");
+    assert_eq!(g["play"]["label"], "Resume");
+    assert_eq!((g["left"]["text"].as_str(), g["rating"].as_str()), (Some("5m left"), Some("7.9")));
+    assert_eq!((g["versions"]["title"].as_str(), list(&g["versions"]["list"]).len()), (Some("2 versions"), 2));
+    assert!(g["file"].is_null() && g["subtitles"] == true, "{g}");
+    assert!(names(&g["cast"]).contains(&"Mara Ellison".to_string()));
+    assert_eq!(g["trailer"]["url"], "https://www.youtube.com/watch?v=demo-trailer");
+    assert_eq!(g["remove"], "All 2 videos (every version), its artwork and subtitles are deleted from your Telegram. This can't be undone.");
+    let (label, by_hand) = (g["kids"]["label"].as_str(), g["kids"]["byHand"].as_bool());
+    assert_eq!((label, by_hand), (Some("Hidden from kids"), Some(false)));
+    let tide = title("movies", "The Long Tide");
+    assert_eq!((tide["collection"]["count"].as_str(), tide["watched"]["on"].as_bool()), (Some("2 of 3 in your library"), Some(true)));
+    let subs: Vec<Value> = list(&tide["collection"]["films"]).iter().map(|f| f["sub"].clone()).collect();
+    assert_eq!((&subs[0], &subs[1], subs[2].as_str().unwrap().starts_with("Coming ")), (&json!("You're here"), &json!("In your library"), true));
+    let c = ask(json!({ "call": "tvCollection", "id": tide["collection"]["id"] }));
+    assert_eq!(c["name"], "The Long Tide Collection");
+    assert_eq!(ask(json!({ "call": "tvCollections" }))["collections"][0]["sub"], "2 movies in your library");
+
+    // A show: the new episode came in from Downloads by itself.
+    let s = title("series", "Harbor Lights");
+    assert_eq!((s["season"].as_i64(), s["next"].as_str().unwrap().starts_with("Up next: S2:E2 · ")), (Some(2), true));
+    let eps = list(&s["episodes"]);
+    assert_eq!(eps.len(), 4);
+    assert_eq!((eps[0]["name"].as_str(), eps[0]["watched"].as_bool(), eps[1]["watched"].as_bool()), (Some("Low Tide"), Some(true), Some(false)));
+    assert!(s["airing"].as_str().unwrap().starts_with("Next episode: S2:E5"), "{}", s["airing"]);
+    assert_eq!(s["watched"]["label"], "Mark season 2 watched");
+    let first = ask(json!({ "call": "tvTitle", "id": s["id"], "season": 1 }));
+    assert_eq!((list(&first["episodes"]).len(), first["watched"]["label"].as_str()), (6, Some("Mark season 1 unwatched")));
+    assert_eq!(no(json!({ "call": "tvTitle", "id": "nothing" })), "This title isn't in your library any more.");
+    let missing = title("anime", "Moon Courier");
+    assert!(missing["missing"].as_str().unwrap().contains("11"), "{}", missing["missing"]);
+
+    // Watching: how far it got is there again, and reaches Telegram, so another device has it.
+    let shift = title("movies", "Night Shift");
+    let key = shift["play"]["key"].clone();
+    let p = ask(json!({ "call": "tvPlaying", "id": shift["id"], "key": key }));
+    assert_eq!((p["name"].as_str(), p["from"].as_f64(), p["next"].is_null()), (Some("Night Shift"), None, true));
+    let seen = ask(json!({ "call": "tvWait", "seen": 0 }));
+    ask(json!({ "call": "tvPosition", "key": key, "at": 112.0, "of": 480.0 }));
+    ask(json!({ "call": "tvPosition", "key": key, "at": 185.5, "of": 480.0, "done": true }));
+    assert_ne!(ask(json!({ "call": "tvWait", "seen": seen })), seen);
+    assert_eq!(ask(json!({ "call": "tvPlaying", "key": key }))["from"], 185.5);
+    assert_eq!(row(&home(""), "continue")["cards"][0]["name"], "Night Shift");
+    ask(json!({ "call": "tvWatched", "id": shift["id"], "key": key, "seconds": 90 }));
+    assert!(!list(&ask(json!({ "call": "tvTime" }))["years"]).is_empty());
+    let stored = |k: &Value| nimbus_core::ffi::client().ok().unwrap().every().into_iter().find(|f| *k == *f.key).and_then(|f| f.parts.first()?.meta.as_ref().map(|m| json!(m))).unwrap_or_default();
+    until("the place in Telegram", || stored(&key)["wp"][0] == 185.5);
+    ask(json!({ "call": "tvHide", "id": shift["id"], "on": true }));
+    assert_ne!(row(&home(""), "continue")["cards"][0]["name"], "Night Shift");
+    assert_eq!(title("movies", "Night Shift")["hidden"], true);
+    ask(json!({ "call": "tvHide", "id": shift["id"], "on": false }));
+    assert_eq!(row(&home(""), "continue")["cards"][0]["name"], "Night Shift");
+    // An episode knows the one after it.
+    let play = ask(json!({ "call": "tvPlaying", "id": s["id"], "key": eps[1]["key"] }));
+    assert_eq!((play["line"].as_str(), play["next"]["play"].clone()), (Some("S2:E2 · The Keeper"), eps[2]["key"].clone()));
+
+    // Marks and My List.
+    ask(json!({ "call": "tvMark", "id": s["id"], "keys": s["watched"]["keys"], "on": true }));
+    let s = ask(json!({ "call": "tvTitle", "id": s["id"], "season": 2 }));
+    assert_eq!((s["watched"]["label"].as_str(), s["watched"]["on"].as_bool()), (Some("Mark season 2 unwatched"), Some(true)));
+    ask(json!({ "call": "tvMark", "id": s["id"], "keys": [s["episodes"][3]["key"]], "on": false }));
+    assert_eq!(title("series", "Harbor Lights")["play"]["label"], "Play S2:E4");
+    ask(json!({ "call": "tvMyList", "id": shift["id"], "on": true }));
+    assert_eq!(names(&row(&home(""), "mylist")["cards"])[0], "Night Shift");
+    assert_eq!(title("movies", "Night Shift")["myList"], true);
+    ask(json!({ "call": "tvMyList", "id": shift["id"], "on": false }));
+    assert_eq!(title("movies", "Night Shift")["myList"], false);
+
+    // Search.
+    let r = ask(json!({ "call": "tvSearch", "query": "harbor" }));
+    assert!(names(&r["titles"]).contains(&"Glass Harbor".into()) && names(&r["titles"]).contains(&"Harbor Lights".into()), "{r}");
+    let r = ask(json!({ "call": "tvSearch", "query": "the keeper" }));
+    assert!(names(&r["episodes"]).iter().any(|n| n.ends_with(" · The Keeper")), "{r}");
+    let r = ask(json!({ "call": "tvSearch", "query": "yuki" }));
+    assert_eq!(names(&r["people"]), ["Yuki Tanabe"]);
+    let p = ask(json!({ "call": "tvPerson", "id": r["people"][0]["id"] }));
+    assert_eq!(p["facts"], "Acting · Born May 12, 1984 in Porto, Portugal");
+    assert!(names(&p["mine"]).contains(&"Paper Planets".into()) && names(&p["others"]) == ["The Winter Ferry"], "{p}");
+    ask(json!({ "call": "tvSearched", "query": "yuki" }));
+    let r = ask(json!({ "call": "tvSearch" }));
+    assert_eq!(r["recent"], json!(["yuki"]));
+    assert!(!list(&r["genres"]).is_empty());
+    ask(json!({ "call": "tvForgetSearch" }));
+    assert_eq!(ask(json!({ "call": "tvSearch" }))["recent"], json!([]));
+    let u = ask(json!({ "call": "tvUpcoming" }));
+    let parts: Vec<Value> = list(&u["parts"]).iter().map(|p| p["title"].clone()).collect();
+    assert_eq!(json!(parts), json!(["Out now", "Coming up", "Coming back", "Missing episodes"]), "{u}");
+
+    // The right info, chosen by hand.
+    let q = ask(json!({ "call": "tvFind", "id": shift["id"], "query": "copper" }));
+    assert_eq!(q[0]["name"], "Copper Valley");
+    ask(json!({ "call": "tvMatch", "id": shift["id"], "tmdb": q[0]["id"] }));
+    until("the other info", || title("movies", "Night Shift")["rating"] == "7.0");
+    ask(json!({ "call": "tvMatch", "id": shift["id"], "tmdb": null }));
+    assert_eq!(title("movies", "Night Shift")["findInfo"], "Find info");
+    ask(json!({ "call": "tvMatch", "id": shift["id"], "tmdb": 105 }));
+
+    // Channels.
+    let page = ask(json!({ "call": "tvChannels" }));
+    let two: Vec<Value> = list(&page["shows"]).iter().take(2).map(|s| s["show"].clone()).collect();
+    assert_eq!(no(json!({ "call": "tvChannelSave", "shows": [] })), "Pick at least one show.");
+    let page = ask(json!({ "call": "tvChannelSave", "name": "Rainy days", "shows": two }));
+    let ch = page["channels"][0].clone();
+    assert!(ch["name"] == "Rainy days" && ch["sub"].as_str().unwrap().starts_with("2 shows · "), "{ch}");
+    let a = ask(json!({ "call": "tvChannelNext", "id": ch["id"] }));
+    let b = ask(json!({ "call": "tvChannelNext", "id": ch["id"], "after": a["key"] }));
+    assert_ne!(a["key"], b["key"]);
+    assert_eq!(names(&row(&home(""), "channels")["cards"]), ["Rainy days"]);
+    assert!(list(&ask(json!({ "call": "tvChannelDelete", "id": ch["id"] }))["channels"]).is_empty());
+
+    // Which copy this device plays.
+    let other = list(&g["versions"]["list"]).into_iter().find(|v| v["here"] == false).unwrap();
+    ask(json!({ "call": "tvVersion", "slot": g["versions"]["slot"], "key": other["key"] }));
+    let g2 = title("movies", "Glass Harbor");
+    assert_eq!(g2["play"]["key"], other["key"]);
+    assert_eq!(g2["play"]["label"], "Resume", "the place belongs to every copy");
+    ask(json!({ "call": "tvRemoveCopy", "id": g2["id"], "key": g["play"]["key"] }));
+    let g3 = title("movies", "Glass Harbor");
+    assert!(g3["versions"].is_null() && g3["play"]["label"] == "Resume", "{g3}");
+
+    // Profiles: each their own place and list; kids see what's rated for them.
+    let p = ask(json!({ "call": "tvProfiles" }));
+    assert_eq!(names(&p["list"]), ["Alex", "Maya", "Kids"], "{p}");
+    let who = |n: usize| p["list"][n]["id"].clone();
+    assert!(no(json!({ "call": "tvProfile", "id": who(1), "pin": "0000" })).contains("PIN"), "{}", no(json!({ "call": "tvProfile", "id": who(1), "pin": "0000" })));
+    ask(json!({ "call": "tvProfile", "id": who(1), "pin": "1234" }));
+    assert!(row(&home(""), "continue").is_null() && row(&home(""), "mylist").is_null());
+    ask(json!({ "call": "tvPosition", "key": key, "at": 300.0, "of": 480.0, "done": true }));
+    until("Maya's place in Telegram, beside Alex's", || stored(&key).to_string().contains("300") && stored(&key)["wp"][0] == 185.5);
+    ask(json!({ "call": "tvProfile", "id": who(2) }));
+    assert_eq!((browse("movies"), browse("series")), (vec!["A Quiet Orbit".to_string(), "Paper Planets".into()], vec!["Fern & Frost".to_string(), "Northbound".into()]));
+    let k = title("movies", "Paper Planets");
+    assert!(k["remove"].is_null() && k["kids"].is_null() && k["findInfo"].is_null() && list(&k["cast"]).is_empty(), "{k}");
+    assert!(home("")["toSort"].is_null());
+    ask(json!({ "call": "tvProfile", "id": who(0) }));
+    assert_eq!(ask(json!({ "call": "tvPlaying", "key": key }))["from"], 185.5, "Alex's own place");
+    ask(json!({ "call": "tvKids", "id": shift["id"], "may": true }));
+    assert_eq!(title("movies", "Night Shift")["kids"]["why"], "Allowed by hand");
+    ask(json!({ "call": "tvProfile", "id": who(2) }));
+    assert_eq!(browse("movies"), ["A Quiet Orbit", "Night Shift", "Paper Planets"]);
+    ask(json!({ "call": "tvProfile", "id": who(0) }));
+    ask(json!({ "call": "tvProfileSave", "name": "Guest", "avatar": 3 }));
+    assert_eq!(names(&ask(json!({ "call": "tvProfiles" }))["list"]), ["Alex", "Maya", "Kids", "Guest"]);
+    let guest = ask(json!({ "call": "tvProfiles" }))["list"][3]["id"].clone();
+    ask(json!({ "call": "tvProfileDelete", "id": guest }));
+
+    // Sorting downloads, and taking it back.
+    ask(json!({ "call": "tvSortNow" }));
+    until("a guess", || list(&ask(json!({ "call": "tvSort" }))["groups"]).len() == 2);
+    let page = ask(json!({ "call": "tvSort" }));
+    let one = list(&page["groups"]).into_iter().find(|g| g["title"].as_str().unwrap_or_default().contains("Sea Glass")).unwrap_or_else(|| panic!("{page}"));
+    ask(json!({ "call": "tvSortFile", "keys": one["keys"], "cat": "movies" }));
+    until("the move", || browse("movies").iter().any(|n| n == "Sea Glass Summer"));
+    until("the batch", || ask(json!({ "call": "tvSort" }))["batch"]["running"] == false);
+    assert_eq!(ask(json!({ "call": "tvSort" }))["batch"]["text"], "Filed 1 of 1");
+    ask(json!({ "call": "tvSortUndo" }));
+    until("the way back", || !browse("movies").iter().any(|n| n == "Sea Glass Summer"));
+    ask(json!({ "call": "tvSortClose" }));
+
+    // Moved and removed.
+    ask(json!({ "call": "tvMove", "id": id("anime", "Fox Letters"), "to": "series" }));
+    assert!(browse("series").contains(&"Fox Letters".into()));
+    ask(json!({ "call": "tvRemove", "id": id("movies", "Copper Valley") }));
+    assert!(!browse("movies").contains(&"Copper Valley".into()));
+
+    // The look.
+    ask(json!({ "call": "tvSettings", "set": { "layout": "pills" } }));
+    let h = home("kids");
+    assert_eq!(names(&h["pills"]), ["All", "Movies", "Shows", "Anime", "Kids", "Unwatched"]);
+    assert!(names(&row(&h, "movies")["cards"]) == ["A Quiet Orbit", "Night Shift", "Paper Planets"], "{h}");
+    ask(json!({ "call": "tvSettings", "set": { "layout": "sidebar" } }));
+    assert!(home("")["hero"].is_null());
+
+    // Signing out leaves nothing of this account behind.
+    ask(json!({ "call": "signOut" }));
+    assert_eq!(no(json!({ "call": "tvHome" })), "The app hasn't started yet.");
+    assert!(std::fs::read_dir(at.join("cache").join("tv")).map_or(true, |mut d| d.next().is_none()));
+    std::fs::remove_dir_all(&at).ok();
+}

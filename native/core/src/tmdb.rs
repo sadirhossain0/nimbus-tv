@@ -22,11 +22,17 @@ pub const OFF: &str = "nimbustv-tmdb-off";
 pub trait Net: Send + Sync {
     /// The answer's status and text. None: no connection.
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> Option<(u16, String)>;
+    fn picture(&self, _url: &str) -> Option<Vec<u8>> {
+        None
+    }
 }
 pub struct Web;
 impl Net for Web {
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> Option<(u16, String)> {
         nimbus_core::web::ask("GET", url, headers, None)
+    }
+    fn picture(&self, url: &str) -> Option<Vec<u8>> {
+        nimbus_core::web::fetch(url)
     }
 }
 
@@ -277,6 +283,10 @@ impl Tmdb {
             }
             n => Err(Trouble::Refused(n)),
         }
+    }
+    /// A poster, a scene or a face: "w342/abc.jpg".
+    pub fn picture(&self, path: &str) -> Option<Vec<u8>> {
+        self.net.picture(&format!("https://image.tmdb.org/t/p/{path}"))
     }
     /// Whether TMDB accepts the key.
     pub fn check(&self) -> bool {

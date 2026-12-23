@@ -12,10 +12,13 @@ crate-type = ["lib", "cdylib", "staticlib"]
 [features]
 # A made-up library that works without Telegram, for tests and screenshots. Never in what people install.
 demo = ["nimbus-core/demo"]
+# The bridge for Kotlin (Android).
+jni = ["dep:jni"]
 
 [dependencies]
 nimbus-core = { path = "../../nimbus/native/core" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+jni = { version = "0.21", default-features = false, optional = true }
 regex = "1"
 sha2 = "0.10"
 serde = { version = "1", features = ["derive", "rc"] }

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 /// One small file for each name. One that can't be written is only lost with the app; one that can't be read isn't there.
+#[derive(Clone)]
 pub struct Store(PathBuf);
 
 impl Store {
