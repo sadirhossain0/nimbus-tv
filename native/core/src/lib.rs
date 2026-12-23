@@ -8,5 +8,8 @@ pub mod js;
 pub mod library;
 pub mod lists;
 pub mod names;
+pub mod people;
 pub mod sort;
+pub mod store;
+pub mod tmdb;
 pub mod versions;
