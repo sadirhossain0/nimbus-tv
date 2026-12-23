@@ -1,0 +1,33 @@
+# The engine of the native Nimbus TV apps (native/core), compared with the web app's own rules. Nothing here is released.
+name: Native engine
+
+on:
+  pull_request:
+    paths: ["native/**", "src/**", "scripts/release-names.mjs", "nimbus", ".github/workflows/native.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push replaces the checks of the one before.
+concurrency:
+  group: native-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The answers as the web app gives them today, so the two can't drift apart.
+      - run: node native/same/make.mjs
+      - name: Engine tests
+        working-directory: native/core
+        run: cargo test --locked --features demo

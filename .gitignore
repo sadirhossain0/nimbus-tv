@@ -21,3 +21,6 @@ webos/out/
 
 # Screenshots from scripts/check-screens.mjs
 screens/
+
+# Native apps
+native/core/target/

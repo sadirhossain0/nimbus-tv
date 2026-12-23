@@ -1,0 +1,25 @@
+# Nimbus TV as native apps
+
+The same apps written for each system: Kotlin (Android and Android TV), Swift (Mac), C# (Windows) and Rust with GTK (Linux). LG TVs and the website stay web apps. The current apps stay until a native one does the same things and keeps your data.
+
+They share one engine:
+
+- `nimbus/native/core`: everything all Nimbus apps have in common (signing in to Telegram, the file list, playing, offline copies…).
+- `native/core`: what Nimbus TV adds (movies and shows, watch progress, search, sorting downloads, TMDB).
+
+## The same answers
+
+Watch progress, My List and more are kept under ids made from file names. If a native app read a name differently, those would seem lost. So `native/same/make.ts` runs the web app's own code on many names and made-up libraries and writes the answers to `core/tests/same.json`, and `core/tests/same.rs` compares. After changing one of those rules in `src/`:
+
+```
+node native/same/make.mjs
+cd native/core && cargo test
+```
+
+## What's there
+
+- [x] Reading names, the library, versions, continue watching
+- [x] Home's rows, filters, search, "More like this", new and missing episodes, kids' ratings
+- [x] My List, channels, watch time, sorting downloads (the rules)
+- [ ] TMDB, profiles and saving any of it to Telegram
+- [ ] The apps

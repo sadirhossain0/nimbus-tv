@@ -1,0 +1,30 @@
+# The engine of the native Nimbus TV apps: the library, its rules and TMDB, on top of the engine all Nimbus apps share.
+[package]
+name = "nimbus-tv-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "nimbus_tv_core"
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[features]
+# A made-up library that works without Telegram, for tests and screenshots. Never in what people install.
+demo = ["nimbus-core/demo"]
+
+[dependencies]
+nimbus-core = { path = "../../nimbus/native/core" }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+regex = "1"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+unicode-normalization = "0.1"
+
+# The shared engine derives passwords and draws pictures: very slow without optimization.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"
