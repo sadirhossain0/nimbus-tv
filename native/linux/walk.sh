@@ -65,8 +65,8 @@ grep '"title":"Glass Harbor"' "$OUT/told-$PART.txt" >/dev/null || fail "the phon
 send '{"t":"key","k":"Escape"}'; at "Glass Harbor"; send '{"t":"home"}'; at "Home"
 elif [ $PART = 6 ]; then
 # Watching together: started from a film's page; a made-up friend comes in, pauses and plays, and the film follows.
-key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; sleep 1; key Return; sleep 4; shot 60-alone 0; xdotool mousemove 640 400; sleep 0.5; click 1136 682; shot 60b-menu 1; key Escape
-click 1136 682; sleep 1.5; key Up Return; shot 61-start 2; key Tab Return; shot 62-link 2; sleep 4; shot 63-together 0; sleep 8; shot 64-paused 0; sleep 6; key Escape; shot 65-goes-on 0; key space; shot 65b-stopped 1; key Escape; at "Glass Harbor"; shot 66-bar 2
+key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; sleep 1; key Return; sleep 4; shot 60-alone 0; xdotool mousemove 640 400; sleep 0.5; click 1136 682; shot 60b-menu 1
+key Up Return; shot 61-start 2; key Tab Return; shot 62-link 2; sleep 4; shot 63-together 0; sleep 8; shot 64-paused 0; sleep 6; key Escape; shot 65-goes-on 0; key space; shot 65b-stopped 1; key Escape; at "Glass Harbor"; shot 66-bar 2
 key ctrl+comma; at "Settings"; sleep 1; for _ in $(seq 14); do key Down; done; shot 67-settings; key Return; at "Watch together"; shot 68-page 2; [ -n "$(find "$HOME_DIR" -name "nimbustv-party.json")" ] || fail "the party is gone"; key Tab Tab Return; sleep 1; click 714 411; sleep 1; shot 69-ended 2; [ -z "$(find "$HOME_DIR" -name "nimbustv-party.json")" ] || fail "the party goes on"
 # Sharing: a section and a film for a friend, and the friend's library here.
 key Escape; at "Settings"; sleep 1; key Down Return; at "Share your library"; sleep 1; key Return; at "New share"; sleep 1; shot 70-new-share 1
