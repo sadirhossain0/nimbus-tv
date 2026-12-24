@@ -42,6 +42,8 @@ downto() { for _ in $(seq 40); do [ -n "$(where "$1" focused)" ] && return; adb 
 phone() { local A; A=$(adb exec-out cat /sdcard/ui.xml | grep -o 'http://[0-9.]*:[0-9]*/[A-Za-z0-9_-]*' | head -1); [ -n "$A" ] || fail "there's no address for the phone"; adb forward tcp:18679 "tcp:$(echo "$A" | cut -d: -f3 | cut -d/ -f1)" >/dev/null; PHONE="http://127.0.0.1:18679/${A##*/}/cmd"; }
 send() { curl -sf --max-time 10 -d "$1" "$PHONE" >/dev/null || fail "the phone isn't heard"; sleep 1; }
 key() { for K in "$@"; do adb shell input keyevent "$K"; sleep 0.6; done; }
+# The same, and says where the remote is after each: it went somewhere else here before.
+told() { for K in "$@"; do key "$K"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true; echo "$K: $(adb exec-out cat /sdcard/ui.xml | grep -o '<node[^>]*focused="true"[^>]*>' | grep -o 'content-desc="[^"]*"\|bounds="[^"]*"' | tr '\n' ' ')"; done; }
 type() { adb shell input text "$1"; }
 
 adb install -r "$1" >/dev/null
@@ -64,7 +66,7 @@ if [ -n "$TV" ]; then
   # Home: it starts at Play, down goes to the cards, and back up again.
   on "Play"; shot 3-home 3
   key DPAD_DOWN; shot 4-row; key DPAD_RIGHT DPAD_RIGHT DPAD_DOWN DPAD_DOWN; shot 5-rows
-  key DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT; on "Home"; shot 6-bar
+  told DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT; on "Home"; shot 6-bar
   key DPAD_RIGHT DPAD_CENTER; see "Newest first"; shot 7-movies 2
   # The first film: its page, playing, jumping, and back to where the remote was.
   key DPAD_DOWN DPAD_DOWN DPAD_DOWN; shot 8-card; key DPAD_CENTER; see "Add to My List"; on "Play"; shot 9-title 2
@@ -105,7 +107,8 @@ else
   # Kept on this phone, and the page with what's here.
   tap "Download|"; see "Downloaded"; shot 13b-kept; key BACK; see "Movies & shows"; key BACK; see "Newest first"; tap "Downloads|"; see "How it downloads"; shot 13c-downloads 2; key BACK; see "Newest first"
   # The quick look plays it by itself, and leaves the page as it was.
-  down "Glass Harbor"; tap "Resume|"; see "Back 10 seconds"; key BACK; see "Newest first"
+  # (From My List: the movies are still filtered to what isn't started.)
+  tap "My List|"; down "Glass Harbor"; tap "Resume|"; see "Back 10 seconds"; key BACK; see "Glass Harbor"
   tap "Shows|"; see "TV Series"; tap "Harbor Lights"; tap "Episodes & info"; see "Up next"; shot 14-show 2
   adb shell input swipe 150 500 150 150 500; shot 15-episodes 2
   # An intro is skipped, and the sleep timer is on.

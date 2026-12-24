@@ -147,13 +147,19 @@ struct Dots: View {
     let rows: [String]
     var size: CGFloat = 210
     var body: some View {
-        Canvas { c, size in
-            guard !rows.isEmpty else { return }
-            // Whole dots, so there are no thin lines between them.
-            let one = floor(size.width / CGFloat(rows.count)), left = (size.width - one * CGFloat(rows.count)) / 2
-            for (y, r) in rows.enumerated() { for (x, d) in r.enumerated() where d == "1" { c.fill(Path(CGRect(x: left + CGFloat(x) * one, y: left + CGFloat(y) * one, width: one, height: one)), with: .color(.black)) } }
-        }
+        // A plain picture: SwiftUI's Canvas needs a graphics chip, which not every Mac this runs on has (virtual ones).
+        Image(nsImage: picture).interpolation(.none)
         .frame(width: size, height: size).padding(16).background(.white, in: RoundedRectangle(cornerRadius: 16)).accessibilityElement().accessibilityLabel("QR code")
+    }
+    private var picture: NSImage {
+        NSImage(size: NSSize(width: size, height: size), flipped: true) { all in
+            guard !rows.isEmpty else { return true }
+            // Whole dots, so there are no thin lines between them.
+            let one = (all.width / CGFloat(rows.count)).rounded(.down), left = ((all.width - one * CGFloat(rows.count)) / 2).rounded(.down)
+            NSColor.black.setFill()
+            for (y, r) in rows.enumerated() { for (x, d) in r.enumerated() where d == "1" { NSRect(x: left + CGFloat(x) * one, y: left + CGFloat(y) * one, width: one, height: one).fill() } }
+            return true
+        }
     }
 }
 private struct Who: View {
