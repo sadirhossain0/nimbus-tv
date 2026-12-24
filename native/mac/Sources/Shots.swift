@@ -140,7 +140,7 @@ enum Shots {
         model.film.close()
         await until("the channel doesn't close") { !model.film.on }
         // An episode from this Mac: a copy of a made-up one, named the way they are.
-        if let key = Told(try? await Engine.ask("tvTitle", ["id": "series:s:northbound"]))?.list("episodes").first?.str("key"), let from = Told(try? await Engine.ask("stream", ["key": key]))?.str("url"), let at = URL(string: from), let data = try? await URLSession.shared.data(from: at).0 {
+        if let key = Told(try? await Engine.ask("tvTitle", ["id": "series:s:northbound"]))?.list("episodes").first?.str("key"), let from = Told(try? await Engine.ask("stream", ["key": key]))?.str("url"), let link = URL(string: from), let data = try? await URLSession.shared.data(from: link).0 {
             let pick = FileManager.default.temporaryDirectory.appendingPathComponent("Paper.Lanterns.S01E01.The.Long.Way.mp4")
             try? data.write(to: pick)
             model.visit("tvAddPage")
