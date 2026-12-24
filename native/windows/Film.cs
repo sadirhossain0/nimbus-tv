@@ -150,7 +150,10 @@ public sealed class FilmPage : Grid
         subs.Visibility = known.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         counted = DateTime.UtcNow;
         Put(made, s.Str("url"), start && at == null ? 0 : n.Num("from") ?? 0);
-        if (known.Count > 0) await Read(known[0].Key);
+        // The languages they had for this show before, or the last ones.
+        var speaks = n["speaks"];
+        if (sounds.Length > 1 && speaks.Str("audio") is { Length: > 0 } a && Array.FindIndex(sounds, x => x.Equals(a, StringComparison.OrdinalIgnoreCase)) is > 0 and var other) await ui.Guarded(() => Hear(other));
+        if (mine == turn && speaks.All("subs").Select(w => known.FindIndex(k => k.Name == (string)w!)).FirstOrDefault(x => x >= 0, -1) is >= 0 and var first) await Read(known[first].Key);
     }
     private void Put(JsonNode? made, string url, double from)
     {
@@ -456,7 +459,7 @@ public sealed class FilmPage : Grid
         }
         menu.IsOpen = true;
     }
-    private void PickSubtitles() => Pick(subs, known.Prepend(("", "Off")).Select(k => (k.Item2, k.Item1 == using_, (Action)(async () => await Read(k.Item1)))));
+    private void PickSubtitles() => Pick(subs, known.Prepend(("", "Off")).Select(k => (k.Item2, k.Item1 == using_, (Action)(async () => { Speaks(new { id = now?["id"], sub = k.Item1 == "" ? "" : k.Item2 }); await Read(k.Item1); }))));
     private async Task Read(string which)
     {
         var mine = turn;
@@ -469,7 +472,8 @@ public sealed class FilmPage : Grid
         }
         catch (Problem) { if (mine == turn) using_ = ""; }
     }
-    private void PickSound() => Pick(tracks, sounds.Select((s, n) => (s, n == heard, (Action)(async () => await ui.Guarded(() => Hear(n))))));
+    private void Speaks(object what) { if (now != null) Quietly("tvSpeaks", what); }
+    private void PickSound() => Pick(tracks, sounds.Select((s, n) => (s, n == heard, (Action)(async () => { Speaks(new { id = now?["id"], audio = s }); await ui.Guarded(() => Hear(n)); }))));
     /// <summary>Another sound track of a converted film: made anew from where it is.</summary>
     private async Task Hear(int n)
     {

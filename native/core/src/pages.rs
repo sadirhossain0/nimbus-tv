@@ -570,7 +570,7 @@ impl Tv {
         // Nothing comes after it: something like it, then.
         let like = if on.is_none() && after.is_none() { let a = Alike::new(&titles, |t| known.info(t)); a.like(t, 1, true, |_| false).first().map(|t| lib.plays(t, next_up(t).0, info_line(t, known.info(t)))) } else { None };
         Ok(json!({
-            "channel": on, "id": t.id, "key": v.file.key, "name": t.name, "line": line(v), "show": t.kind == Kind::Show, "from": at.or(from), "dozed": dozed, "like": like, "length": v.runtime(), "pictures": pictures(t, None, i, true), "poster": poster(i, "w500"),
+            "channel": on, "id": t.id, "key": v.file.key, "name": t.name, "line": line(v), "show": t.kind == Kind::Show, "from": at.or(from), "dozed": dozed, "like": like, "speaks": self.languages(&t.id), "length": v.runtime(), "pictures": pictures(t, None, i, true), "poster": poster(i, "w500"),
             "subtitles": v.sidecars.iter().map(|s| json!({ "key": s.file.key, "language": s.language })).collect::<Vec<_>>(),
             "sheets": v.art.trick.iter().map(|f| &f.key).collect::<Vec<_>>(),
             "next": if on.is_some() { json!(random_one.map(|(t, n)| { let mut c = lib.plays(t, n, format!("{}{}", if n.episode.is_some() { format!("{} · ", n.label()) } else { String::new() }, n.name)); c["name"] = json!(t.name); c["progress"] = Value::Null; c })) }

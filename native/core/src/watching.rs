@@ -111,6 +111,34 @@ impl Tv {
         if let Some(a) = &mut lock(&self.watching).awake { a.when -= minutes * 60_000 }
     }
 }
+/// The most shows whose languages are remembered.
+const SHOWS: usize = 300;
+impl Tv {
+    /// What somebody picked for this show before, on this device. `subs`: the subtitle languages to look for, the best first;
+    /// none when they want none. `audio`: a sound track's language, or its name.
+    pub fn languages(&self, id: &str) -> Value {
+        let mine = self.device.get::<Value>("nimbustv-show-langs").map_or(Value::Null, |mut all| all[id].take());
+        let last = self.device.get::<String>("nimbustv-sub-lang");
+        let subs: Vec<String> = if mine["sub"] == "" { vec![] } else { mine["sub"].as_str().map(String::from).into_iter().chain(last).collect() };
+        json!({ "subs": subs, "audio": mine["audio"] })
+    }
+    /// They picked one. `sub`: "" for none.
+    pub fn speaks(&self, id: &str, sub: Option<String>, audio: Option<String>) {
+        let mut all = self.device.get::<serde_json::Map<String, Value>>("nimbustv-show-langs").unwrap_or_default();
+        let mine = all.entry(id).or_insert_with(|| json!({}));
+        mine["at"] = json!(now());
+        if let Some(a) = audio { mine["audio"] = json!(a) }
+        if let Some(s) = sub {
+            if s.is_empty() { self.device.remove("nimbustv-sub-lang") } else { self.device.set("nimbustv-sub-lang", &s) }
+            mine["sub"] = json!(s);
+        }
+        while all.len() > SHOWS {
+            let Some(oldest) = all.iter().min_by_key(|(_, v)| v["at"].as_i64()).map(|(k, _)| k.clone()) else { break };
+            all.remove(&oldest);
+        }
+        self.device.set("nimbustv-show-langs", &all);
+    }
+}
 /// The place, and how to say it: "S1:E3 · 12:30", or only the time in the video that's open.
 fn place(titles: &[Title], d: &Doze, title: &str, key: &str) -> Value {
     let Some((t, v)) = titles.iter().filter(|t| t.ids().any(|i| i == d.spot.title_id)).find_map(|t| t.find(&d.spot.key).map(|x| (t, x.1))) else { return Value::Null };

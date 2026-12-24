@@ -54,7 +54,7 @@ fun clock(seconds: Double): String {
 
 /** One video being played, from the address the engine gives. */
 @OptIn(UnstableApi::class)
-class Deck(app: Application, url: String, name: String, line: String, private val from: Double, speed: Float, private val ended: () -> Unit) : Player.Listener {
+class Deck(app: Application, url: String, name: String, line: String, private val from: Double, speed: Float, private var want: String, private val picked: (String) -> Unit, private val ended: () -> Unit) : Player.Listener {
     val player: ExoPlayer = ExoPlayer.Builder(app)
         // Stops for calls and other apps' sound, and when the headphones are pulled out.
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -102,10 +102,22 @@ class Deck(app: Application, url: String, name: String, line: String, private va
         fun cannot(kind: Int) = t.containsType(kind) && !t.isTypeSupported(kind)
         if (cannot(C.TRACK_TYPE_VIDEO)) { trouble = "This device can't show this kind of video."; player.pause() }
         silent = cannot(C.TRACK_TYPE_AUDIO)
-        sounds = t.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }.mapIndexed { n, g ->
+        val all = t.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }
+        fun lang(g: Tracks.Group) = g.getTrackFormat(0).language?.takeIf { it != "und" } ?: ""
+        val acts = mutableListOf<Triple<String, String, () -> Unit>>()
+        sounds = all.mapIndexed { n, g ->
             val f = g.getTrackFormat(0)
             val name = f.label ?: f.language?.takeIf { it != "und" }?.let { java.util.Locale.forLanguageTag(it).displayLanguage } ?: "Track ${n + 1}"
-            Triple(name, g.isSelected) { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build() }
+            val hear = { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build() }
+            acts += Triple(name, lang(g), hear)
+            // Its language is remembered, as names change between episodes; its name when another track shares that.
+            Triple(name, g.isSelected) { hear(); picked(lang(g).takeIf { l -> l != "" && all.count { lang(it) == l } == 1 } ?: name) }
+        }
+        // The one they had for this show before.
+        if (want != "" && all.isNotEmpty()) {
+            val w = want
+            want = ""
+            (acts.firstOrNull { it.first.equals(w, true) } ?: acts.firstOrNull { it.second.equals(w, true) })?.third?.invoke()
         }
     }
     override fun onPlayerError(e: PlaybackException) {
@@ -178,9 +190,10 @@ class Film(private val app: Application, private val m: Model) {
                 now = n
                 dozed = n.obj("dozed")
                 known = n.all("subtitles").map { it.str("key") to it.str("language").ifEmpty { "Subtitles" } } + s.all("subtitles").filter { x -> x.yes("fits") && n.all("subtitles").none { it.str("key") == x.str("key") } }.map { it.str("key") to it.str("name") }
-                deck = Deck(app, s.str("url"), n.str("name"), listOf(n.str("line"), n.str("channel")).filter { it != "" }.joinToString(" · "), if (start && at == null) 0.0 else n.num("from") ?: 0.0, speed, ::ended)
+                deck = Deck(app, s.str("url"), n.str("name"), listOf(n.str("line"), n.str("channel")).filter { it != "" }.joinToString(" · "), if (start && at == null) 0.0 else n.num("from") ?: 0.0, speed, n.obj("speaks").str("audio"), { speaks("audio" to it) }, ::ended)
                 tick(mine)
-                known.firstOrNull()?.let { read(it.first) }
+                // The language they had for this show before, or the last one.
+                n.obj("speaks").words("subs").firstNotNullOfOrNull { w -> known.firstOrNull { it.second == w } }?.let { read(it.first) }
             } catch (e: Engine.Problem) {
                 if (mine != turn) return@later
                 if (e.signedOut) { close(); m.guarded { throw e } } else trouble = e.message
@@ -342,6 +355,8 @@ class Film(private val app: Application, private val m: Model) {
         if (m.guarded { Engine.ask(call, "key" to key, *fields) }) { mark = null; looking = false; m.said = words }
     }
     fun fast(r: Float) { speed = r; deck?.player?.setPlaybackSpeed(r); m.later { runCatching { Engine.ask("settings", "set" to JSONObject().put("speed", r.toDouble())) } } }
+    /** What they picked, for the next time. */
+    fun speaks(what: Pair<String, Any?>) { val id = now.str("id"); if (id != "") m.later { runCatching { Engine.ask("tvSpeaks", "id" to id, what) } } }
     fun read(which: String) {
         using = which; lines = emptyList()
         if (which == "") return
@@ -453,7 +468,7 @@ fun FilmView(f: Film, tiny: Boolean) {
                             if (f.now.obj("next") != null) Round("next", "next", "Next episode", bare = true) { f.next() }
                             Text(if (d.silent) "This device can't play this video's sound." else "", Modifier.weight(1f), Dim, 12.sp, textAlign = TextAlign.Center)
                             Pick("sound", d.sounds.size > 1, menu, { menu = it }, "Sound", d.sounds)
-                            Pick("subs", f.known.isNotEmpty(), menu, { menu = it }, "Subtitles", (listOf("" to "Off") + f.known).map { (k, w) -> Triple(w, k == f.using) { f.read(k) } })
+                            Pick("subs", f.known.isNotEmpty(), menu, { menu = it }, "Subtitles", (listOf("" to "Off") + f.known).map { (k, w) -> Triple(w, k == f.using) { f.speaks("sub" to if (k == "") "" else w); f.read(k) } })
                             if (f.sleep != null || f.sleepEnd) Words(if (f.sleepEnd) "At the end" else "${((f.sleep!! - System.currentTimeMillis()).coerceAtLeast(0) + 59_999) / 60_000} min", 12.sp, FontWeight.Bold)
                             Pick("moon", true, menu, { menu = it }, "Sleep timer", listOf(Triple("Off", f.sleep == null && !f.sleepEnd) { f.sleepFor(null) })
                                 + listOf(15, 30, 45, 60, 90).map { n -> Triple(if (n < 60) "$n minutes" else if (n == 60) "1 hour" else "1 hour ${n - 60} minutes", false) { f.sleepFor(n) } }

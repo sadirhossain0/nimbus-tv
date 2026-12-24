@@ -95,6 +95,9 @@ pub struct Tv {
 impl Tv {
     /// `demo`: with the made-up library's own answers in place of TMDB's.
     pub fn new(cache: &Path, device: Store, demo: bool) -> Arc<Tv> {
+        // Someone who had subtitles on the last time.
+        #[cfg(feature = "demo")]
+        if demo && device.get::<String>("nimbustv-sub-lang").is_none() { device.set("nimbustv-sub-lang", &"English") }
         let kept = Store::new(&cache.join("tv"));
         let active = kept.get("nimbustv-profile").unwrap_or_else(|| MAIN.to_string());
         let latest: Positions = kept.get(&positions_name(&active)).unwrap_or_default();

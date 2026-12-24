@@ -150,7 +150,10 @@ final class Film: ObservableObject {
                 known = n.list("subtitles").map { ($0.str("key"), $0.str("language").isEmpty ? "Subtitles" : $0.str("language")) }
                 for x in s.list("subtitles") where x.yes("fits") && !known.contains(where: { $0.key == x.str("key") }) { known.append((x.str("key"), x.str("name"))) }
                 put(made, s.str("url"), start && at == nil ? 0 : n.num("from") ?? 0)
-                if let first = known.first { await read(first.key) }
+                // The languages they had for this show before, or the last ones.
+                let speaks = n.sub("speaks") ?? Told()
+                if let other = sounds.firstIndex(where: { $0.lowercased() == speaks.str("audio").lowercased() }), other > 0 { hear(other) }
+                if let first = speaks.words("subs").lazy.compactMap({ w in self.known.first { $0.name == w } }).first { await read(first.key) }
             } catch {
                 guard mine == turn, let p = error as? Engine.Problem else { return }
                 if p.signedOut { on = false; await model?.guarded { throw p } } else { trouble = p.text }
@@ -305,6 +308,9 @@ final class Film: ObservableObject {
         if let a { lines = a.map { x in let t = Told(x); return Said(from: t.num("from") ?? 0, to: t.num("to") ?? 0, text: t.str("text")) } } else { using = "" }
     }
     /// Another sound track of a converted film: made anew from where it is.
+    func pick(sound n: Int) { if sounds.indices.contains(n) { speaks(["audio": sounds[n]]) }; hear(n) }
+    func pick(subtitles key: String) { speaks(["sub": known.first { $0.key == key }?.name ?? ""]); Task { await read(key) } }
+    private func speaks(_ what: [String: Any]) { if !now.all.isEmpty { _ = Engine.value("tvSpeaks", what.merging(["id": now.str("id")]) { a, _ in a }) } }
     func hear(_ n: Int) {
         guard let d = deck, n != sound, sounds.indices.contains(n) else { return }
         sound = n
@@ -409,8 +415,8 @@ struct FilmPage: View {
             Round("chevron.left", "Back (Esc)", bare: true) { film.close() }
             VStack(alignment: .leading, spacing: 1) { Text(film.now.str("name")).font(.system(size: 19, weight: .heavy)); Text([film.now.str("line"), film.now.str("channel")].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Color.dim) }.lineLimit(1)
             Spacer()
-            if film.sounds.count > 1 { choose("waveform", "Sound") { Picker("Sound", selection: Binding(get: { film.sound }, set: { film.hear($0) })) { ForEach(Array(film.sounds.enumerated()), id: \.offset) { Text($0.element).tag($0.offset) } }.pickerStyle(.inline) } }
-            if !film.known.isEmpty { choose("captions.bubble", "Subtitles") { Picker("Subtitles", selection: Binding(get: { film.using }, set: { w in Task { await film.read(w) } })) { Text("Off").tag(""); ForEach(film.known, id: \.key) { Text($0.name).tag($0.key) } }.pickerStyle(.inline) } }
+            if film.sounds.count > 1 { choose("waveform", "Sound") { Picker("Sound", selection: Binding(get: { film.sound }, set: { film.pick(sound: $0) })) { ForEach(Array(film.sounds.enumerated()), id: \.offset) { Text($0.element).tag($0.offset) } }.pickerStyle(.inline) } }
+            if !film.known.isEmpty { choose("captions.bubble", "Subtitles") { Picker("Subtitles", selection: Binding(get: { film.using }, set: { film.pick(subtitles: $0) })) { Text("Off").tag(""); ForEach(film.known, id: \.key) { Text($0.name).tag($0.key) } }.pickerStyle(.inline) } }
             choose("speedometer", "Speed") { Picker("Speed", selection: Binding(get: { film.speed }, set: { film.fast($0) })) { ForEach(speeds, id: \.self) { Text(speedWords($0)).tag($0) } }.pickerStyle(.inline) }
             if !film.sleeps.isEmpty { Label(film.sleeps, systemImage: "moon.fill").font(.system(size: 13, weight: .bold)) }
             choose("slider.horizontal.3", "Sleep Timer and Skipping") { more }

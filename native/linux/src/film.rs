@@ -46,6 +46,8 @@ pub struct Film {
     deck: RefCell<Option<Rc<Deck>>>,
     /// What the engine says about it: tvPlaying.
     now: RefCell<Value>,
+    /// The subtitles there are: which file, and what it's called.
+    names: RefCell<Vec<(String, String)>>,
     lines: RefCell<Vec<(f64, f64, String)>>,
     /// Which one was asked for last.
     turn: Cell<u32>,
@@ -68,6 +70,8 @@ pub struct Film {
     /// It was left at credits that run to its end: watched.
     done: Cell<bool>,
     skipped: Cell<bool>,
+    /// The sound track they had for this show before was looked for.
+    heard: Cell<bool>,
     /// Goes on from one video to the next.
     sleep: Cell<Sleep>,
     moon: gtk::Label,
@@ -142,7 +146,7 @@ impl Film {
         let acts = gio::SimpleActionGroup::new();
         all.insert_action_group("film", Some(&acts));
         let t = Instant::now();
-        Film { all, picture, name, about, said, wait, sorry, sorry_words, top, low, play, next, place, at_words, left_words, loud, subs, fast, full, soon, soon_inside, acts, deck: RefCell::default(), now: RefCell::default(), lines: RefCell::default(), turn: Cell::new(0), used: Cell::new(t), kept: Cell::new(t), watched: Cell::new(0.0), counted: Cell::new(t), stay: Cell::new(false), credits: Cell::new(false), skips: RefCell::default(), likes: RefCell::default(), offer: RefCell::default(), waited: Cell::new(0.0), count: words("", "kicker"), done: Cell::new(false), skipped: Cell::new(false), sleep: Cell::new(Sleep::Off), moon, mark: Cell::new(None), tools, hold, channel: RefCell::default(), awake: Cell::new(0) }
+        Film { all, picture, name, about, said, wait, sorry, sorry_words, top, low, play, next, place, at_words, left_words, loud, subs, fast, full, soon, soon_inside, acts, deck: RefCell::default(), now: RefCell::default(), names: RefCell::default(), lines: RefCell::default(), turn: Cell::new(0), used: Cell::new(t), kept: Cell::new(t), watched: Cell::new(0.0), counted: Cell::new(t), stay: Cell::new(false), credits: Cell::new(false), skips: RefCell::default(), likes: RefCell::default(), offer: RefCell::default(), waited: Cell::new(0.0), count: words("", "kicker"), done: Cell::new(false), skipped: Cell::new(false), heard: Cell::new(false), sleep: Cell::new(Sleep::Off), moon, mark: Cell::new(None), tools, hold, channel: RefCell::default(), awake: Cell::new(0) }
     }
     fn deck(&self) -> Option<Rc<Deck>> {
         self.deck.borrow().clone()
@@ -207,7 +211,7 @@ impl Ui {
         f.deck.take();
         f.lines.take();
         f.now.take();
-        for c in [&f.stay, &f.credits, &f.done, &f.skipped] { c.set(false) }
+        for c in [&f.stay, &f.credits, &f.done, &f.skipped, &f.heard] { c.set(false) }
         f.waited.set(0.0);
         f.mark.set(None);
         f.skips.take();
@@ -265,7 +269,10 @@ impl Ui {
             f.counted.set(Instant::now());
             ui.tools_menu();
             ui.awake(true);
-            let first = subs.first().map(|s| s.0.clone()).unwrap_or_default();
+            // The language they had for this show before, or the last one.
+            let want = ui.film.now.borrow()["speaks"]["subs"].clone();
+            let first = want.as_array().into_iter().flatten().find_map(|w| subs.iter().find(|s| w == s.1.as_str())).map(|s| s.0.clone()).unwrap_or_default();
+            *ui.film.names.borrow_mut() = subs.clone();
             ui.subtitle_menu(&subs, &first);
             if !first.is_empty() { ui.read_subtitles(&first) }
             // As often as a line of subtitles needs.
@@ -288,6 +295,13 @@ impl Ui {
         let n = f.now.borrow().clone();
         if f.skips.borrow().is_null() {
             *f.skips.borrow_mut() = now(json!({ "call": "tvSkips", "id": n["id"], "key": n["key"], "of": long })).unwrap_or_else(|_| json!({}));
+            self.tools_menu();
+        }
+        if !f.heard.replace(true) && d.tracks.borrow().len() > 1 {
+            // Its name, else its language.
+            let want = text(&n["speaks"], "audio").to_lowercase();
+            let id = { let all = d.tracks.borrow(); all.iter().find(|t| t.1.to_lowercase() == want).or_else(|| all.iter().find(|t| t.2.to_lowercase() == want)).map(|t| t.0.clone()) };
+            if let Some(id) = id.filter(|id| !want.is_empty() && *id != *d.heard.borrow()) { *d.heard.borrow_mut() = id.clone(); d.hear(&id) }
             self.tools_menu();
         }
         let s = f.skips.borrow().clone();
@@ -402,6 +416,16 @@ impl Ui {
         item(&sleep, if n["show"] == true { "End of episode" } else { "End of movie" }, "end");
         menu.append_submenu(Some("Sleep timer"), &sleep);
         let said = |k: &str, name: &str| match s[k]["from"].as_f64() { Some(a) => format!("{name}: {}–{} · {}", clock(a), clock(s[k]["to"].as_f64().unwrap_or(a)), text(&s[k], "how")), None => format!("{name}: not found yet") };
+        if let Some(d) = f.deck().filter(|d| d.tracks.borrow().len() > 1) {
+            let sound = gio::Menu::new();
+            for (id, name, _) in d.tracks.borrow().iter() {
+                let i = gio::MenuItem::new(Some(&name.replace('_', "__")), None);
+                i.set_action_and_target_value(Some("film.track"), Some(&id.to_variant()));
+                sound.append_item(&i);
+            }
+            menu.append_submenu(Some("Sound"), &sound);
+            if let Some(a) = f.acts.lookup_action("track").and_downcast::<gio::SimpleAction>() { a.set_state(&d.heard.borrow().to_variant()) }
+        }
         let marks = gio::Menu::new();
         if n["show"] == true {
             marks.append(Some(&said("intro", "Intro")), Some("film.none"));
@@ -587,12 +611,29 @@ impl Ui {
             ui.act(json!({ "call": "settings", "set": { "speed": r } }), |_| ());
         });
         f.acts.add_action(&a);
+        let a = gio::SimpleAction::new_stateful("track", Some(glib::VariantTy::STRING), &"".to_variant());
+        let me = Rc::downgrade(self);
+        a.connect_activate(move |a, v| if let (Some(ui), Some(v)) = (me.upgrade(), v) {
+            let (Some(d), Some(id)) = (ui.film.deck(), v.str()) else { return };
+            a.set_state(v);
+            *d.heard.borrow_mut() = id.into();
+            d.hear(id);
+            // Its language, as names change between episodes; its name when another track shares that.
+            let all = d.tracks.borrow();
+            let Some(t) = all.iter().find(|t| t.0 == id) else { return };
+            let what = if t.2.is_empty() || all.iter().filter(|x| x.2 == t.2).count() > 1 { &t.1 } else { &t.2 };
+            let _ = now(json!({ "call": "tvSpeaks", "id": ui.film.now.borrow()["id"], "audio": what }));
+        });
+        f.acts.add_action(&a);
         let a = gio::SimpleAction::new_stateful("subtitles", Some(glib::VariantTy::STRING), &"".to_variant());
         let me = Rc::downgrade(self);
         a.connect_activate(move |a, v| if let (Some(ui), Some(v)) = (me.upgrade(), v) {
             a.set_state(v);
             ui.film.lines.take();
-            if let Some(key) = v.str().filter(|k| !k.is_empty()) { ui.read_subtitles(key) }
+            let key = v.str().unwrap_or_default();
+            let name = ui.film.names.borrow().iter().find(|n| n.0 == key).map(|n| n.1.clone()).unwrap_or_default();
+            let _ = now(json!({ "call": "tvSpeaks", "id": ui.film.now.borrow()["id"], "sub": name }));
+            if !key.is_empty() { ui.read_subtitles(key) }
         });
         f.acts.add_action(&a);
         let me = Rc::downgrade(self);

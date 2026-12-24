@@ -237,6 +237,15 @@ fn an_evening() {
     assert!(ask(json!({ "call": "tvPlaying", "key": key }))["like"]["play"].is_string());
     ask(json!({ "call": "tvMark", "id": n["id"], "keys": eps, "on": false }));
 
+    // The languages picked for a show, and the last ones for the others.
+    let speaks = |id: &Value, i: &Value| ask(json!({ "call": "tvPlaying", "id": id, "key": i }))["speaks"].clone();
+    assert_eq!(speaks(&n["id"], &eps[0]), json!({ "subs": ["English"], "audio": null }));
+    ask(json!({ "call": "tvSpeaks", "id": n["id"], "sub": "Bangla", "audio": "ja" }));
+    assert_eq!(speaks(&n["id"], &eps[1]), json!({ "subs": ["Bangla", "Bangla"], "audio": "ja" }));
+    ask(json!({ "call": "tvSpeaks", "id": n["id"], "sub": "" }));
+    assert_eq!(speaks(&n["id"], &eps[1]), json!({ "subs": [], "audio": "ja" }));
+    assert_eq!(speaks(&shift["id"], &key), json!({ "subs": [], "audio": null }));
+
     // Channels.
     let page = ask(json!({ "call": "tvChannels" }));
     let two: Vec<Value> = list(&page["shows"]).iter().take(2).map(|s| s["show"].clone()).collect();
