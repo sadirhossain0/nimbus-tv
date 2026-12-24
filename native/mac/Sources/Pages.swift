@@ -145,6 +145,7 @@ private struct Contents: View {
         case "empty": Nothing("film", "Your library is empty", "Movies and shows you add to Nimbus TV on any of your devices show up here.")
         default:
             if let h = a.sub("hero") { Hero(model: model, h: h, size: size) }
+            if a.list("pills").count > 1 { Flow { ForEach(a.list("pills"), id: \.key) { p in Chip(p.str("name"), on: a.str("pill") == p.str("id")) { model.again("pill", p.str("id")) } } }.padding(.horizontal, side).padding(.top, 14) }
             if !a.str("toSort").isEmpty { Worded("tray.full", a.str("toSort")) { model.open(["call": "tvSort"]) }.padding(.horizontal, side).padding(.top, 12) }
             ForEach(Array(a.list("rows").enumerated()), id: \.element.key) { _, r in VStack(alignment: .leading, spacing: 0) { row(r.str("title"), r.str("style"), r.list("cards"), more: r.sub("more")) } }
         }

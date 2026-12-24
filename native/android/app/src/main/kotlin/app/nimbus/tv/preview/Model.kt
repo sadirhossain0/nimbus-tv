@@ -222,6 +222,8 @@ class Model(private val app: Application) : AndroidViewModel(app) {
                 if (mine != p.turn) return@later
                 p.trouble = null
                 // The same words are the same page: nothing to draw again.
+                // Without a large picture there's no Play to start at.
+                if (p.at == "play" && p.wants && p.kind == "tvHome" && a.first.obj("hero") == null) p.at = if (a.first.str("toSort") != "") "note" else "${a.first.all("rows").firstOrNull().str("id")} 0"
                 if (a.second != p.words) { p.words = a.second; p.answer = a.first }
             } catch (e: Engine.Problem) {
                 if (mine != p.turn) return@later

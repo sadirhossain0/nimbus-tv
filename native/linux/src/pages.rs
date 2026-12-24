@@ -317,6 +317,7 @@ impl Ui {
             "head" => self.grid_head(a),
             "top" => self.title_top(a),
             "seasons" => self.seasons(a),
+            "pills" => self.pills(a),
             "episodes" => self.episodes(a),
             "file" => {
                 let b = column(2);
@@ -613,11 +614,28 @@ impl Ui {
         if let Some(x) = b.first_child() { x.set_css_classes(&["round"]) }
         b
     }
+    /// What Home is about, in the look that has them.
+    fn pills(self: &Rc<Self>, a: &Value) -> gtk::Widget {
+        let b = line(8);
+        b.set_margin_start(48);
+        b.set_margin_end(48);
+        b.set_margin_top(16);
+        b.set_margin_bottom(6);
+        for p in list(&a["list"]) {
+            let x = gtk::Button::builder().label(text(p, "name")).css_classes(if a["on"] == p["id"] { vec!["chip", "on"] } else { vec!["chip"] }).build();
+            x.set_widget_name(&format!("pill {}", text(p, "id")));
+            let id = p["id"].clone();
+            self.pressed(&x, move |ui| ui.again(|q| q["pill"] = id.clone()));
+            b.append(&x);
+        }
+        sideways(&b).upcast()
+    }
     fn seasons(self: &Rc<Self>, a: &Value) -> gtk::Widget {
         let b = line(8);
         b.set_margin_start(48);
         b.set_margin_end(48);
         b.set_margin_top(18);
+        b.set_margin_bottom(6);
         for s in list(&a["seasons"]) {
             let n = s.as_i64().unwrap_or(0);
             let x = gtk::Button::builder().label(if n == 0 { "Specials".into() } else { format!("Season {n}") }).css_classes(if a["season"] == *s { vec!["chip", "on"] } else { vec!["chip"] }).build();
@@ -727,6 +745,7 @@ fn parts(kind: &str, a: &Value) -> Vec<(String, Value)> {
                 _ => {}
             }
             if a["hero"].is_object() { out.push(("hero".into(), a["hero"].clone())) }
+            if list(&a["pills"]).count() > 1 { out.push(("pills".into(), json!({ "on": a["pill"], "list": a["pills"] }))) }
             if a["toSort"].is_string() { out.push(("note".into(), json!({ "text": a["toSort"], "to": { "call": "tvSort" } }))) }
             out.extend(list(&a["rows"]).map(|r| (format!("row {}", text(r, "id")), r.clone())));
         }

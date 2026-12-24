@@ -152,6 +152,16 @@ enum Shots {
         model.open(["call": "tvFind", "id": film.str("id"), "query": "Glass Harbor"])
         await until("finding info has no answer") { model.here?.kind == "tvFind" && model.here?.answer != nil }
         await shot("48-find")
+        // The other looks of Home.
+        for look in ["sidebar", "pills"] {
+            model.set("layout", look)
+            await until("the look isn't \(look)") { model.people.str("layout") == look }
+            model.section(["call": "tvHome"])
+            await at("Home")
+            if look == "pills" { model.again("pill", "kids"); await until("the pill isn't on") { model.here?.answer?.str("pill") == "kids" } }
+            await shot("49-\(look)", after: 1.5)
+        }
+        model.set("layout", "top10")
         await model.change()
         await until("it doesn't ask again") { model.stage == .who }
         await model.watch("kids0001", "")

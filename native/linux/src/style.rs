@@ -19,6 +19,13 @@ const CSS: &str = r#"
 .goto { background: none; padding: 6px 12px; font-size: 15px; font-weight: 600; color: rgba(255,255,255,.7); border-radius: 8px; box-shadow: none; }
 .goto:hover, .goto:focus-visible { color: #fff; background: rgba(255,255,255,.08); }
 .goto.on { color: #fff; font-weight: 800; background: linear-gradient(135deg, #8b5cff, #ff4d7d) no-repeat 50% 100% / 60% 3px; }
+.aside { background: #131219; }
+.aside-link { background: none; padding: 10px 18px; font-size: 15px; font-weight: 600; color: rgba(255,255,255,.7); border-radius: 0; box-shadow: none; }
+.aside-link:hover, .aside-link:focus-visible { color: #fff; background: rgba(255,255,255,.1); outline-offset: -3px; }
+.aside-link.on { color: #fff; font-weight: 800; background: rgba(255,255,255,.08); box-shadow: inset 3px 0 #a45cff; }
+.aside-link.from { font-size: 14px; font-weight: 400; padding: 7px 18px; }
+.aside-title { font-size: 11px; font-weight: 800; letter-spacing: 1px; color: rgba(255,255,255,.45); margin: 0 18px 5px 18px; }
+.aside-count { font-size: 12px; color: rgba(255,255,255,.45); }
 .tab { background: none; padding: 6px 0; font-size: 11px; font-weight: 600; color: rgba(255,255,255,.65); border-radius: 0; box-shadow: none; }
 .tab.on { color: #fff; }
 .card { background: none; padding: 0; border-radius: 18px; box-shadow: none; transition: transform 200ms cubic-bezier(.2,.8,.2,1); outline: 0 solid transparent; }

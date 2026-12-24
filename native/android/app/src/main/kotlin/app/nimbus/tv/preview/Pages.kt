@@ -121,6 +121,8 @@ private fun LazyListScope.parts(m: Model, p: Page, a: JSONObject, plain: BringIn
             "empty" -> item { Nothing("movies", "Your library is empty", "Movies and shows you add to Nimbus TV on any of your devices show up here.") }
             else -> {
                 a.obj("hero")?.let { h -> item("hero") { Hero(m, h) } }
+                val pills = a.all("pills")
+                if (pills.size > 1) item("pills") { Box(Modifier.padding(top = 6.dp)) { Line(plain, 8.dp) { items(pills.size) { i -> val x = pills[i]; Chip("pill ${x.str("id")}", x.str("name"), a.str("pill") == x.str("id")) { m.again("pill" to x.str("id")) } } } } }
                 if (a.str("toSort") != "") item("note") { Box(Modifier.padding(LocalSizes.current.side, 12.dp)) { Worded("note", "sort", a.str("toSort")) { m.open(want("tvSort")) } } }
                 a.all("rows").forEach { r -> row(r.str("id"), r.str("title"), r.str("style"), r.all("cards"), r.obj("more")) }
             }

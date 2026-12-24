@@ -41,7 +41,10 @@ key Down Return; at "Sort downloads"; sleep 2; shot 40-sort; key Down Down Left 
 key ctrl+comma; at "Settings"; sleep 1; key Down Down Down Down Return; at "Channels"; sleep 1; key Return; sleep 1; key Tab Tab space; key Down space; shot 42-new-channel; key Down Down Down Down Down Return; shot 43-channels 2
 key Up Return; at "F(ern|ox)"; shot 44-on-air 5; key Escape; at "Channels"; key Escape; at "Settings"; sleep 1; key Down Return; at "Profiles"; sleep 1; shot 45-profiles; key Return; shot 46-profile; key Escape; key Escape; at "Settings"
 sleep 1; key Down Return; at "Your 2"; shot 47-year 2
-key ctrl+2; at "Movies"; sleep 1; key Return; sleep 2; click 1220 97
+# The other looks of Home.
+key ctrl+comma; at "Settings"; sleep 1; key Return Down Down Return; key ctrl+1; at "Home"; shot 48-sidebar 2; click 100 350; at "From"; shot 49-source
+key ctrl+comma; at "Settings"; sleep 1; key Return Down Down Down Return; key ctrl+1; at "Home"; sleep 2; key Down Right Return; shot 50-pills 2
+key ctrl+2; at "Movies"
 else
 # A show: another season, one watched by hand; then a person, and somebody else watching.
 key ctrl+3; at "TV Series"; key Return; at "Harbor Lights"; shot 30-show 3

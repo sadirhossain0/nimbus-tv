@@ -174,19 +174,22 @@ private fun Shell(m: Model) {
     val root = m.pages[0].call
     // The page's own call changes with its sorting and filters.
     fun on(to: JSONObject) = root.str("call") == to.str("call") && root.str("cat") == to.str("cat") && p.kind != "tvSearch" && p.kind != "tvSettings"
+    val side = !s.narrow && m.people.str("layout") == "sidebar"
     val kept = rememberSaveableStateHolder()
     BackHandler(m.pages.size > 1) { m.back() }
     // Back on another place goes Home first, as everywhere on Android.
     BackHandler(m.pages.size == 1 && root.str("call") != "tvHome") { m.section(places[0].third) }
-    Column {
+    Row {
+    if (side) CompositionLocalProvider(LocalPage provides null) { Aside(m, p, ::on) }
+    Column(Modifier.weight(1f)) {
         Box(Modifier.weight(1f)) {
             kept.SaveableStateProvider(p.id) { key(p.id) { PageView(m, p) { scrolled = it } } }
             val under = (p.kind == "tvHome" && p.answer.obj("hero") != null || p.kind == "tvTitle") && !scrolled
             Row(Modifier.fillMaxWidth().background(if (under) Brush.verticalGradient(listOf(Night.copy(alpha = .8f), Color.Transparent)) else Brush.verticalGradient(listOf(Night, Night.copy(alpha = .97f)))).statusBarsPadding().height(if (s.narrow) 56.dp else 60.dp).padding(horizontal = if (s.narrow) 8.dp else s.side - 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalPage provides null) {
-                    if (m.pages.size > 1 && !m.tv) Round("back", "back", "Back", bare = true) { m.back() } else Image(painterResource(R.mipmap.ic_launcher_fg), null, Modifier.size(40.dp))
+                    if (m.pages.size > 1 && !m.tv) Round("back", "back", "Back", bare = true) { m.back() } else if (!side) Image(painterResource(R.mipmap.ic_launcher_fg), null, Modifier.size(40.dp))
                     if (s.narrow) { if (m.pages.size == 1) Words("Nimbus TV", 17.sp, FontWeight.ExtraBold) }
-                    else places.forEach { (_, name, to) ->
+                    else if (!side) places.forEach { (_, name, to) ->
                         Column(Modifier.press("place $name", RoundedCornerShape(10.dp)) { m.section(to) }.padding(12.dp, 6.dp).width(IntrinsicSize.Max), horizontalAlignment = Alignment.CenterHorizontally) {
                             Words(name, 15.sp, FontWeight.SemiBold, if (on(to)) Color.White else Dim)
                             Box(Modifier.padding(top = 3.dp).height(3.dp).fillMaxWidth().then(if (on(to)) Modifier.background(Warm, RoundedCornerShape(2.dp)) else Modifier))
@@ -194,7 +197,7 @@ private fun Shell(m: Model) {
                     }
                     Spacer(Modifier.weight(1f))
                     Round("search", "search", "Search", bare = true) { if (p.kind != "tvSearch") m.open(want("tvSearch", "query" to "")) }
-                    if (m.me?.yes("kid") != true) Round("settings", "settings", "Settings", bare = true) { if (p.kind != "tvSettings") m.open(want("tvSettings")) }
+                    if (!side && m.me?.yes("kid") != true) Round("settings", "settings", "Settings", bare = true) { if (p.kind != "tvSettings") m.open(want("tvSettings")) }
                     Me(m)
                 }
             }
@@ -205,6 +208,26 @@ private fun Shell(m: Model) {
         }
         if (s.narrow) NavigationBar(containerColor = Paper) { places.forEach { (icon, name, to) -> NavigationBarItem(on(to), { m.section(to) }, { Icon(painterResource(icon(icon)), null, Modifier.size(24.dp)) }, label = { Text(name, maxLines = 1) }) } }
     }
+    }
+}
+/** The places beside the pages, for the look that has them there. */
+@Composable
+private fun Aside(m: Model, p: Page, on: (JSONObject) -> Boolean) = Column(Modifier.width(230.dp).fillMaxHeight().background(Color(0xFF131219)).verticalScroll(rememberScrollState()).statusBarsPadding().padding(vertical = 12.dp)) {
+    @Composable fun line(name: String, icon: String?, words: String, here: Boolean, count: String = "", act: () -> Unit) =
+        Row(Modifier.fillMaxWidth().press(name, RoundedCornerShape(0.dp), 1f, act = act).background(if (here) Color.White.copy(alpha = .08f) else Color.Transparent).height(if (icon == null) 36.dp else 46.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(3.dp).fillMaxHeight(.7f).then(if (here) Modifier.background(Warm) else Modifier))
+            Spacer(Modifier.width(17.dp))
+            icon?.let { Icon(painterResource(icon(it)), null, Modifier.size(22.dp), if (here) Color.White else Dim); Spacer(Modifier.width(14.dp)) }
+            Words(words, if (icon == null) 14.sp else 15.sp, if (icon == null) null else FontWeight.SemiBold, if (here) Color.White else Dim, modifier = Modifier.weight(1f))
+            if (count != "") Words(count, 12.sp, colour = Dim, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+    Row(Modifier.padding(14.dp, 0.dp, 14.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) { Image(painterResource(R.mipmap.ic_launcher_fg), null, Modifier.size(44.dp)); Words("Nimbus TV", 17.sp, FontWeight.ExtraBold) }
+    places.forEach { (icon, name, to) -> line("place $name", icon, name, on(to)) { m.section(to) } }
+    val from = m.people.all("sources")
+    if (from.isNotEmpty()) Words("SOURCES", 11.sp, FontWeight.ExtraBold, Dim, modifier = Modifier.padding(20.dp, 18.dp, 16.dp, 6.dp))
+    from.forEach { x -> line("from ${x.str("id")}", null, x.str("name"), p.kind == "tvSource" && p.call.str("id") == x.str("id"), "${x.num("count")?.toInt() ?: ""}") { m.section(want("tvSource", "id" to x.str("id"))) } }
+    Spacer(Modifier.height(18.dp))
+    if (m.me?.yes("kid") != true) line("settings", "settings", "Settings", p.kind == "tvSettings") { m.section(want("tvSettings")) }
 }
 @Composable
 private fun Me(m: Model) = Box {

@@ -63,6 +63,8 @@ final class Model: ObservableObject {
     private var refreshing = false, listening = false, toldKeep = false
     private var scanning: Task<Void, Never>?
 
+    /// The look with the places beside the pages.
+    var beside: Bool { people.str("layout") == "sidebar" }
     var here: Page? { pages.last }
     var me: Told? { people.list("list").first { $0.str("id") == people.str("active") } }
     static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Nimbus TV Preview")
@@ -265,7 +267,7 @@ final class Model: ObservableObject {
         open(call)
     }
     /// Its sorting and filters are part of what's asked too, but not of where it is.
-    func isAt(_ to: [String: Any]) -> Bool { let (a, b) = (pages.first?.call ?? Told(), Told(to)); return a.str("call") == b.str("call") && a.str("cat") == b.str("cat") }
+    func isAt(_ to: [String: Any]) -> Bool { let (a, b) = (pages.first?.call ?? Told(), Told(to)); return a.str("call") == b.str("call") && a.str("cat") == b.str("cat") && a.str("id") == b.str("id") }
     func back() {
         guard pages.count > 1 else { return }
         pages.removeLast()

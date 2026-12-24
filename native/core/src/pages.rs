@@ -162,6 +162,8 @@ impl Tv {
         self.tmdb.resolve_all(&all);
         let layout = self.layout();
         let pills = self.pills(&all)?;
+        // The one picked may have nothing behind it any more.
+        let pill = if pills.iter().any(|p| p["id"] == pill) { pill } else { "all" };
         let picked: Vec<Title>;
         let titles: &[Title] = if layout == "pills" && pill != "all" { picked = self.under(&all, pill)?; &picked } else { &all };
         let hidden = self.hidden();
@@ -220,9 +222,14 @@ impl Tv {
         let loose: Vec<_> = titles.iter().filter(|t| t.cat == Cat::Unsorted).collect();
         rows.push(row("unsorted", "Unsorted · from your downloads", "wide", loose.iter().take(ROW).map(|t| lib.card(t, None, "Open to sort into Movies, TV Series or Anime".into())).collect(), see_all(loose.len(), json!({ "browse": "unsorted" }))));
         Ok(json!({
-            "state": "ready", "layout": layout, "pills": pills, "kid": kid, "trouble": trouble, "busy": busy, "hero": hero, "empty": titles.is_empty(),
+            "state": "ready", "layout": layout, "pills": pills, "pill": pill, "kid": kid, "trouble": trouble, "busy": busy, "hero": hero, "empty": titles.is_empty(),
             "toSort": if waiting > 0 { json!(if waiting == 1 { "1 download to sort".into() } else { format!("{waiting} downloads to sort") }) } else { Value::Null }, "rows": rows.into_iter().flatten().collect::<Vec<_>>(),
         }))
+    }
+    /// Where things came from, for the list beside the pages.
+    pub fn side_sources(&self) -> Vec<Value> {
+        let all = self.titles().unwrap_or_default();
+        find::sources(&all, |_| "A shared library".into()).iter().filter(|s| !s.id.starts_with("share:")).take(6).map(|s| json!({ "id": s.id, "name": s.label, "count": s.titles.len() })).collect()
     }
     fn under(&self, all: &[Title], pill: &str) -> Res<Vec<Title>> {
         Ok(match pill {

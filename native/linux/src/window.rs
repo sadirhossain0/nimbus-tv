@@ -22,6 +22,15 @@ pub struct Ui {
     pub pages: RefCell<Vec<Rc<Page>>>,
     bar: adw::HeaderBar,
     links: Vec<(gtk::Button, Value)>,
+    /// The links in the bar, and the name before them.
+    wide: Vec<gtk::Widget>,
+    split: adw::OverlaySplitView,
+    /// Where things came from, in the sidebar.
+    from: gtk::Box,
+    sources: RefCell<Value>,
+    kid: Cell<bool>,
+    beside: Cell<bool>,
+    narrow: Cell<bool>,
     me: gtk::MenuButton,
     set: gtk::Button,
     pub demo: bool,
@@ -53,11 +62,25 @@ impl Ui {
         bar.pack_start(&brand);
         let low = gtk::Box::builder().homogeneous(true).css_classes(["overhead", "solid"]).build();
         let mut links = vec![];
-        let mut wide = vec![];
+        let mut wide: Vec<gtk::Widget> = vec![logo.upcast(), brand.upcast()];
+        // The sidebar, for the look that has one.
+        let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["aside"]).build();
+        let top = gtk::Box::builder().spacing(10).margin_start(18).margin_top(14).margin_bottom(14).build();
+        let mark = gtk::Image::builder().pixel_size(32).build();
+        mark.set_paintable(wide[0].downcast_ref::<gtk::Image>().and_then(|l| l.paintable()).as_ref());
+        top.append(&mark);
+        top.append(&words("Nimbus TV", "brand"));
+        side.append(&top);
+        let beside = |icon: &str, name: &str| {
+            let inside = gtk::Box::builder().spacing(14).build();
+            inside.append(&image(icon, 20));
+            inside.append(&gtk::Label::new(Some(name)));
+            gtk::Button::builder().child(&inside).css_classes(["aside-link"]).build()
+        };
         for (icon, name, cat) in LINKS {
             let b = gtk::Button::builder().label(name).css_classes(["goto"]).build();
             bar.pack_start(&b);
-            wide.push(b.clone());
+            wide.push(b.clone().upcast());
             links.push((b, place(icon, cat)));
             let inside = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
             inside.append(&image(icon, 24));
@@ -66,6 +89,16 @@ impl Ui {
             low.append(&b);
             links.push((b, place(icon, cat)));
         }
+        for (icon, name, cat) in LINKS {
+            let b = beside(icon, name);
+            side.append(&b);
+            links.push((b, place(icon, cat)));
+        }
+        let from = gtk::Box::builder().orientation(gtk::Orientation::Vertical).vexpand(true).margin_top(18).build();
+        side.append(&from);
+        let also = beside("settings", "Settings");
+        also.set_margin_bottom(12);
+        side.append(&also);
         let me = gtk::MenuButton::builder().css_classes(["flat"]).tooltip_text("Profile").valign(gtk::Align::Center).build();
         bar.pack_end(&me);
         let settings = round("settings", "Settings", 22);
@@ -79,7 +112,9 @@ impl Ui {
         all.add_bottom_bar(&low);
         all.set_reveal_bottom_bars(false);
         let toasts = adw::ToastOverlay::new();
-        toasts.set_child(Some(&all));
+        let aside = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&side).build();
+        let split = adw::OverlaySplitView::builder().content(&all).sidebar(&aside).show_sidebar(false).min_sidebar_width(230.0).max_sidebar_width(230.0).enable_show_gesture(false).enable_hide_gesture(false).build();
+        toasts.set_child(Some(&split));
         let stages = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
         let sign = Sign::new();
         let who = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["welcome"]).build();
@@ -92,15 +127,20 @@ impl Ui {
         let window = adw::ApplicationWindow::builder().application(app).title("Nimbus TV Preview").default_width(1280).default_height(760).width_request(360).height_request(320).content(&stages).build();
         // Narrow, the links are at the bottom, like on a phone.
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 860sp").expect("a condition"));
-        for b in &wide { narrow.add_setter(b, "visible", Some(&false.to_value())) }
         narrow.add_setter(&all, "reveal-bottom-bars", Some(&true.to_value()));
-        window.add_breakpoint(narrow);
+        window.add_breakpoint(narrow.clone());
 
-        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, places, pages: RefCell::default(), bar, links, me, set: settings.clone(), demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), made: Cell::new(0) });
+        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, places, pages: RefCell::default(), bar, links, wide, split, from, sources: RefCell::default(), kid: Cell::new(false), beside: Cell::new(false), narrow: Cell::new(false), me, set: settings.clone(), demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), made: Cell::new(0) });
         for (b, to) in &ui.links {
             let (me, to) = (Rc::downgrade(&ui), to.clone());
             b.connect_clicked(move |_| if let Some(ui) = me.upgrade() { ui.section(to.clone()) });
         }
+        for on in [true, false] {
+            let me = Rc::downgrade(&ui);
+            let then = move |_: &adw::Breakpoint| if let Some(ui) = me.upgrade() { ui.narrow.set(on); ui.frame() };
+            if on { narrow.connect_apply(then); } else { narrow.connect_unapply(then); }
+        }
+        ui.pressed(&also, |ui| ui.section(json!({ "call": "tvSettings" })));
         ui.pressed(&search, |ui| ui.search());
         ui.pressed(&settings, |ui| ui.open(json!({ "call": "tvSettings" })));
         ui.action("search", |ui| if ui.at("app") { ui.search() });
@@ -108,7 +148,7 @@ impl Ui {
         ui.action("back", |ui| ui.back());
         ui.action("sign-out", |ui| ui.ask_sign_out());
         ui.action("profiles", |ui| ui.open(json!({ "call": "tvProfiles" })));
-        ui.action("settings", |ui| if ui.at("app") && ui.set.is_visible() && !ui.pages.borrow().last().is_some_and(|p| p.call.borrow()["call"] == "tvSettings") { ui.open(json!({ "call": "tvSettings" })) });
+        ui.action("settings", |ui| if ui.at("app") && !ui.kid.get() && !ui.pages.borrow().last().is_some_and(|p| p.call.borrow()["call"] == "tvSettings") { ui.open(json!({ "call": "tvSettings" })) });
         ui.action("switch", |ui| ui.act(json!({ "call": "tvSwitch" }), |ui| ui.who()));
         let act = gio::SimpleAction::new("do", Some(glib::VariantTy::STRING));
         let me = Rc::downgrade(&ui);
@@ -306,10 +346,38 @@ impl Ui {
         if p["list"].as_array().is_some_and(|l| l.len() > 1) { menu.append(Some("Switch profile"), Some("win.switch")) }
         menu.append(Some("Look for new videos"), Some("win.refresh"));
         // Kids can't change profiles, settings or sign out.
-        self.set.set_visible(who["kid"] != true);
+        self.kid.set(who["kid"] == true);
+        self.beside.set(p["layout"] == "sidebar");
+        if *self.sources.borrow() != p["sources"] {
+            self.sources.replace(p["sources"].clone());
+            while let Some(c) = self.from.first_child() { self.from.remove(&c) }
+            let all: Vec<_> = p["sources"].as_array().into_iter().flatten().collect();
+            if !all.is_empty() { self.from.append(&words("SOURCES", "aside-title")) }
+            for s in all {
+                let inside = gtk::Box::builder().spacing(8).build();
+                let name = gtk::Label::builder().label(text(s, "name")).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build();
+                inside.append(&name);
+                inside.append(&words(&s["count"].to_string(), "aside-count"));
+                let b = gtk::Button::builder().child(&inside).css_classes(["aside-link", "from"]).build();
+                let id = s["id"].clone();
+                b.set_widget_name(id.as_str().unwrap_or_default());
+                self.pressed(&b, move |ui| ui.section(json!({ "call": "tvSource", "id": id })));
+                self.from.append(&b);
+            }
+            if let Some(p) = self.pages.borrow().last() { self.mark(p) }
+        }
+        self.frame();
         if who["kid"] != true { menu.append(Some("Profiles…"), Some("win.profiles")) }
         if who["kid"] != true { menu.append(Some("Sign out"), Some("win.sign-out")) }
         self.me.set_menu_model(Some(&menu));
+    }
+    /// What's around the pages: the bar's links, the ones below, or the sidebar.
+    fn frame(&self) {
+        let (narrow, side) = (self.narrow.get(), self.beside.get() && !self.narrow.get());
+        for w in &self.wide { w.set_visible(!side && (!narrow || !w.has_css_class("goto"))) }
+        self.set.set_visible(!self.kid.get() && !side);
+        if let Some(b) = self.from.next_sibling() { b.set_visible(!self.kid.get()) }
+        self.split.set_show_sidebar(side);
     }
     fn ask_sign_out(self: &Rc<Self>) {
         self.sure("Sign out of this computer?", "Your videos stay in Telegram.", "Sign out", |ui| {
@@ -340,7 +408,7 @@ impl Ui {
     }
     /// One of the main places: nothing to go back to.
     pub fn section(self: &Rc<Self>, call: Value) {
-        if self.pages.borrow().len() == 1 && self.pages.borrow()[0].call.borrow()["call"] == call["call"] && self.pages.borrow()[0].call.borrow()["cat"] == call["cat"] {
+        if self.pages.borrow().len() == 1 && self.pages.borrow()[0].call.borrow()["call"] == call["call"] && self.pages.borrow()[0].call.borrow()["cat"] == call["cat"] && self.pages.borrow()[0].call.borrow()["id"] == call["id"] {
             return self.pages.borrow()[0].to_top();
         }
         let old = self.pages.take();
@@ -380,14 +448,23 @@ impl Ui {
         if let Some(p) = gone { self.forget_later(p) }
     }
     fn arrived(&self, page: &Rc<Page>) {
+        self.mark(page);
+        self.cover(page);
+        if page.call.borrow()["call"] == "tvHome" { self.window.set_title(Some("Home")) }
+        look();
+    }
+    /// The link of where it is.
+    fn mark(&self, page: &Rc<Page>) {
         let (root, here) = (self.pages.borrow().first().cloned(), page.call.borrow().clone());
         for (b, to) in &self.links {
             let on = root.as_ref().is_some_and(|r| { let c = r.call.borrow(); c["call"] == to["call"] && c["cat"] == to["cat"] }) && here["call"] != "tvSearch" && here["call"] != "tvSettings";
             if on { b.add_css_class("on") } else { b.remove_css_class("on") }
         }
-        self.cover(page);
-        if here["call"] == "tvHome" { self.window.set_title(Some("Home")) }
-        look();
+        let mut b = self.from.first_child();
+        while let Some(w) = b {
+            if here["call"] == "tvSource" && here["id"] == w.widget_name().as_str() { w.add_css_class("on") } else { w.remove_css_class("on") }
+            b = w.next_sibling();
+        }
     }
     /// The bar is clear over a big picture, and solid once that's scrolled away.
     pub fn cover(&self, page: &Page) {

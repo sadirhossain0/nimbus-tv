@@ -295,9 +295,12 @@ fn an_evening() {
     ask(json!({ "call": "tvSettings", "set": { "layout": "pills" } }));
     let h = home("kids");
     assert_eq!(names(&h["pills"]), ["All", "Movies", "Shows", "Anime", "Kids", "Unwatched"]);
-    assert!(names(&row(&h, "movies")["cards"]) == ["A Quiet Orbit", "Night Shift", "Paper Planets"], "{h}");
+    assert!(h["pill"] == "kids" && names(&row(&h, "movies")["cards"]) == ["A Quiet Orbit", "Night Shift", "Paper Planets"], "{h}");
+    assert_eq!(home("nothing like it")["pill"], "all");
     ask(json!({ "call": "tvSettings", "set": { "layout": "sidebar" } }));
     assert!(home("")["hero"].is_null());
+    let side = ask(json!({ "call": "tvProfiles" }));
+    assert!(side["layout"] == "sidebar" && side["sources"].as_array().is_some_and(|s| s.iter().all(|x| x["count"].as_i64() > Some(0))), "{side}");
 
     // Signing out leaves nothing of this account behind.
     let (before, about) = (files(&at), |all: &[String]| all.iter().any(|f| f.contains("nimbustv-watch") || f.contains("/tmdb/")));

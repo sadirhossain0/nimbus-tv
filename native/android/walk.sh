@@ -55,6 +55,9 @@ if [ -n "$TV" ]; then
   # What a long press offers.
   adb shell input keyevent --longpress DPAD_CENTER; see "Add to My List"; shot 15-long-press; key BACK
   key BACK; see "Play"; shot 16-home-again
+  # The look with the places beside the pages.
+  key DPAD_UP DPAD_UP DPAD_UP; on "Home"; key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; see "Appearance"; key DPAD_CENTER; see "Sidebar"; key DPAD_DOWN DPAD_DOWN DPAD_CENTER; see "SOURCES"; shot 17-sidebar
+  key BACK; see "Continue watching"; shot 18-sidebar-home 2
 else
   see "Sign in to Nimbus TV"; shot 1-sign-in
   tap "Use a QR code"; see "QR code"; shot 1b-qr; tap "Use a phone number"
@@ -78,6 +81,7 @@ else
   down "Channels|"; tap "New channel"; tap "Fern & Frost"; tap "Moon Courier"; shot 19-new-channel; tap "Save|"; see "Fern & Frost & Moon Courier"; shot 20-channels; tap "Play|"; see "Back 10 seconds"; shot 21-on-air 3; sleep 6; key BACK; see "New channel"; key BACK
   down "Your year|"; see "Month by month"; shot 22-year 2; key BACK
   down "Profiles|"; see "Add a profile"; shot 23-profiles; tap "Edit|"; see "PIN lock"; shot 24-profile; tap "Save|"; see "Add a profile"
+  key BACK; tap "How Home looks"; tap "Category pills"; see "Appearance"; key BACK; tap "Home|"; see "Unwatched"; shot 25-pills
   tap "Profile, "; tap "Switch profile"; see "Who's watching?"; shot 30-switch
 fi
 [ -z "$(adb logcat -d -b crash)" ] || fail "it crashed"

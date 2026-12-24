@@ -274,8 +274,8 @@ impl Tv {
         self.with(|s, _| json!({
             "list": s.profiles.list.iter().map(|p| json!({ "id": p.id, "name": p.n, "picture": p.a, "kid": p.is_kid(), "age": if p.is_kid() { json!(p.up_to()) } else { Value::Null }, "pin": p.pin.as_ref().is_some_and(|p| !p.is_empty()), "first": p.id == MAIN })).collect::<Vec<_>>(),
             "active": s.active, "ask": s.settled && s.profiles.list.len() > 1 && !s.chosen, "most": people::MOST,
-            "ages": people_ages(),
-        }))
+            "ages": people_ages(), "layout": self.layout(),
+        })).map(|mut v| { v["sources"] = json!(if self.layout() == "sidebar" { self.side_sources() } else { vec![] }); v })
     }
     /// Whether this is the profile's PIN, before it's changed.
     pub fn check_pin(&self, id: &str, pin: &str) -> Res<Value> {

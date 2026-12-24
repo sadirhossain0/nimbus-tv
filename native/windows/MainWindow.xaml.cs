@@ -55,17 +55,20 @@ public partial class MainWindow : Window
                 links.Add((b, to));
             }
         }
+        foreach (var (icon, name, n) in new[] { ("home", "Home", 0), ("movies", "Movies", 1), ("shows", "Shows", 2), ("anime", "Anime", 3), ("list", "My List", 4) })
+        {
+            var to = links[n * 2].To;
+            var b = Beside(icon, name, null, () => Section(to));
+            AsideLinks.Children.Add(b);
+            links.Add((b, to));
+        }
+        AsideFoot.Children.Add(Beside("settings", "Settings", null, () => Section(new() { ["call"] = "tvSettings" })));
         Side.Children.Add(Look.Round("search", "Search (Ctrl+F)", Search, bare: true));
         Side.Children.Add(settings = Look.Round("settings", "Settings", () => Open(new() { ["call"] = "tvSettings" }), bare: true).At(4, 0, 8));
         Side.Children.Add(me = Bare(new Border(), "Profile", ShowMe));
         me.VerticalAlignment = VerticalAlignment.Center;
         SourceInitialized += (_, _) => { var on = 1; _ = DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref on, 4); };
-        SizeChanged += (_, _) =>
-        {
-            var narrow = ActualWidth < 860;
-            (Links.Visibility, Low.Visibility) = narrow ? (Visibility.Collapsed, Visibility.Visible) : (Visibility.Visible, Visibility.Collapsed);
-            Places.Margin = new(0, 0, 0, narrow ? 58 : 0);
-        };
+        SizeChanged += (_, _) => Frame();
         // The place in a film is on its way before the window is gone.
         Closing += (_, _) => film.Leave();
         MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.XButton1) { Back(); e.Handled = true; } };
@@ -87,6 +90,64 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => { await Start(); await WalkIfAsked(); };
     }
 
+    /// <summary>A line of the sidebar.</summary>
+    private static Button Beside(string? icon, string name, string? count, Action act)
+    {
+        var line = new DockPanel { Height = icon == null ? 34 : 42 };
+        var mark = new Border { Width = 3, Background = Warm, CornerRadius = new(2), Margin = new(0, 6, 0, 6), Visibility = Visibility.Hidden };
+        line.Children.Add(mark);
+        if (icon != null) line.Children.Add(Look.Icon(icon, 18).At(15, 0, 14));
+        if (count != null) { var c = Text(count, 12, color: Dim).At(6, 0, 18); c.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(c, Dock.Right); line.Children.Add(c); }
+        var words = Text(name, icon == null ? 14 : 15, icon == null ? FontWeights.Normal : FontWeights.SemiBold).At(icon == null ? 15 : 0);
+        words.VerticalAlignment = VerticalAlignment.Center;
+        line.Children.Add(words);
+        var b = Bare(line, name, act);
+        b.Padding = new(0);
+        b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        return b;
+    }
+    private static void Lit(Button b, bool on)
+    {
+        if (b.Content is not DockPanel { Children: [Border mark, ..] } line) return;
+        mark.Visibility = on ? Visibility.Visible : Visibility.Hidden;
+        line.Background = on ? Solid("#14FFFFFF") : Brushes.Transparent;
+        foreach (var t in line.Children.OfType<TextBlock>()) t.Opacity = on ? 1 : .75;
+    }
+    /// <summary>What's around the pages: the bar's links, the ones below, or the sidebar.</summary>
+    private void Frame()
+    {
+        static Visibility On(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
+        var narrow = ActualWidth < 860;
+        var side = beside && !narrow;
+        (Links.Visibility, Low.Visibility, Aside.Visibility, Brand.Visibility) = (On(!narrow && !side), On(narrow), On(side), On(!side));
+        (settings.Visibility, AsideFoot.Visibility) = (On(!kid && !side), On(!kid));
+        Places.Margin = new(side ? Aside.Width : 0, 0, 0, narrow ? 58 : 0);
+        Bar.Margin = new(side ? Aside.Width : 0, 0, 0, 0);
+    }
+    private void Around(JsonNode? p)
+    {
+        beside = p.Str("layout") == "sidebar";
+        var now = p?["sources"]?.ToJsonString() ?? "";
+        if (now != sources)
+        {
+            sources = now;
+            From.Children.Clear();
+            if (p.All("sources").Any()) From.Children.Add(Text("SOURCES", 11, FontWeights.ExtraBold, Dim).At(18, 0, 18, 6));
+            foreach (var s in p.All("sources"))
+            {
+                var to = new JsonObject { ["call"] = "tvSource", ["id"] = s["id"].Copy() };
+                var b = Beside(null, s.Str("name"), $"{s.Num("count")}", () => Section(to));
+                b.Tag = s.Str("id");
+                From.Children.Add(b);
+            }
+            if (Here != null) Arrived();
+        }
+        Frame();
+    }
+    /// <summary>How wide a page is.</summary>
+    public double Room => ActualWidth - Places.Margin.Left;
+    private bool beside, kid;
+    private string sources = "";
     public bool At(string name) => stage == name;
     public void Stage(string name)
     {
@@ -267,7 +328,8 @@ public partial class MainWindow : Window
                 (me.Content, me.ToolTip) = (Avatar(mine, 32), mine.Str("name"));
                 AutomationProperties.SetName(me, mine.Str("name"));
                 me.Tag = (p.All("list").Skip(1).Any(), mine.Is("kid"));
-                settings.Visibility = mine.Is("kid") ? Visibility.Collapsed : Visibility.Visible;
+                kid = mine.Is("kid");
+                Around(p);
             }
         }
         catch (Problem) { }
@@ -432,7 +494,7 @@ public partial class MainWindow : Window
     /// <summary>One of the main places: nothing to go back to.</summary>
     private void Section(JsonObject to)
     {
-        if (pages is [var only] && JsonNode.DeepEquals(only.Call["call"], to["call"]) && JsonNode.DeepEquals(only.Call["cat"], to["cat"])) { only.ToTop(); return; }
+        if (pages is [var only] && JsonNode.DeepEquals(only.Call["call"], to["call"]) && JsonNode.DeepEquals(only.Call["cat"], to["cat"]) && JsonNode.DeepEquals(only.Call["id"], to["id"])) { only.ToTop(); return; }
         Clear();
         Open(to.Copy()!.AsObject());
     }
@@ -469,10 +531,12 @@ public partial class MainWindow : Window
         foreach (var (b, to) in links)
         {
             var on = JsonNode.DeepEquals(root["call"], to["call"]) && JsonNode.DeepEquals(root["cat"], to["cat"]) && here.Kind is not ("tvSearch" or "tvSettings");
+            if (b.Content is DockPanel) { Lit(b, on); continue; }
             var inside = (StackPanel)b.Content;
             inside.Children[^1].Visibility = on ? Visibility.Visible : Visibility.Hidden;
             b.Opacity = on ? 1 : 0.72;
         }
+        foreach (var b in From.Children.OfType<Button>()) Lit(b, here.Kind == "tvSource" && (string?)here.Call["id"] == b.Tag as string);
         Named(here);
         Cover(here);
     }

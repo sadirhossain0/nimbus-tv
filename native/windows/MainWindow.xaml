@@ -27,10 +27,16 @@
             <Grid x:Name="Places" />
             <Border x:Name="Bar" Height="60" VerticalAlignment="Top">
                 <DockPanel Margin="18,0,18,0">
-                    <Image Source="logo.png" Width="30" Height="30" />
-                    <TextBlock Text="Nimbus TV" FontSize="16" FontWeight="ExtraBold" VerticalAlignment="Center" Margin="8,0,20,0" />
+                    <StackPanel x:Name="Brand" Orientation="Horizontal"><Image Source="logo.png" Width="30" Height="30" /><TextBlock Text="Nimbus TV" FontSize="16" FontWeight="ExtraBold" VerticalAlignment="Center" Margin="8,0,20,0" /></StackPanel>
                     <StackPanel x:Name="Links" Orientation="Horizontal" />
                     <StackPanel x:Name="Side" Orientation="Horizontal" HorizontalAlignment="Right" />
+                </DockPanel>
+            </Border>
+            <Border x:Name="Aside" Width="230" HorizontalAlignment="Left" Background="#131219" Visibility="Collapsed">
+                <DockPanel LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="18,14,18,14"><Image Source="logo.png" Width="34" Height="34" /><TextBlock Text="Nimbus TV" FontSize="17" FontWeight="ExtraBold" VerticalAlignment="Center" Margin="10,0,0,0" /></StackPanel>
+                    <StackPanel x:Name="AsideFoot" DockPanel.Dock="Bottom" Margin="0,8,0,12" />
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel><StackPanel x:Name="AsideLinks" /><StackPanel x:Name="From" Margin="0,18,0,0" /></StackPanel></ScrollViewer>
                 </DockPanel>
             </Border>
             <Border x:Name="Low" VerticalAlignment="Bottom" Background="#FA0B0A10" Visibility="Collapsed"><UniformGrid x:Name="LowLinks" Rows="1" /></Border>

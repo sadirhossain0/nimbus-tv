@@ -14,6 +14,7 @@ final class Starting: NSObject, NSApplicationDelegate {
     }
 }
 
+private let icons = ["Home": "house.fill", "Movies": "film", "Shows": "tv", "Anime": "star", "My List": "bookmark"]
 private let places: [(name: String, to: [String: Any])] = [("Home", ["call": "tvHome"]), ("Movies", ["call": "tvBrowse", "cat": "movies"]), ("Shows", ["call": "tvBrowse", "cat": "series"]), ("Anime", ["call": "tvBrowse", "cat": "anime"]), ("My List", ["call": "tvMyListPage"])]
 
 @main
@@ -157,6 +158,12 @@ private struct Who: View {
 private struct Shell: View {
     @ObservedObject var model: Model
     var body: some View {
+        HStack(spacing: 0) {
+            if model.beside, let p = model.here { Aside(model: model, page: p) }
+            pages
+        }
+    }
+    private var pages: some View {
         ZStack(alignment: .top) {
             // The ones below stay as they are, scrolled to where they were.
             ForEach(model.pages) { p in PageView(model: model, page: p).opacity(p === model.here ? 1 : 0).allowsHitTesting(p === model.here).accessibilityHidden(p !== model.here) }
@@ -168,6 +175,39 @@ private struct Shell: View {
         }
     }
 }
+/// The places beside the pages, for the look that has them there.
+private struct Aside: View {
+    @ObservedObject var model: Model
+    @ObservedObject var page: Page
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(places, id: \.name) { p in line(icons[p.name], p.name, model.isAt(p.to) && page.kind != "tvSearch" && page.kind != "tvFind") { model.section(p.to) } }
+                let from = model.people.list("sources")
+                if !from.isEmpty { Text("Sources").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, 18).padding(.bottom, 4) }
+                ForEach(from, id: \.key) { s in
+                    line(nil, s.str("name"), page.kind == "tvSource" && page.call.str("id") == s.str("id"), count: Int(s.num("count") ?? 0)) { model.section(["call": "tvSource", "id": s.str("id")]) }
+                }
+            }
+            .padding(.horizontal, 10)
+        }
+        // Under the window's own buttons.
+        .padding(.top, 58).frame(width: 220).background(Color(0x131219))
+    }
+    private func line(_ icon: String?, _ name: String, _ on: Bool, count: Int? = nil, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            HStack(spacing: 10) {
+                if let icon { Image(systemName: icon).frame(width: 20) }
+                Text(name).lineLimit(1)
+                Spacer(minLength: 4)
+                if let count { Text("\(count)").foregroundStyle(.secondary) }
+            }
+            .font(.system(size: 14, weight: on ? .semibold : .regular)).foregroundStyle(on ? .white : Color.dim)
+            .padding(.horizontal, 10).frame(height: 32).background(on ? Color.purple : .clear, in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
 /// Clear over a big picture, and solid once that's scrolled away.
 private struct Bar: View {
     @ObservedObject var model: Model
@@ -175,13 +215,13 @@ private struct Bar: View {
     var body: some View {
         HStack(spacing: 4) {
             if model.pages.count > 1 { Round("chevron.left", "Back", bare: true) { model.back() } }
-            ForEach(places, id: \.name) { p in
+            if !model.beside { ForEach(places, id: \.name) { p in
                 let on = model.isAt(p.to) && page.kind != "tvSearch" && page.kind != "tvFind"
                 Button { model.section(p.to) } label: {
                     VStack(spacing: 3) { Text(p.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(on ? .white : Color.dim); Capsule().fill(warm).frame(height: 3).opacity(on ? 1 : 0) }.fixedSize().padding(.horizontal, 12).padding(.top, 4)
                 }
                 .buttonStyle(Lift(grow: 1)).accessibilityAddTraits(on ? .isSelected : [])
-            }
+            } }
             Spacer()
             Round("magnifyingglass", "Search (⌘F)", bare: true) { model.search() }
             if let me = model.me {
@@ -197,7 +237,7 @@ private struct Bar: View {
             }
         }
         // Beside the window's own buttons.
-        .padding(.leading, 84).padding(.trailing, 18).frame(height: 58)
+        .padding(.leading, model.beside ? 18 : 84).padding(.trailing, 18).frame(height: 58)
         .background { if page.under && !page.down { LinearGradient(colors: [.night.opacity(0.8), .clear], startPoint: .top, endPoint: .bottom) } else { Color.night.opacity(0.98) } }
     }
 }

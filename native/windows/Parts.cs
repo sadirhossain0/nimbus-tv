@@ -30,6 +30,7 @@ public sealed partial class Parts(MainWindow ui)
                     case "empty": return [new("nothing", Nothing("movies", "Your library is empty", "Movies and shows you add to Nimbus TV on any of your devices show up here."))];
                 }
                 if (a!["hero"] is JsonObject h) Add("hero", h);
+                if (a.All("pills").Skip(1).Any()) Add("pills", new JsonObject { ["on"] = a!["pill"].Copy(), ["list"] = a["pills"].Copy() });
                 if (a.Str("toSort") is { Length: > 0 } s) Add("note", new JsonObject { ["text"] = s, ["to"] = new JsonObject { ["call"] = "tvSort" } });
                 foreach (var r in a.All("rows")) Add($"row {r.Str("id")}", r);
                 break;
@@ -100,6 +101,7 @@ public sealed partial class Parts(MainWindow ui)
             "band" => Band(a),
             "top" => Top(a),
             "seasons" => Seasons(a),
+            "pills" => Pills(a),
             "episode" => Episode(a),
             "settings" => Settings(a),
             _ => MakeMore(p),
@@ -255,7 +257,7 @@ public sealed partial class Parts(MainWindow ui)
     {
         var g = new Grid { Height = Math.Clamp(ui.ActualHeight * 0.62, 380, 640) };
         var picture = new Border();
-        Pictures.Put(picture, h!["pictures"], h.Str("name"), ui.ActualWidth);
+        Pictures.Put(picture, h!["pictures"], h.Str("name"), ui.Room);
         g.Children.Add(picture);
         Shade(g);
         var name = h.Str("name");
@@ -293,7 +295,7 @@ public sealed partial class Parts(MainWindow ui)
     {
         var g = new Grid { MinHeight = 440 };
         var picture = new Border();
-        Pictures.Put(picture, t!["pictures"], t.Str("name"), ui.ActualWidth);
+        Pictures.Put(picture, t!["pictures"], t.Str("name"), ui.Room);
         g.Children.Add(picture);
         g.Children.Add(new Border { Background = Solid("#660B0A10") });
         Shade(g);
@@ -328,7 +330,7 @@ public sealed partial class Parts(MainWindow ui)
         Add(more.Named("menu"));
         words.Children.Add(act);
         var all = new DockPanel { Margin = new(48, 84, 48, 12) };
-        if (t.Str("poster") != "" && ui.ActualWidth > 900)
+        if (t.Str("poster") != "" && ui.Room > 900)
         {
             var f = new Border { Width = 220, Height = 330, CornerRadius = new(14), Margin = new(0, 0, 32, 0), VerticalAlignment = VerticalAlignment.Bottom };
             Pictures.Put(f, new JsonArray(t.Str("poster")), name, 220);
@@ -367,6 +369,17 @@ public sealed partial class Parts(MainWindow ui)
             line.Children.Add(Chipped(n == 0 ? "Specials" : $"Season {n}", () => ui.Here?.Again(q => q["season"] = n), a.Num("season") == n).Named($"season {n}"));
         }
         return new(line);
+    }
+    /// <summary>What Home is about, in the look that has them.</summary>
+    private FrameworkElement Pills(JsonNode? a)
+    {
+        var all = new WrapPanel { Margin = new(48, 14, 48, 0) };
+        foreach (var p in a.All("list"))
+        {
+            var id = p.Str("id");
+            all.Children.Add(Chipped(p.Str("name"), () => ui.Here?.Again(q => q["pill"] = id), a.Str("on") == id).Named($"pill {id}"));
+        }
+        return all;
     }
     private Button Episode(JsonNode? e)
     {
@@ -451,7 +464,7 @@ public sealed partial class Parts(MainWindow ui)
     private static readonly (string Id, string Words)[] Layouts = [("top10", "Top 10"), ("billboard", "Billboard"), ("sidebar", "Sidebar"), ("pills", "Category pills")];
     private StackPanel Settings(JsonNode? a)
     {
-        var all = new StackPanel { MaxWidth = 680, Margin = new(48, 8, 48, 40), HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Min(680, ui.ActualWidth - 96) };
+        var all = new StackPanel { MaxWidth = 680, Margin = new(48, 8, 48, 40), HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Min(680, ui.Room - 96) };
         Border Line(string title, string about, FrameworkElement act)
         {
             DockPanel.SetDock(act, Dock.Right);

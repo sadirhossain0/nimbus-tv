@@ -239,6 +239,17 @@ public partial class MainWindow
             await On("Settings");
             Down(1e6);
             await Shot("57-more-settings");
+            // The other looks of Home.
+            await Engine.Ask("tvSettings", new { set = new { layout = "sidebar" } });
+            await Press("Home");
+            await Until(() => Aside.IsVisible && Here is { Kind: "tvHome", HasSomething: true, Under: false }, "there's no sidebar");
+            await Shot("58-sidebar", 1500);
+            await Engine.Ask("tvSettings", new { set = new { layout = "pills" } });
+            await Until(() => !Aside.IsVisible, "the sidebar stays");
+            await Press("Kids");
+            await Until(() => Here!.Shown.Any(p => p.Kind == "pills" && p.Data.Str("on") == "kids"), "the pill isn't on");
+            await Shot("59-pills", 1500);
+            await Engine.Ask("tvSettings", new { set = new { layout = "top10" } });
 
             // Narrow, then somebody else watching.
             Width = 560;
