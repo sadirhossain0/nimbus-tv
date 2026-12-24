@@ -31,6 +31,9 @@ pub fn take_to(note: &Value, home: &Path) {
             // No subtitles is said another way here.
             "show-langs" => v.as_object_mut().into_iter().flatten().for_each(|(_, l)| if l["sub"].is_null() && l.get("sub").is_some() { l["sub"] = json!("") }),
             "watch-pending" => v = pending(&v),
+            // One entry that can't be read here would take the rest along.
+            _ if name == "watch" || name.starts_with("watch.") => v = v.as_object().into_iter().flatten().filter_map(|(k, p)| Some((k.clone(), place(&p["t"], &p["d"], &p["at"])?))).collect::<Map<_, _>>().into(),
+            _ if name.starts_with("time-") => time(&mut v),
             "downloads" => { list = v; continue }
             "remote" => {
                 // Without a code there's nothing to go on with.
@@ -47,9 +50,30 @@ pub fn take_to(note: &Value, home: &Path) {
     if let Some(a) = note["account"].as_str() { kept.set("account-id", &a) }
 }
 
+fn place(t: &Value, d: &Value, at: &Value) -> Option<Value> {
+    Some(json!({ "t": t.as_f64()?, "d": d.as_f64()?, "at": at.as_f64()? as i64 }))
+}
+/// Watch time in whole seconds, and nothing without a name.
+fn time(log: &mut Value) {
+    fn whole(v: &mut Value, k: &str) { v[k] = json!(v[k].as_f64().unwrap_or(0.0).round() as i64) }
+    let go = |b: &Value| b["id"].is_string() && b["n"].is_string() && b["eps"].as_array().is_some_and(|e| e.iter().all(Value::is_string));
+    let Some(all) = log.as_object_mut() else { return };
+    if all.get("now").is_some_and(|n| !go(n)) { all.remove("now"); }
+    if let Some(n) = all.get_mut("now") { whole(n, "s"); whole(n, "at") }
+    for y in all.get_mut("years").and_then(Value::as_object_mut).into_iter().flat_map(|y| y.values_mut()) {
+        let Some(y) = y.as_object_mut() else { continue };
+        for part in ["d", "t"] { if !y.get(part).is_some_and(Value::is_object) { y.insert(part.into(), json!({})); } }
+        if y.get("b").is_some_and(|b| !go(b)) { y.remove("b"); }
+        if let Some(b) = y.get_mut("b") { whole(b, "s"); whole(b, "at") }
+        let t = y["t"].as_object_mut().unwrap();
+        t.retain(|_, t| t["n"].is_string() && (t["k"] == "movie" || t["k"] == "show"));
+        t.values_mut().for_each(|t| whole(t, "s"));
+    }
+}
+
 /// [position, duration, when] there, for each file of each profile; before there were profiles, for each file.
 fn pending(all: &Value) -> Value {
-    let one = |v: &Value| Some(json!({ "t": v[0].as_f64()?, "d": v[1].as_f64()?, "at": v[2].as_i64()? }));
+    let one = |v: &Value| place(&v[0], &v[1], &v[2]);
     let mut out: Map<String, Value> = Map::new();
     for (who, v) in all.as_object().into_iter().flatten() {
         let (profile, some): (&str, Vec<(String, Value)>) = match v.as_object() {
