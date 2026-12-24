@@ -21,7 +21,7 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <application
-        android:label="Nimbus TV Preview"
+        android:label="${label}"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
         android:theme="@style/AppTheme"
@@ -35,11 +35,6 @@
             android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
-            </intent-filter>
             <!-- "Search for … on Nimbus TV", from the Assistant or another app -->
             <intent-filter>
                 <action android:name="android.intent.action.SEARCH" />
@@ -50,6 +45,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- What people open: the name it has in the app this one replaces, so its place on the home screen stays. -->
+        <activity-alias
+            android:name="app.nimbus.cloud.MainActivity"
+            android:targetActivity=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <service android:name=".Casting" android:foregroundServiceType="mediaPlayback" android:exported="false" />
         <service android:name=".Adding" android:foregroundServiceType="dataSync" android:exported="false" />
     </application>

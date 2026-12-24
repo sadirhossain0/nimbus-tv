@@ -1,5 +1,6 @@
 package app.nimbus.tv.preview
 
+import androidx.core.content.ContextCompat
 import android.app.*
 import android.content.*
 import android.content.pm.ServiceInfo
@@ -56,9 +57,10 @@ class Odd(app: Application, url: String, private val item: MediaItem, from: Doub
     private var wrong: PlaybackException? = null
 
     // Someone else's sound, a call, or the headphones pulled out.
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+    private val others = AudioManager.OnAudioFocusChangeListener { if (it == AudioManager.AUDIOFOCUS_LOSS || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause() }
+    private val focus = if (Build.VERSION.SDK_INT < 26) null else AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
-        .setOnAudioFocusChangeListener { if (it == AudioManager.AUDIOFOCUS_LOSS || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) pause() }.build()
+        .setOnAudioFocusChangeListener(others).build()
     private val app: Context = app
     private val noisy = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) = pause() }
 
@@ -101,7 +103,7 @@ class Odd(app: Application, url: String, private val item: MediaItem, from: Doub
     private fun afresh(at: Long) { state = STATE_BUFFERING; mp.stop(); mp.play(); mp.time = at }
     override fun handleSetPlayWhenReady(on: Boolean): ListenableFuture<*> {
         wants = on
-        if (on && own) audio.requestAudioFocus(focus)
+        if (on && own) { if (Build.VERSION.SDK_INT >= 26) audio.requestAudioFocus(focus!!) else @Suppress("DEPRECATION") audio.requestAudioFocus(others, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN) }
         if (on && state == STATE_ENDED) { pos = 0; afresh(0) } else if (!begun) begin() else if (on) mp.play() else mp.pause()
         return done()
     }
@@ -156,7 +158,7 @@ class Odd(app: Application, url: String, private val item: MediaItem, from: Doub
         handleClearVideoOutput(null)
         gone = true
         mp.setEventListener(null)
-        if (own) { audio.abandonAudioFocusRequest(focus); app.unregisterReceiver(noisy) }
+        if (own) { if (Build.VERSION.SDK_INT >= 26) audio.abandonAudioFocusRequest(focus!!) else @Suppress("DEPRECATION") audio.abandonAudioFocus(others); app.unregisterReceiver(noisy) }
         // Stopping can take a while.
         Thread { runCatching { mp.stop(); mp.release(); if (own) vlc.release() } }.start()
         return done()
@@ -248,7 +250,7 @@ class Casting : Service() {
         if (i?.action == STOP) { onStop?.invoke(); stopSelf(); return START_NOT_STICKY }
         val all = getSystemService(NotificationManager::class.java)
         try {
-            all.createNotificationChannel(NotificationChannel("casting", "Casting", NotificationManager.IMPORTANCE_LOW))
+            kindOfNotice(this, "casting", "Casting", NotificationManager.IMPORTANCE_LOW)
             val n = notice(i?.getStringExtra("to") ?: "your TV")
             if (Build.VERSION.SDK_INT >= 29) startForeground(2, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(2, n)
         } catch (e: RuntimeException) { stopSelf(); return START_NOT_STICKY }
@@ -260,7 +262,7 @@ class Casting : Service() {
     }
     private fun notice(to: String): Notification {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        return Notification.Builder(this, "casting").setSmallIcon(R.drawable.ic_cast).setContentTitle("Casting to $to").setContentText("The film goes on while your phone is locked.").setOngoing(true)
+        return noticeOf(this, "casting").setSmallIcon(R.drawable.ic_cast).setContentTitle("Casting to $to").setContentText("The film goes on while your phone is locked.").setOngoing(true)
             .setContentIntent(PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags))
             .addAction(Notification.Action.Builder(null, "Stop casting", PendingIntent.getService(this, 3, Intent(this, Casting::class.java).setAction(STOP), flags)).build())
             .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }.build()
@@ -269,7 +271,7 @@ class Casting : Service() {
     companion object {
         private const val STOP = "stop"
         private var onStop: (() -> Unit)? = null
-        fun start(app: Application, to: String, stop: () -> Unit) { onStop = stop; runCatching { app.startForegroundService(Intent(app, Casting::class.java).putExtra("to", to)) } }
+        fun start(app: Application, to: String, stop: () -> Unit) { onStop = stop; runCatching { ContextCompat.startForegroundService(app, Intent(app, Casting::class.java).putExtra("to", to)) } }
         fun stop(app: Application) { onStop = null; app.stopService(Intent(app, Casting::class.java)) }
     }
 }
