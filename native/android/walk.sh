@@ -32,6 +32,8 @@ on() { for _ in $(seq 10); do [ -n "$(where "$1" focused)" ] && return; sleep 1;
 # A picture with a finger on the middle of the player's bar.
 peek() { see "Position"; adb shell input motionevent DOWN $P; sleep 2; shot 18f-peek 0; adb shell input motionevent UP $P; sleep 1; }
 tap() { see "$1"; adb shell input tap $P; sleep 1; }
+# Something in a menu of the player, whose buttons go away by themselves.
+menu() { for _ in $(seq 8); do P=$(where "$1"); if [ -z "$P" ]; then adb shell input tap 300 150; else adb shell input tap $P; sleep 1; [ -n "$(where "$2")" ] && return; fi; done; fail "no \"$2\" in the menu \"$1\""; }
 # The same, further down a page.
 down() { for _ in $(seq 8); do P=$(where "$1"); [ -n "$P" ] && break; adb shell input swipe 150 480 150 280 400; sleep 1; done; tap "$1"; }
 key() { for K in "$@"; do adb shell input keyevent "$K"; sleep 0.6; done; }
@@ -82,8 +84,9 @@ else
   adb shell input swipe 150 500 150 150 500; shot 15-episodes 2
   # An intro is skipped, and the sleep timer is on.
   key BACK; see "TV Series"; down "Northbound"; tap "Play|"; tap "On 10 seconds"; tap "On 10 seconds"; see "Skip intro"; shot 26-skip-intro; tap "Skip intro"; sleep 1; adb shell input tap 300 150
-  tap "Sound"; see "Clear voices"; shot 26b-night; tap "Night mode: loud scenes quieter"; sleep 1
-  tap "Sleep timer"; see "End of episode"; shot 27-sleep; tap "End of episode"; see "At the end"; key BACK; see "Up next"
+  menu "Subtitles" "Find subtitles online"; tap "Find subtitles online"; see "Made for this file"; shot 26a-subtitles; tap "Use"; see "Found online"
+  menu "Sound" "Clear voices"; shot 26b-night; tap "Night mode: loud scenes quieter"; sleep 1
+  menu "Sleep timer" "End of episode"; shot 27-sleep; tap "End of episode"; see "At the end"; key BACK; see "Up next"
   tap "Settings|"; see "Appearance"; shot 16-settings
   # A download is sorted, a channel made and played, the year looked at, and a profile changed.
   down "Sort downloads|"; see "Waiting for a look"; shot 17-sort 2; down "File it in Movies"; adb shell input swipe 150 200 150 500 400; see "Filed 1 of 1"; shot 18-sorted; key BACK

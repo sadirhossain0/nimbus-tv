@@ -96,6 +96,20 @@ enum Call {
     /// For an app that makes the pictures itself: the next video without any, and what it made of it (files with JPEGs).
     TvLookNext,
     TvLooked { id: String, key: String, thumb: Option<PathBuf>, backdrop: Option<PathBuf>, #[serde(default)] sheets: Vec<PathBuf>, #[serde(default)] tile: (u32, u32, u32, u32, f64, u32) },
+    /// Subtitles from OpenSubtitles for a video: what there is, other languages, and taking one (the answer's `subs` can be shown now).
+    TvSubs { key: String },
+    TvSubsSet { #[serde(flatten)] wish: crate::opensubs::Wish },
+    TvSubsTake { key: String, file: i64 },
+    TvSubsOnline,
+    TvSubsKey { subs_key: String },
+    /// Trakt: its page, connecting (with a code; stopped by `tvTraktCancel`), what's sent, and its watchlist.
+    TvTrakt,
+    TvTraktConnect,
+    TvTraktCancel,
+    TvTraktLeave,
+    TvTraktSet { scrobble: Option<bool>, history: Option<bool> },
+    TvTraktSync,
+    TvTraktWant { id: String, on: bool },
     TvRemove { id: String, op: Option<String> },
     TvMove { id: String, to: Cat, op: Option<String> },
     /// The copy this device plays; without `key`, the best one.
@@ -184,7 +198,7 @@ fn run(c: Call) -> Res<Value> {
             tv.look_for(&t, query.as_deref().filter(|q| !q.trim().is_empty()).unwrap_or(&t.name))?
         }
         Call::TvMatch { id, tmdb } => tv.choose_match(&tv.title(&id)?, tmdb)?,
-        Call::TvPlaying { id, key, channel, by_itself, at } => tv.playing(id.as_deref(), &key, channel.as_deref(), by_itself, at)?,
+        Call::TvPlaying { id, key, channel, by_itself, at } => { tv.trakt_opened(); tv.playing(id.as_deref(), &key, channel.as_deref(), by_itself, at)? }
         Call::TvSkips { id, key, of } => tv.skips_of(id.as_deref(), &key, of)?,
         Call::TvMarkIntro { key, from, to } => tv.mark_intro(&key, from.zip(to))?,
         Call::TvMarkCredits { key, last } => tv.mark_credits(&key, last)?,
@@ -199,6 +213,7 @@ fn run(c: Call) -> Res<Value> {
             tv.playing.store(!done, std::sync::atomic::Ordering::Relaxed);
             if !lock(&tv.on_channel).contains(&key) {
                 tv.position(&key, at, of, done);
+                tv.trakt_at(&key, done);
             }
             Value::Null
         }
@@ -210,7 +225,7 @@ fn run(c: Call) -> Res<Value> {
             Value::Null
         }
         Call::TvShuffle { id } => tv.shuffled(&tv.title(&id)?),
-        Call::TvMark { id, keys, on } => done(tv.mark(&videos(&tv.title(&id)?, &keys), on)),
+        Call::TvMark { id, keys, on } => { tv.mark(&videos(&tv.title(&id)?, &keys), on); if on { tv.trakt_marked() } Value::Null }
         Call::TvMyList { id, on } => tv.set_my_list(&tv.title(&id)?, on)?,
         Call::TvHide { id, on } => done(tv.hide(&tv.title(&id)?, on)),
         Call::TvTime { year } => tv.time(year)?,
@@ -271,6 +286,18 @@ fn run(c: Call) -> Res<Value> {
             }
             tv.settings()
         }
+        Call::TvSubs { key } => tv.subs_page(&key)?,
+        Call::TvSubsSet { wish } => done(tv.subs_set(wish)),
+        Call::TvSubsTake { key, file } => tv.subs_take(&key, file)?,
+        Call::TvSubsOnline => tv.subs_settings(),
+        Call::TvSubsKey { subs_key } => done(tv.subs_use_key(&subs_key)),
+        Call::TvTrakt => tv.trakt_page()?,
+        Call::TvTraktConnect => done(tv.trakt_connect()),
+        Call::TvTraktCancel => done(tv.trakt_cancel()),
+        Call::TvTraktLeave => done(tv.trakt_leave()),
+        Call::TvTraktSet { scrobble, history } => done(tv.trakt_set(scrobble, history)),
+        Call::TvTraktSync => done(tv.trakt_sync()),
+        Call::TvTraktWant { id, on } => done(tv.trakt_want(&tv.title(&id)?, on)?),
         Call::TvTmdbCheck => json!(tv.tmdb.check()),
     })
 }

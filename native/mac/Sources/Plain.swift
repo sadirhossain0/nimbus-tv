@@ -16,6 +16,12 @@ private let symbols = ["cloud": "cloud", "chat": "bubble.left", "done": "checkma
         else if !p.str("say").isEmpty { words(p.str("say"), Color.dim) }
         else if !p.str("bad").isEmpty { words(p.str("bad"), .red) }
         else if !p.str("wait").isEmpty { HStack(spacing: 12) { ProgressView().controlSize(.small); Text(p.str("wait")).foregroundStyle(Color.dim) }.padding(.horizontal, side).padding(.vertical, 8) }
+        else if !p.str("code").isEmpty {
+            HStack(spacing: 28) {
+                if !p.words("dots").isEmpty { Dots(rows: p.words("dots"), size: 160) }
+                Text(p.str("code")).font(.system(size: 42, weight: .bold, design: .monospaced)).textSelection(.enabled)
+            }.padding(.horizontal, side).padding(.vertical, 10)
+        }
         else if p.str("id").isEmpty { Flow { ForEach(p.list("acts"), id: \.id) { x in if p.yes("chips") { Chip(x.str("words"), on: x.yes("on")) { model.does(x) } } else { button(x) } } }.padding(.horizontal, side).padding(.vertical, 6) }
         else { line(p) }
     }

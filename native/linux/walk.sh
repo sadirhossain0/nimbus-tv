@@ -34,6 +34,8 @@ elif [ $PART = 2 ]; then
 key Return; at "Harbor Lights"; shot 20-episode 4; key space; key Right Right Right; shot 21-jumped; key space; sleep 6; key Escape; at "Home"; shot 22-back
 grep -rlE '"t":(2[5-9]|[3-5][0-9])' "$HOME_DIR" | grep -q nimbustv-watch || fail "the place wasn't kept"
 key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; shot 23-title 3; key Return; shot 24-subtitles 5
+# Subtitles from elsewhere, for this film.
+xdotool mousemove 640 400; sleep 1; click 1068 674; shot 24b-menu; key Up Return; shot 24c-online 3; key Escape; shot 24d-closed 1
 key Escape; at "Glass Harbor"; shot 26-title-again
 # An intro is skipped, the next one is on offer and starts by itself, and closing keeps the place in that one.
 key ctrl+f; at "Search"; sleep 1; xdotool type "northbound"; sleep 2; key Down Return; at "Northbound"; sleep 1; key Return; sleep 4; key Right Right; shot 27-skip-intro 1; key Return; shot 28-skipped 1
@@ -64,6 +66,9 @@ fi
 key ctrl+comma; at "Settings"; sleep 1; key Down Down Down Return; at "Add movies"; sleep 1; key Down Tab Return; at "Add from Telegram"; sleep 1; shot 33g-from; key Return; at "Nimbus Cloud"; sleep 1; shot 33h-nimbus
 key Down space; sleep 1; key Down space; sleep 1; shot 33i-taken
 key Escape; at "Add from"; key Escape; at "Add movies"; key Escape; at "Settings"
+# Trakt: a code to type on a phone, then connected.
+key Down Down Down Down Down Down Down Down Down; sleep 1; shot 33j-more; key Return; at "Trakt"; sleep 1; key Return; sleep 2; shot 33k-code; sleep 5; shot 33l-connected; key Escape; at "Settings"
+key ctrl+1; at "Home"; sleep 1; key End; sleep 1; shot 33m-watchlist
 key ctrl+3; at "TV Series"; click 1127 35; click 1040 86; sleep 1; shot 34-who; key Right Right Return; shot 35-kids 3; key ctrl+2; at "Movies"; shot 36-kids-movies 2
 fi
 if grep -iE "panicked|critical" "$OUT/log-$PART.txt"; then fail "it complained"; fi

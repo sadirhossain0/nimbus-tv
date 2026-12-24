@@ -22,7 +22,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -123,7 +127,7 @@ private fun SignIn(m: Model) {
     }
 }
 @Composable
-private fun Dots(rows: List<String>) = Canvas(Modifier.size(230.dp).background(Color.White, RoundedCornerShape(16.dp)).padding(16.dp).semantics { contentDescription = "QR code" }) {
+internal fun Dots(rows: List<String>, across: androidx.compose.ui.unit.Dp = 230.dp) = Canvas(Modifier.size(across).background(Color.White, RoundedCornerShape(16.dp)).padding(16.dp).semantics { contentDescription = "QR code" }) {
     if (rows.isEmpty()) return@Canvas
     // Whole dots, so there are no thin lines between them.
     val one = kotlin.math.floor(size.width / rows.size)
@@ -177,6 +181,7 @@ private fun Shell(m: Model) {
     fun on(to: JSONObject) = root.str("call") == to.str("call") && root.str("cat") == to.str("cat") && p.kind != "tvSearch" && p.kind != "tvSettings"
     val side = !s.narrow && m.people.str("layout") == "sidebar"
     val kept = rememberSaveableStateHolder()
+    val chosen = remember { FocusRequester() }
     BackHandler(m.pages.size > 1) { m.back() }
     // Back on another place goes Home first, as everywhere on Android.
     BackHandler(m.pages.size == 1 && root.str("call") != "tvHome") { m.section(places[0].third) }
@@ -190,12 +195,12 @@ private fun Shell(m: Model) {
                 CompositionLocalProvider(LocalPage provides null) {
                     if (m.pages.size > 1 && !m.tv) Round("back", "back", "Back", bare = true) { m.back() } else if (!side) Image(painterResource(R.mipmap.ic_launcher_fg), null, Modifier.size(40.dp))
                     if (s.narrow) { if (m.pages.size == 1) Words("Nimbus TV", 17.sp, FontWeight.ExtraBold) }
-                    else if (!side) places.forEach { (_, name, to) ->
-                        Column(Modifier.press("place $name", RoundedCornerShape(10.dp)) { m.section(to) }.padding(12.dp, 6.dp).width(IntrinsicSize.Max), horizontalAlignment = Alignment.CenterHorizontally) {
+                    else if (!side) Row(Modifier.entersAt(chosen.takeIf { places.any { on(it.third) } }), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { places.forEach { (_, name, to) ->
+                        Column((if (on(to)) Modifier.focusRequester(chosen) else Modifier).press("place $name", RoundedCornerShape(10.dp)) { m.section(to) }.padding(12.dp, 6.dp).width(IntrinsicSize.Max), horizontalAlignment = Alignment.CenterHorizontally) {
                             Words(name, 15.sp, FontWeight.SemiBold, if (on(to)) Color.White else Dim)
                             Box(Modifier.padding(top = 3.dp).height(3.dp).fillMaxWidth().then(if (on(to)) Modifier.background(Warm, RoundedCornerShape(2.dp)) else Modifier))
                         }
-                    }
+                    } }
                     Spacer(Modifier.weight(1f))
                     Round("search", "search", "Search", bare = true) { if (p.kind != "tvSearch") m.open(want("tvSearch", "query" to "")) }
                     if (!side && m.me?.yes("kid") != true) Round("settings", "settings", "Settings", bare = true) { if (p.kind != "tvSettings") m.open(want("tvSettings")) }
@@ -211,6 +216,9 @@ private fun Shell(m: Model) {
     }
     }
 }
+/** With a remote, going up to these lands on the one that's open, whatever is right above. */
+@OptIn(ExperimentalComposeUiApi::class)
+private fun Modifier.entersAt(chosen: FocusRequester?) = focusProperties { enter = { if (it == FocusDirection.Up && chosen != null) chosen else FocusRequester.Default } }.focusGroup()
 /** The places beside the pages, for the look that has them there. */
 @Composable
 private fun Aside(m: Model, p: Page, on: (JSONObject) -> Boolean) = Column(Modifier.width(230.dp).fillMaxHeight().background(Color(0xFF131219)).verticalScroll(rememberScrollState()).statusBarsPadding().padding(vertical = 12.dp)) {

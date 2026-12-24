@@ -63,6 +63,7 @@ enum Sleep { Off, At(Instant), End }
 
 pub struct Film {
     pub all: gtk::Overlay,
+    pub side: crate::side::Side,
     picture: gtk::Picture,
     name: gtk::Label,
     about: gtk::Label,
@@ -190,16 +191,20 @@ impl Film {
         let soon_inside = gtk::Box::builder().spacing(16).build();
         let hold = gtk::Box::builder().css_classes(["film-hold"]).visible(false).build();
         let soon = gtk::Revealer::builder().child(&soon_inside).transition_type(gtk::RevealerTransitionType::SlideLeft).halign(gtk::Align::End).valign(gtk::Align::End).margin_end(28).margin_bottom(150).build();
+        let side = crate::side::Side::new();
         let (peek_picture, peek_time) = (gtk::Picture::builder().css_classes(["film-peek"]).overflow(gtk::Overflow::Hidden).build(), words("", "time"));
         let peek = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).halign(gtk::Align::Start).valign(gtk::Align::End).margin_bottom(120).visible(false).can_target(false).build();
         peek.append(&peek_picture);
         peek_time.set_halign(gtk::Align::Center);
         peek.append(&peek_time);
-        for w in [said.upcast_ref::<gtk::Widget>(), wait.upcast_ref(), top.upcast_ref(), low.upcast_ref(), sorry.upcast_ref(), soon.upcast_ref(), peek.upcast_ref(), hold.upcast_ref()] { all.add_overlay(w) }
+        for w in [said.upcast_ref::<gtk::Widget>(), wait.upcast_ref(), top.upcast_ref(), low.upcast_ref(), sorry.upcast_ref(), soon.upcast_ref(), peek.upcast_ref(), side.all.upcast_ref(), hold.upcast_ref()] { all.add_overlay(w) }
         let acts = gio::SimpleActionGroup::new();
         all.insert_action_group("film", Some(&acts));
         let t = Instant::now();
-        Film { all, picture, name, about, said, wait, sorry, sorry_words, top, low, play, next, place, peek, peek_picture, peek_time, sheets: RefCell::default(), at_words, left_words, loud, subs, fast, full, soon, soon_inside, acts, deck: RefCell::default(), now: RefCell::default(), names: RefCell::default(), look: RefCell::default(), lines: RefCell::default(), turn: Cell::new(0), used: Cell::new(t), kept: Cell::new(t), watched: Cell::new(0.0), counted: Cell::new(t), stay: Cell::new(false), credits: Cell::new(false), skips: RefCell::default(), likes: RefCell::default(), offer: RefCell::default(), waited: Cell::new(0.0), count: words("", "kicker"), done: Cell::new(false), skipped: Cell::new(false), heard: Cell::new(false), sleep: Cell::new(Sleep::Off), moon, mark: Cell::new(None), tools, hold, channel: RefCell::default(), awake: Cell::new(0) }
+        Film { all, side, picture, name, about, said, wait, sorry, sorry_words, top, low, play, next, place, peek, peek_picture, peek_time, sheets: RefCell::default(), at_words, left_words, loud, subs, fast, full, soon, soon_inside, acts, deck: RefCell::default(), now: RefCell::default(), names: RefCell::default(), look: RefCell::default(), lines: RefCell::default(), turn: Cell::new(0), used: Cell::new(t), kept: Cell::new(t), watched: Cell::new(0.0), counted: Cell::new(t), stay: Cell::new(false), credits: Cell::new(false), skips: RefCell::default(), likes: RefCell::default(), offer: RefCell::default(), waited: Cell::new(0.0), count: words("", "kicker"), done: Cell::new(false), skipped: Cell::new(false), heard: Cell::new(false), sleep: Cell::new(Sleep::Off), moon, mark: Cell::new(None), tools, hold, channel: RefCell::default(), awake: Cell::new(0) }
+    }
+    pub fn focus(&self) {
+        self.picture.grab_focus();
     }
     fn deck(&self) -> Option<Rc<Deck>> {
         self.deck.borrow().clone()
@@ -253,7 +258,7 @@ impl Film {
         let sleep = match self.sleep.get() { Sleep::Off => String::new(), Sleep::At(t) => format!("☾ {} min", (t.saturating_duration_since(Instant::now()).as_secs() + 59) / 60), Sleep::End => "☾ At the end".into() };
         self.moon.set_visible(!sleep.is_empty());
         if self.moon.label() != sleep { self.moon.set_label(&sleep) }
-        if d.on.get() && !d.waiting() && self.used.get().elapsed() > Duration::from_secs(3) && !self.fast.is_active() && !self.tools.is_active() && !self.subs.is_active() && !self.loud.is_active() { self.bars(false) }
+        if d.on.get() && !d.waiting() && self.used.get().elapsed() > Duration::from_secs(3) && !self.fast.is_active() && !self.tools.is_active() && !self.subs.is_active() && !self.loud.is_active() && !self.side.there() { self.bars(false) }
         if d.on.get() && self.kept.get().elapsed() > Duration::from_secs(5) { self.keep(false) }
     }
 }
@@ -305,6 +310,7 @@ impl Ui {
     /// `channel`: it's on one, which also says what comes next. `at`: from there. `itself`: nobody pressed anything.
     pub fn play_on(self: &Rc<Self>, id: Option<&str>, key: &str, start: bool, channel: Option<&str>, at: Option<f64>, itself: bool) {
         let f = &self.film;
+        self.side_close();
         f.keep(true);
         f.turn.set(f.turn.get() + 1);
         let turn = f.turn.get();
@@ -665,10 +671,24 @@ impl Ui {
             style.append_submenu(Some(&text(c, "name")), &one);
         }
         whole.append_section(Some("Style"), &style);
+        let finds = f.now.borrow()["findSubs"] == true;
+        if finds {
+            let more = gio::Menu::new();
+            more.append(Some("Find subtitles online…"), Some("film.find-subs"));
+            whole.append_section(None, &more);
+        }
         *f.look.borrow_mut() = of;
         f.subs.set_menu_model(Some(&whole));
-        f.subs.set_visible(!all.is_empty());
+        f.subs.set_visible(!all.is_empty() || finds);
         if let Some(a) = f.acts.lookup_action("subtitles").and_downcast::<gio::SimpleAction>() { a.set_state(&on.to_variant()) }
+    }
+    /// Subtitles that are the film's from now on: shown at once.
+    pub fn subtitles_found(self: &Rc<Self>, s: &Value) {
+        if !self.at("film") { return }
+        let (key, name) = (text(s, "key"), text(s, "name"));
+        self.side_close();
+        { let mut all = self.film.names.borrow_mut(); if !all.iter().any(|n| n.0 == key) { all.push((key.clone(), name)) } }
+        let _ = self.film.acts.activate_action("subtitles", Some(&key.to_variant()));
     }
     fn read_subtitles(self: &Rc<Self>, key: &str) {
         let (ui, turn, key) = (self.clone(), self.film.turn.get(), key.to_string());
@@ -782,6 +802,11 @@ impl Ui {
             ui.subtitle_menu(&all, &key);
             ui.film.draw();
         };
+        let a = gio::SimpleAction::new("find-subs", None);
+        let me = Rc::downgrade(self);
+        a.connect_activate(move |_, _| if let Some(ui) = me.upgrade() { let key = ui.film.now.borrow()["key"].clone(); ui.side_open(json!({ "call": "tvSubs", "key": key })) });
+        f.acts.add_action(&a);
+        self.connect_side();
         let a = gio::SimpleAction::new("late", Some(glib::VariantTy::DOUBLE));
         let me = Rc::downgrade(self);
         a.connect_activate(move |_, v| if let Some(by) = v.and_then(|v| v.get::<f64>()) { after(&me, json!({ "by": by })) });
@@ -840,6 +865,10 @@ impl Ui {
                 gdk::Key::Return | gdk::Key::KP_Enter => return glib::Propagation::Proceed,
                 _ => {}
             }
+        }
+        if self.film.side.there() {
+            if key == gdk::Key::Escape { self.side_close(); return glib::Propagation::Stop }
+            return glib::Propagation::Proceed;
         }
         let what = match key {
             gdk::Key::Escape if self.window.is_fullscreen() => "full",

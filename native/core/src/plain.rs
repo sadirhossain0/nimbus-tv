@@ -3,6 +3,7 @@
 //!
 //! - `{big}` `{head}` `{say}` `{bad}`: the page's name, a heading, words, and words about a problem.
 //! - `{wait}`: something is being read.
+//! - `{code, dots}`: letters to type somewhere else, big; with `dots`, a QR code as rows of dots ("1" is a dark one).
 //! - `{acts: [act]}`: buttons next to each other; with `chips: true`, choices of which one is `on`.
 //! - `{id, title, about: [..], icon, part, acts, on, tap}`: a line. `part`: how far it is. `on` with `tap`: a box to tick, or with
 //!   `switch: true` a switch; the act `tap` is done when it's changed.
@@ -13,7 +14,6 @@
 //! - `again`: changes this page's own call.
 //! - `fill`: `{title, say, yes, fields: [{key, label, was, digits, secret}], ask}`: asks for these first and puts them in the call; with
 //!   `again: true` in this page's own call.
-//!
 //!
 //! With `sure` (`{title, say, yes}`) it asks whether that's right before it does it.
 use serde_json::{json, Value};
@@ -50,6 +50,11 @@ impl Plain {
         if !words.is_empty() { self.parts.push(json!({ kind: words })) }
     }
     pub fn wait(&mut self, words: &str) { self.parts.push(json!({ "wait": words })) }
+    /// `link`: where a phone goes when it's pointed at this.
+    pub fn code(&mut self, code: &str, link: &str) {
+        let dots: Vec<String> = qrcodegen::QrCode::encode_text(link, qrcodegen::QrCodeEcc::Medium).map(|c| (0..c.size()).map(|y| (0..c.size()).map(|x| if c.get_module(x, y) { '1' } else { '0' }).collect()).collect()).unwrap_or_default();
+        self.parts.push(json!({ "code": code, "dots": dots }));
+    }
     pub fn acts(&mut self, acts: Vec<Value>) {
         if !acts.is_empty() { self.parts.push(json!({ "acts": acts })) }
     }

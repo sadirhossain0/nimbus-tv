@@ -114,7 +114,6 @@ impl Ui {
         let toasts = adw::ToastOverlay::new();
         let aside = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&side).build();
         let split = adw::OverlaySplitView::builder().content(&all).sidebar(&aside).show_sidebar(false).min_sidebar_width(230.0).max_sidebar_width(230.0).enable_show_gesture(false).enable_hide_gesture(false).build();
-        toasts.set_child(Some(&split));
         let stages = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
         let sign = Sign::new();
         let who = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["welcome"]).build();
@@ -122,9 +121,11 @@ impl Ui {
         stages.add_named(&gtk::Spinner::builder().spinning(true).width_request(36).height_request(36).halign(gtk::Align::Center).valign(gtk::Align::Center).build(), Some("loading"));
         stages.add_named(&sign.all, Some("sign-in"));
         stages.add_named(&who, Some("who"));
-        stages.add_named(&toasts, Some("app"));
+        stages.add_named(&split, Some("app"));
+        // Also what's said during a film.
+        toasts.set_child(Some(&stages));
         stages.add_named(&film.all, Some("film"));
-        let window = adw::ApplicationWindow::builder().application(app).title("Nimbus TV Preview").default_width(1280).default_height(760).width_request(360).height_request(320).content(&stages).build();
+        let window = adw::ApplicationWindow::builder().application(app).title("Nimbus TV Preview").default_width(1280).default_height(760).width_request(360).height_request(320).content(&toasts).build();
         // Narrow, the links are at the bottom, like on a phone.
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 860sp").expect("a condition"));
         narrow.add_setter(&all, "reveal-bottom-bars", Some(&true.to_value()));
@@ -154,6 +155,7 @@ impl Ui {
         let me = Rc::downgrade(&ui);
         act.connect_activate(move |_, v| {
             let (Some(ui), Some(what)) = (me.upgrade(), v.and_then(|v| v.str()).and_then(|v| serde_json::from_str::<Value>(v).ok())) else { return };
+            if what["words"].is_string() { return ui.does(&what) }
             if what["open"].is_object() { return ui.open(what["open"].clone()) }
             let Some(about) = what["sure"].as_str() else { return ui.act(what, |ui| ui.redraw()) };
             let name = text(&what, "name");
@@ -232,8 +234,12 @@ impl Ui {
         let ui = self.clone();
         glib::spawn_future_local(async move {
             match ask(what).await {
-                Ok(_) => then(&ui),
-                Err(p) => ui.trouble(p),
+                Ok(a) => {
+                    if let Some(words) = a["say"].as_str() { ui.say(words) }
+                    if a["subs"].is_object() { ui.subtitles_found(&a["subs"]) }
+                    then(&ui)
+                }
+                Err(p) => { ui.side_fill(); ui.trouble(p) }
             }
         });
     }
@@ -325,6 +331,7 @@ impl Ui {
         glib::timeout_add_seconds_local(300, move || { let Some(ui) = me.upgrade() else { return glib::ControlFlow::Break }; if ui.at("app") { ui.refresh() } glib::ControlFlow::Continue });
     }
     pub fn redraw(self: &Rc<Self>) {
+        self.side_fill();
         if !self.at("app") && !self.at("who") { return }
         let ui = self.clone();
         glib::spawn_future_local(async move {

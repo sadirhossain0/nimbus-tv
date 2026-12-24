@@ -27,6 +27,23 @@ pub struct Sign {
     /// Asking whether the code was scanned stops when this goes up.
     scan: Cell<u32>,
 }
+/// A QR code.
+pub fn dotted(size: i32, dots: Rc<RefCell<Vec<String>>>) -> gtk::DrawingArea {
+    let code = gtk::DrawingArea::builder().content_width(size).content_height(size).halign(gtk::Align::Center).valign(gtk::Align::Center).css_classes(["code"]).build();
+    code.update_property(&[gtk::accessible::Property::Label("QR code")]);
+    code.set_draw_func(move |_, cr, w, _| {
+        let d = dots.borrow();
+        // Whole points, so there are no thin lines between the dots.
+        let one = (f64::from(w) / (d.len() as f64 + 6.0)).floor();
+        let edge = ((f64::from(w) - one * d.len() as f64) / 2.0).floor();
+        cr.set_source_rgb(0.0, 0.0, 0.0);
+        for (y, row) in d.iter().enumerate() {
+            for (x, _) in row.bytes().enumerate().filter(|b| b.1 == b'1') { cr.rectangle(edge + x as f64 * one, edge + y as f64 * one, one, one) }
+        }
+        let _ = cr.fill();
+    });
+    code
+}
 impl Sign {
     pub fn new() -> Sign {
         let plain = adw::EntryRow::new();
@@ -36,21 +53,8 @@ impl Sign {
         form.append(&secret);
         let next = gtk::Button::builder().css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).build();
         let other = gtk::Button::builder().css_classes(["flat"]).halign(gtk::Align::Center).build();
-        let code = gtk::DrawingArea::builder().content_width(232).content_height(232).halign(gtk::Align::Center).css_classes(["code"]).build();
-        code.update_property(&[gtk::accessible::Property::Label("QR code")]);
         let dots: Rc<RefCell<Vec<String>>> = Rc::default();
-        let d = dots.clone();
-        code.set_draw_func(move |_, cr, w, _| {
-            let d = d.borrow();
-            // Whole points, so there are no thin lines between the dots.
-            let one = (f64::from(w) / (d.len() as f64 + 6.0)).floor();
-            let edge = ((f64::from(w) - one * d.len() as f64) / 2.0).floor();
-            cr.set_source_rgb(0.0, 0.0, 0.0);
-            for (y, row) in d.iter().enumerate() {
-                for (x, _) in row.bytes().enumerate().filter(|b| b.1 == b'1') { cr.rectangle(edge + x as f64 * one, edge + y as f64 * one, one, one) }
-            }
-            let _ = cr.fill();
-        });
+        let code = dotted(232, dots.clone());
         let column = gtk::Box::new(gtk::Orientation::Vertical, 18);
         for w in [code.upcast_ref::<gtk::Widget>(), form.upcast_ref(), next.upcast_ref(), other.upcast_ref()] { column.append(w) }
         let page = adw::StatusPage::builder().child(&adw::Clamp::builder().maximum_size(420).child(&column).build()).css_classes(["welcome"]).build();

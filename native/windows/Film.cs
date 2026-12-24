@@ -59,6 +59,11 @@ public sealed class FilmPage : Grid
     private bool sleepEnd;
     /// <summary>Where the intro being marked starts.</summary>
     private double? mark;
+    /// <summary>What's beside the film: a page in a narrow panel over its right edge.</summary>
+    private readonly Border side = new() { Background = Solid("#F717151F"), BorderBrush = Solid("#1AFFFFFF"), BorderThickness = new(1, 0, 0, 0), Width = 440, HorizontalAlignment = HorizontalAlignment.Right, Visibility = Visibility.Collapsed, ClipToBounds = true };
+    private TextBlock? sideName;
+    public Page? Side { get; private set; }
+    public void SideNamed(string words) { if (sideName != null) sideName.Text = words; }
     public Deck? Deck { get; private set; }
     public string Offered => offer;
     public bool Held => hold.IsVisible;
@@ -100,7 +105,7 @@ public sealed class FilmPage : Grid
         sorry = new() { Child = sorryWords, MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
         moon.VerticalAlignment = VerticalAlignment.Center;
         space.Children.Add(picture);
-        foreach (var x in new UIElement[] { space, said, wait, sorry, bar, tools, soon, peek, hold }) Children.Add(x);
+        foreach (var x in new UIElement[] { space, said, wait, sorry, bar, tools, soon, peek, side, hold }) Children.Add(x);
         var seen = new Point();
         MouseMove += (_, e) => { var p = e.GetPosition(this); if ((p - seen).Length > 2) Used(); seen = p; };
         space.MouseLeftButtonDown += (_, e) =>
@@ -196,7 +201,7 @@ public sealed class FilmPage : Grid
         next.Visibility = n!["next"] is JsonObject ? Visibility.Visible : Visibility.Collapsed;
         known = [.. n.All("subtitles").Select(x => (x.Str("key"), x.Str("language") is { Length: > 0 } l ? l : "Subtitles"))];
         foreach (var x in s.All("subtitles")) if (x.Is("fits") && !known.Any(k => k.Key == x.Str("key"))) known.Add((x.Str("key"), x.Str("name")));
-        subs.Visibility = known.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        subs.Visibility = known.Count > 0 || n.Is("findSubs") ? Visibility.Visible : Visibility.Collapsed;
         counted = DateTime.UtcNow;
         Put(made, s.Str("url"), start && at == null ? 0 : n.Num("from") ?? 0);
         // The languages they had for this show before, or the last ones.
@@ -251,6 +256,7 @@ public sealed class FilmPage : Grid
     /// <summary>The place is kept, and nothing plays any more.</summary>
     public void Leave()
     {
+        CloseSide();
         turn++;
         if (Deck is { } d)
         {
@@ -505,7 +511,7 @@ public sealed class FilmPage : Grid
         said.FontSize = Math.Clamp(ActualHeight * (look.Num("part") ?? 0.042), look.Num("least") ?? 18, look.Num("most") ?? 46);
         said.Margin = new(40, 0, 40, tools.IsVisible ? 150 : 48);
         moon.Text = sleepEnd ? "☾ At the end" : sleep is { } t ? $"☾ {Math.Ceiling(Math.Max(0, (t - DateTime.UtcNow).TotalMinutes))} min" : "";
-        if (d.On && !waiting && DateTime.UtcNow - used > TimeSpan.FromSeconds(3) && Mouse.Captured == null) Bars(false);
+        if (d.On && !waiting && DateTime.UtcNow - used > TimeSpan.FromSeconds(3) && Mouse.Captured == null && Side == null) Bars(false);
         Moment(d, since, waiting);
     }
     private void Used() { used = DateTime.UtcNow; Bars(true); }
@@ -538,6 +544,38 @@ public sealed class FilmPage : Grid
         }
         menu.IsOpen = true;
     }
+    public void OpenSide(JsonObject call)
+    {
+        var p = new Page(ui, call) { Beside = true, Margin = new(-28, 0, -28, 0) };
+        var top = new DockPanel { Margin = new(20, 16, 12, 6) };
+        var close = Round("close", "Close (Esc)", CloseSide, bare: true, size: 40);
+        DockPanel.SetDock(close, Dock.Right);
+        top.Children.Add(close);
+        sideName = Text("", 20, FontWeights.ExtraBold);
+        sideName.VerticalAlignment = VerticalAlignment.Center;
+        top.Children.Add(sideName);
+        var all = new DockPanel { Children = { top, p } };
+        DockPanel.SetDock(top, Dock.Top);
+        (Side, side.Child, side.Visibility) = (p, all, Visibility.Visible);
+        close.Focus();
+        p.Fill();
+    }
+    public void CloseSide()
+    {
+        if (Side == null) return;
+        (Side, side.Child, side.Visibility) = (null, null, Visibility.Collapsed);
+        space.Focus();
+    }
+    /// <summary>Subtitles that are the film's from now on: shown at once.</summary>
+    public async void Found(string which, string name)
+    {
+        CloseSide();
+        if (now == null) return;
+        if (!known.Any(k => k.Key == which)) known.Add((which, name));
+        Speaks(new { id = now["id"], sub = name });
+        await Read(which);
+    }
+    public void FindSubs() => OpenSide(new() { ["call"] = "tvSubs", ["key"] = key });
     private void PickSubtitles()
     {
         var menu = new ContextMenu { PlacementTarget = subs, Placement = PlacementMode.Top };
@@ -560,6 +598,11 @@ public sealed class FilmPage : Grid
             var one = new MenuItem { Header = c.Str("name") };
             foreach (var x in c.All("all")) Add(one, x.Str("name"), x.Str("is") == c.Str("on"), () => Looks(new { key = using_, look = new Dictionary<string, string> { [c.Str("what")] = x.Str("is") } }));
             menu.Items.Add(one);
+        }
+        if (now.Is("findSubs"))
+        {
+            menu.Items.Add(new Separator());
+            Add(menu, "Find subtitles online…", false, FindSubs);
         }
         menu.IsOpen = true;
     }
@@ -609,6 +652,12 @@ public sealed class FilmPage : Grid
         {
             if (k is not (Key.Escape or Key.Back or Key.BrowserBack)) return false;
             Close();
+            return true;
+        }
+        if (Side != null)
+        {
+            if (k is not (Key.Escape or Key.BrowserBack)) return false;
+            CloseSide();
             return true;
         }
         if (k == Key.Enter && offer != "")

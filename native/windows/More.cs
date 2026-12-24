@@ -112,7 +112,7 @@ public sealed partial class Parts
                 return Worded("listadd", "New channel", false, () => EditChannel(null, a.All("shows"))).At(48, 10).Named("new");
             case "years":
                 var years = new WrapPanel { Margin = new(48, 6, 40, 0) };
-                foreach (var y in a.All("years")) years.Children.Add(Chipped(y.ToString(), () => ui.Here?.Again(q => q["year"] = y.Copy()), a.Num("year") == (double)y).Named($"year {y}"));
+                foreach (var y in a.All("years")) years.Children.Add(Chipped(y.ToString(), () => ui.Here?.Again(q => q["year"] = y.Copy()), a.Num("year")?.ToString() == y.ToString()).Named($"year {y}"));
                 return years;
             case "stats":
                 var stats = new WrapPanel { Margin = new(48, 6, 34, 0) };

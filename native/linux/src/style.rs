@@ -78,6 +78,7 @@ preferencesgroup, dialog { font-size: 15px; font-weight: 400; }
 preferencesgroup .subtitle, preferencesgroup .description { font-size: 13px; }
 .welcome { background: radial-gradient(circle at 20% 10%, rgba(139,92,255,.24), rgba(139,92,255,0) 55%), radial-gradient(circle at 90% 90%, rgba(255,77,125,.17), rgba(255,77,125,0) 55%); }
 .code { background: #fff; border-radius: 16px; }
+.letters { font-family: monospace; font-size: 42px; font-weight: 700; letter-spacing: 2px; }
 .avatar { border-radius: 22px; font-weight: 800; } .avatar.mini { border-radius: 9px; font-size: 14px; } .avatar.middle { border-radius: 12px; font-size: 20px; } .avatar.large { font-size: 54px; }
 .a0 { background: linear-gradient(135deg,#7c5cff,#3d2bd1); color: #fff; } .a1 { background: linear-gradient(135deg,#ff6b8b,#c3245a); color: #fff; }
 .a2 { background: linear-gradient(135deg,#35d0a5,#0f8a6c); color: #05261d; } .a3 { background: linear-gradient(135deg,#ffc44d,#e08a00); color: #2b1800; }
@@ -90,6 +91,7 @@ preferencesgroup .subtitle, preferencesgroup .description { font-size: 13px; }
 .film scale > trough { min-height: 5px; background: rgba(255,255,255,.28); } .film scale > trough > highlight { background: linear-gradient(90deg, #8b5cff, #ff4d7d); }
 .subtitles { font-weight: 600; color: #fff; padding: 2px 12px; border-radius: 8px; text-shadow: 0 1px 2px rgba(0,0,0,.55); } .subtitles.boxed { background: rgba(0,0,0,.6); text-shadow: none; } .subtitles.shadowed { text-shadow: 0 0 4px #000, 0 2px 3px #000, 0 0 12px #000; } .subtitles.yellow { color: #ffe14d; }
 .skip { background: rgba(20,18,28,.86); color: #fff; border: 2px solid rgba(255,255,255,.8); border-radius: 10px; padding: 10px 20px; font-size: 17px; font-weight: 800; } .skip:hover, .skip:focus-visible { background: #fff; color: #000; outline: none; } .film-hold { background: rgba(0,0,0,.92); padding: 32px; } .hold-title { font-size: 28px; font-weight: 800; }
+.film-side { background: rgba(23,21,31,.97); border-left: 1px solid rgba(255,255,255,.1); }
 .upnext { background: rgba(23,21,31,.96); border-radius: 18px; padding: 12px; border: 1px solid rgba(255,255,255,.12); }
 "#;
 

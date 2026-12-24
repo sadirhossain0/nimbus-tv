@@ -1315,6 +1315,7 @@ dependencies = [
  "chrono",
  "jni",
  "nimbus-core",
+ "qrcodegen",
  "regex",
  "serde",
  "serde_json",

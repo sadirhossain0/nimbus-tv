@@ -25,6 +25,10 @@ pub trait Net: Send + Sync {
     fn picture(&self, _url: &str) -> Option<Vec<u8>> {
         None
     }
+    /// The same with more to say, for others than TMDB.
+    fn send(&self, _method: &str, _url: &str, _headers: &[(&str, &str)], _body: Option<&str>) -> Option<(u16, String)> {
+        None
+    }
 }
 pub struct Web;
 impl Net for Web {
@@ -33,6 +37,9 @@ impl Net for Web {
     }
     fn picture(&self, url: &str) -> Option<Vec<u8>> {
         nimbus_core::web::fetch(url)
+    }
+    fn send(&self, method: &str, url: &str, headers: &[(&str, &str)], body: Option<&str>) -> Option<(u16, String)> {
+        nimbus_core::web::ask(method, url, headers, body)
     }
 }
 
@@ -129,7 +136,7 @@ fn air(a: &Value) -> Option<Air> {
     Some(Air { date: text(&a["air_date"])?, s: number(&a["season_number"]), e: number(&a["episode_number"]), name: text(&a["name"]).unwrap_or_default(), still: text(&a["still_path"]) })
 }
 /// Letters, digits and "-_.*" stay, a space is a plus.
-fn encoded(s: &str) -> String {
+pub fn encoded(s: &str) -> String {
     s.bytes().map(|b| match b {
         b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'*' => (b as char).to_string(),
         b' ' => "+".into(),

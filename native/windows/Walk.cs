@@ -286,6 +286,13 @@ public partial class MainWindow
             await Shot("60-night", 700);
             await film.Tone("normal");
             await Until(() => film.Deck is { Ready: true, Picture: not null }, $"it doesn't play after night mode: {film.Trouble}", 900);
+            film.FindSubs();
+            await Until(() => film.Side is { } p && p.Shown.Any(x => x.Id == "plain-line 3"), "no subtitles are found");
+            await Shot("60b-subtitles", 700);
+            Act("tvSubsTake", new { key = film.Side!.Call["key"], file = 3 });
+            await Until(() => film.Side == null, "the subtitles aren't taken");
+            film.Deck!.Jump(9);
+            await Until(() => film.Said.StartsWith("Found online"), "the subtitles found don't show");
             film.Deck!.Jump(20);
             await Until(() => film.Offered == "intro", "there's no Skip intro");
             await Shot("61-skip-intro", 700);

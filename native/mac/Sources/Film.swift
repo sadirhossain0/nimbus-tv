@@ -108,6 +108,20 @@ final class Film: ObservableObject {
     @Published private(set) var now = Told()
     @Published private(set) var deck: Deck?
     @Published private(set) var trouble: String?
+    /// What's beside the film: a page in a narrow panel over its right edge.
+    @Published private(set) var side: Page?
+    func beside(_ call: [String: Any]?) {
+        side = call.map { Page($0) }
+        if let p = side { Task { await model?.fill(p) } }
+    }
+    func findSubs() { beside(["call": "tvSubs", "key": key]) }
+    /// Subtitles that are the film's from now on: shown at once.
+    func found(_ key: String, _ name: String) {
+        beside(nil)
+        guard !now.all.isEmpty else { return }
+        if !known.contains(where: { $0.key == key }) { known.append((key, name)) }
+        pick(subtitles: key)
+    }
     @Published private(set) var known: [(key: String, name: String)] = []
     @Published private(set) var using = ""
     @Published private(set) var lines: [Said] = []
@@ -228,6 +242,7 @@ final class Film: ObservableObject {
     /// The place is kept, and nothing plays any more.
     func leave() async {
         turn += 1
+        side = nil
         if let d = deck {
             d.close()
             if d.ready, d.at > 0 { place(done ? d.long : d.at, d.long, true) }
@@ -399,6 +414,7 @@ struct FilmPage: View {
             if let t = film.trouble { Text(t).font(.system(size: 16, weight: .semibold)).multilineTextAlignment(.center).frame(maxWidth: 460) } else if film.deck == nil, !film.over, film.held == nil { ProgressView() }
             Offer(film: film)
             top.opacity(bar || film.trouble != nil ? 1 : 0).animation(.easeOut(duration: 0.2), value: bar).frame(maxHeight: .infinity, alignment: .top)
+            if let p = film.side, let m = film.model { Beside(page: p, model: m, close: { film.beside(nil) }).id(ObjectIdentifier(p)).frame(maxWidth: .infinity, alignment: .trailing).transition(.move(edge: .trailing)) }
             if let h = film.held { stopped(h) }
             if let s = film.model?.said {
                 Text(s).padding(.horizontal, 18).padding(.vertical, 10).background(Color(0x2A2636), in: RoundedRectangle(cornerRadius: 12)).padding(.top, 70).frame(maxHeight: .infinity, alignment: .top).allowsHitTesting(false)
@@ -406,7 +422,7 @@ struct FilmPage: View {
         }
         .foregroundStyle(.white)
         .onContinuousHover { _ in (used, bar) = (Date(), true) }
-        .onReceive(tick) { now in film.moment(); if bar, film.deck?.on == true, now.timeIntervalSince(used) > 3 { bar = false } }
+        .onReceive(tick) { now in film.moment(); if bar, film.side == nil, film.deck?.on == true, now.timeIntervalSince(used) > 3 { bar = false } }
         .onAppear { keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { press($0) ? nil : $0 } }
         .onDisappear { if let k = keys { NSEvent.removeMonitor(k) } }
     }
@@ -440,6 +456,7 @@ struct FilmPage: View {
             }
             .pickerStyle(.menu)
         }
+        if film.now.yes("findSubs") { Divider(); Button("Find Subtitles Online…") { film.findSubs() } }
     }
     /// The sleep timer, and marking what can be skipped.
     @ViewBuilder private var more: some View {
@@ -478,7 +495,7 @@ struct FilmPage: View {
             VStack(alignment: .leading, spacing: 1) { Text(film.now.str("name")).font(.system(size: 19, weight: .heavy)); Text([film.now.str("line"), film.now.str("channel")].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Color.dim) }.lineLimit(1)
             Spacer()
             if film.sounds.count > 1 { choose("waveform", "Sound") { Picker("Sound", selection: Binding(get: { film.sound }, set: { film.pick(sound: $0) })) { ForEach(Array(film.sounds.enumerated()), id: \.offset) { Text($0.element).tag($0.offset) } }.pickerStyle(.inline) } }
-            if !film.known.isEmpty { choose("captions.bubble", "Subtitles") { Picker("Subtitles", selection: Binding(get: { film.using }, set: { film.pick(subtitles: $0) })) { Text("Off").tag(""); ForEach(film.known, id: \.key) { Text($0.name).tag($0.key) } }.pickerStyle(.inline); captions } }
+            if !film.known.isEmpty || film.now.yes("findSubs") { choose("captions.bubble", "Subtitles") { Picker("Subtitles", selection: Binding(get: { film.using }, set: { film.pick(subtitles: $0) })) { Text("Off").tag(""); ForEach(film.known, id: \.key) { Text($0.name).tag($0.key) } }.pickerStyle(.inline); captions } }
             choose("speedometer", "Speed") { Picker("Speed", selection: Binding(get: { film.speed }, set: { film.fast($0) })) { ForEach(speeds, id: \.self) { Text(speedWords($0)).tag($0) } }.pickerStyle(.inline) }
             if !film.sleeps.isEmpty { Label(film.sleeps, systemImage: "moon.fill").font(.system(size: 13, weight: .bold)) }
             choose("slider.horizontal.3", "Sleep Timer and Skipping") { more }
@@ -493,6 +510,10 @@ struct FilmPage: View {
         guard let w = e.window, w.isKeyWindow, w.attachedSheet == nil, w.identifier?.rawValue.contains("Settings") != true, e.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return false }
         (used, bar) = (Date(), true)
         if !e.isARepeat { film.here() }
+        if film.side != nil {
+            if e.keyCode == 53 { film.beside(nil); return true }
+            return false
+        }
         if e.keyCode == 53 {
             // Out of full screen first, as everywhere on a Mac.
             if w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) } else { film.close() }
@@ -525,6 +546,25 @@ struct FilmPage: View {
             }
         }
         return true
+    }
+}
+/// A page beside the film. It has a head of its own, and less room at its edges.
+private struct Beside: View {
+    @ObservedObject var page: Page
+    let model: Model, close: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack { Text(page.title).font(.system(size: 20, weight: .heavy)); Spacer(); Round("xmark", "Close (Esc)", bare: true, act: close) }.padding(.leading, 20).padding(.trailing, 12).padding(.top, 14)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let a = page.answer { PlainPage(model: model, a: a.with("plain", a.list("plain").filter { $0.str("big").isEmpty }.map(\.all))) }
+                    else if let t = page.trouble { Text(t).foregroundStyle(.red).padding(.horizontal, 48) }
+                    else { ProgressView().frame(maxWidth: .infinity).padding(40) }
+                }
+                .padding(.horizontal, -28).padding(.bottom, 20)
+            }
+        }
+        .frame(width: 440).frame(maxHeight: .infinity, alignment: .top).background(Color(0x17151F).opacity(0.97)).clipped()
     }
 }
 private struct Watching: View {

@@ -3,7 +3,7 @@ import SwiftUI
 
 private let side: CGFloat = 48
 private let shade = LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: .night, location: 1)], startPoint: .top, endPoint: .bottom)
-private let shadow = LinearGradient(colors: [.night.opacity(0.92), .clear], startPoint: .leading, endPoint: .trailing)
+private let fromSide = LinearGradient(colors: [.night.opacity(0.92), .clear], startPoint: .leading, endPoint: .trailing)
 
 private struct Top: PreferenceKey { static let defaultValue: CGFloat = 0; static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() } }
 
@@ -236,7 +236,7 @@ private struct Hero: View {
         }
         .padding(.horizontal, side).padding(.bottom, 24)
         .frame(width: size.width, height: min(640, max(380, size.height * 0.62)), alignment: .bottomLeading)
-        .background { Picture(from: h.words("pictures"), name: name, wide: size.width).overlay(shadow).overlay(shade) }
+        .background { Picture(from: h.words("pictures"), name: name, wide: size.width).overlay(fromSide).overlay(shade) }
     }
 }
 private struct Tag: View { let words: String; var body: some View { Text(words).font(.system(size: 12, weight: .bold)).padding(.horizontal, 6).padding(.vertical, 1).overlay { RoundedRectangle(cornerRadius: 5).stroke(.white.opacity(0.4)) } } }
@@ -264,7 +264,7 @@ private struct Title: View {
         }
         .padding(.horizontal, side).padding(.top, 90).padding(.bottom, 14)
         .frame(width: size.width, alignment: .bottomLeading).frame(minHeight: 440, alignment: .bottomLeading)
-        .background { Picture(from: t.words("pictures"), name: name, wide: size.width).overlay(Color.night.opacity(0.4)).overlay(shadow).overlay(shade) }
+        .background { Picture(from: t.words("pictures"), name: name, wide: size.width).overlay(Color.night.opacity(0.4)).overlay(fromSide).overlay(shade) }
     }
     @ViewBuilder private func buttons(_ id: String) -> some View {
         if let p = t.sub("play") { Worded("play.fill", p.str("label").isEmpty ? "Play" : p.str("label"), main: true) { model.film.open(id, p.str("key"), start: p.yes("start")) } }
@@ -289,6 +289,7 @@ private struct Title: View {
             }
         }
         if !t.str("findInfo").isEmpty { Button("\(t.str("findInfo"))…") { model.open(["call": "tvFind", "id": id, "query": t.str("name")]) } }
+        ForEach(Array(t.list("extras").enumerated()), id: \.offset) { _, x in Button(x.str("words")) { model.does(x) } }
         if t.yes("hidden") { Button("Show in Continue Watching Again") { model.act("tvHide", ["id": id, "on": false]) } }
         Menu("Move To") { ForEach([("movies", "Movies"), ("series", "TV Series"), ("anime", "Anime")].filter { $0.0 != t.str("cat") }, id: \.0) { c in Button(c.1) { model.act("tvMove", ["id": id, "to": c.0]) } } }
         if !t.str("remove").isEmpty {

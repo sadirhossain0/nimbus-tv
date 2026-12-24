@@ -63,7 +63,8 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     var people by mutableStateOf<JSONObject?>(null); private set
     val me: JSONObject? get() = people.all("list").firstOrNull { it.str("id") == people.str("active") }
     val pages = mutableStateListOf<Page>()
-    val here get() = pages.lastOrNull()
+    /** What the buttons are on: the page, or the panel beside the film. */
+    val here get() = film.side ?: pages.lastOrNull()
     val film = Film(app, this)
 
     fun later(work: suspend CoroutineScope.() -> Unit) = viewModelScope.launch(block = work)
@@ -258,6 +259,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         redraw()
     }
     fun open(call: JSONObject) {
+        if (film.side != null) { film.beside(call); return }
         Page(call).let { pages.add(it); fill(it) }
         // Worked out now, rather than one every few seconds.
         if (call.str("call") == "tvSort") later { runCatching { Engine.ask("tvSortNow") } }
@@ -276,7 +278,14 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     /** The same page, asked for differently. */
     fun again(vararg change: Pair<String, Any?>) { here?.let { p -> p.call = JSONObject(p.call.toString()).apply { change.forEach { (k, v) -> put(k, v) } }; fill(p) } }
     /** Asks the engine to do something, and shows the page as it is then. */
-    fun act(call: String, vararg fields: Pair<String, Any?>) = later { if (guarded { Engine.ask(call, *fields) }) here?.let(::fill) }
+    fun act(call: String, vararg fields: Pair<String, Any?>) = later {
+        guarded {
+            val a = Engine.ask(call, *fields) as? JSONObject
+            if (a.str("say") != "") said = a.str("say")
+            a.obj("subs")?.let { film.found(it.str("key"), it.str("name")) }
+        }
+        here?.let(::fill)
+    }
 
     /** The same, and whether it worked. */
     suspend fun did(call: String, vararg fields: Pair<String, Any?>): Boolean = guarded { Engine.ask(call, *fields) }.also { if (it) redraw() }

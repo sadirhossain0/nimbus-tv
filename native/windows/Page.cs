@@ -56,6 +56,8 @@ public sealed class Page : DockPanel
     public TextBox? Entry { get; }
     public bool HasSomething => parts.Count > 2;
     public IReadOnlyList<Part> Shown => parts;
+    /// <summary>In the narrow panel beside a film, which has its name and its edges.</summary>
+    public bool Beside { get; init; }
     private bool Listed => Kind is "tvBrowse" or "tvSource" or "tvMyListPage";
 
     public Page(MainWindow ui, JsonObject call)
@@ -108,6 +110,7 @@ public sealed class Page : DockPanel
             if (mine != turn) return;
             fresh = false;
             if (p.SignedOut) await ui.Guarded(() => throw p);
+            else if (Beside) Show([new("plain-bad", new JsonObject { ["bad"] = p.Message })]);
             else Show([new("gap", "null"), new("failed", new JsonObject { ["text"] = p.Message })]);
             return;
         }
@@ -131,8 +134,8 @@ public sealed class Page : DockPanel
     {
         var all = new List<Part>();
         if (Kind == "tvHome") Under = answer?["hero"] is JsonObject;
-        if (!Under && Entry == null) all.Add(new("gap", "null"));
-        if (!Listed) { all.AddRange(Parts.Of(Kind, answer)); Show(all); return; }
+        if (!Under && Entry == null && !Beside) all.Add(new("gap", "null"));
+        if (!Listed) { all.AddRange(Parts.Of(Kind, answer).Where(p => !Beside || p.Kind != "big")); Show(all); return; }
         var head = answer.Copy()!.AsObject();
         head.Remove("cards");
         head["asked"] = Call.Copy();
@@ -181,7 +184,7 @@ public sealed class Page : DockPanel
     }
     public void Start()
     {
-        if (!IsVisible || !ui.At("app")) return;
+        if (!IsVisible || !Beside && !ui.At("app")) return;
         if (Entry != null) { Entry.Focus(); return; }
         if ((Find(this, "play") ?? Find(this, "card 0")) is { } f) { f.Focus(); return; }
         list.MoveFocus(new(FocusNavigationDirection.First));

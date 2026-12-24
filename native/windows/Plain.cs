@@ -22,7 +22,7 @@ partial class Parts
             else if (p.Str("head") is { Length: > 0 } head) all.Add(new($"title {head}", head));
             else if (p.Str("say") is { Length: > 0 } say) all.Add(new("words", say));
             else if (p.Str("id") is { Length: > 0 } id) all.Add(new($"plain-line {id}", p));
-            else all.Add(new(Of(p, "wait") != null ? "plain-wait" : Of(p, "bad") != null ? "plain-bad" : $"plain-acts {n}", p));
+            else all.Add(new(Of(p, "code") != null ? "plain-code" : Of(p, "wait") != null ? "plain-wait" : Of(p, "bad") != null ? "plain-bad" : $"plain-acts {n}", p));
         }
         return all;
     }
@@ -33,6 +33,14 @@ partial class Parts
         switch (p.Kind)
         {
             case "plain-wait": return Look.Row(new ProgressBar { IsIndeterminate = true, Width = 90, Height = 4, VerticalAlignment = VerticalAlignment.Center }, Text(a.Str("wait"), 14, color: Dim).At(12)).At(48, 10);
+            case "plain-code":
+                var letters = new TextBox { Text = a.Str("code"), IsReadOnly = true, BorderThickness = new(0), Background = Brushes.Transparent, Foreground = Brushes.White, FontFamily = new("Consolas"), FontSize = 42, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
+                AutomationProperties.SetName(letters, "Code");
+                if (!a.All("dots").Any()) return letters.At(48, 10);
+                var dots = new Image { Source = MainWindow.Dots([.. a.All("dots").Select(d => (string)d!)]), Width = 166, Height = 166 };
+                RenderOptions.SetEdgeMode(dots, EdgeMode.Aliased);
+                AutomationProperties.SetName(dots, "QR code");
+                return Look.Row(new Border { Background = Brushes.White, CornerRadius = new(12), Padding = new(12), Child = dots }, letters.At(28)).At(48, 10);
             case "plain-bad": return Text(a.Str("bad"), 14, color: Solid("#FF8A8A"), lines: 0).At(48, 6, 48);
             case "plain-acts":
                 var row = new WrapPanel { Margin = new(a.Is("chips") ? 48 : 40, 6, 40, 4) };

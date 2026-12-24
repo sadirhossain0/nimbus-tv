@@ -25,6 +25,8 @@ pub struct Page {
     pub under: Cell<bool>,
     turn: Cell<u32>,
     fresh: Cell<bool>,
+    /// There was nothing to press yet for the keyboard: what comes later gets it.
+    adrift: Cell<bool>,
 }
 
 fn column(space: i32) -> gtk::Box {
@@ -97,13 +99,13 @@ impl Page {
             root.append(&stack);
             grid = Some((g, store, stack));
             // The parts of a grid's page are its head: what's above the titles.
-            let page = Rc::new(Page { root, call: RefCell::new(call), scroll, column: head, parts: RefCell::default(), grid, entry, under: Cell::new(false), turn: Cell::new(0), fresh: Cell::new(true) });
+            let page = Rc::new(Page { root, call: RefCell::new(call), scroll, column: head, parts: RefCell::default(), grid, entry, under: Cell::new(false), turn: Cell::new(0), fresh: Cell::new(true), adrift: Cell::new(false) });
             page.follow(ui);
             return page;
         }
         scroll.set_child(Some(&inside));
         root.append(&scroll);
-        let page = Rc::new(Page { root, call: RefCell::new(call), scroll, column: inside, parts: RefCell::default(), grid, entry, under: Cell::new(under), turn: Cell::new(0), fresh: Cell::new(true) });
+        let page = Rc::new(Page { root, call: RefCell::new(call), scroll, column: inside, parts: RefCell::default(), grid, entry, under: Cell::new(under), turn: Cell::new(0), fresh: Cell::new(true), adrift: Cell::new(false) });
         page.follow(ui);
         page
     }
@@ -175,7 +177,11 @@ impl Page {
         }
         *self.parts.borrow_mut() = new;
         if let Some(name) = had.filter(|_| lost) {
-            if let Some(w) = named(self.column.upcast_ref(), &name) { w.grab_focus(); }
+            match named(self.column.upcast_ref(), &name) {
+                Some(w) => { w.grab_focus(); }
+                // It's gone: on to the first thing there is now. Without any, not even Escape would arrive.
+                None => { self.root.set_focus_child(gtk::Widget::NONE); self.focus() }
+            }
             // The page stays where it was.
             let (at, bar) = (kept, self.scroll.vadjustment());
             glib::idle_add_local_once(move || bar.set_value(at));
@@ -226,18 +232,24 @@ impl Ui {
             }
             page.root.set_margin_top(if page.under.get() { 0 } else { 56 });
             ui.cover(&page);
+            // A button that went away or can't be pressed takes the keyboard with it, and not even Escape arrives then.
+            let nowhere = gtk::prelude::RootExt::focus(&ui.window).is_none_or(|w| w.root().is_none()) && ui.at("app") && ui.pages.borrow().last().is_some_and(|p| Rc::ptr_eq(p, &page));
+            if nowhere { page.root.set_focus_child(gtk::Widget::NONE); page.focus() }
             // A remote or keyboard starts at the first thing there is to do.
-            if first {
+            if first || page.adrift.get() {
+                page.adrift.set(false);
                 page.focus();
                 // And stays there once the page before it has faded away.
                 glib::timeout_future(std::time::Duration::from_millis(280)).await;
                 let there = gtk::prelude::RootExt::focus(&ui.window).is_some_and(|w| w.is_ancestor(&page.root) && w.is_mapped());
                 if !there && page.root.is_mapped() && ui.at("app") { page.root.set_focus_child(gtk::Widget::NONE); page.focus() }
+                page.adrift.set(!gtk::prelude::RootExt::focus(&ui.window).is_some_and(|w| w.is_ancestor(&page.root)));
             }
         });
     }
     /// The answer comes from the page's own question, and a part of it was changed.
     pub fn again(self: &Rc<Self>, change: impl FnOnce(&mut Value)) {
+        if self.film.side.there() { return self.side_again(change) }
         let Some(p) = self.pages.borrow().last().cloned() else { return };
         change(&mut p.call.borrow_mut());
         self.fill(&p);
@@ -274,7 +286,7 @@ impl Ui {
         to.append(&b);
     }
     /// One part of a page.
-    fn part(self: &Rc<Self>, id: &str, a: &Value) -> gtk::Widget {
+    pub fn part(self: &Rc<Self>, id: &str, a: &Value) -> gtk::Widget {
         match id.split(' ').next().unwrap_or_default() {
             "wait" => gtk::Spinner::builder().spinning(true).width_request(36).height_request(36).halign(gtk::Align::Center).margin_top(260).build().upcast(),
             "failed" => {
@@ -622,6 +634,7 @@ impl Ui {
             menu.append_submenu(Some(&format!("{} · {}", text(&t["kids"], "label"), text(&t["kids"], "why"))), &v);
         }
         if let Some(w) = t["findInfo"].as_str() { add(&menu, &format!("{w}…"), json!({ "open": { "call": "tvFind", "id": id, "query": t["name"] } })) }
+        for x in list(&t["extras"]) { add(&menu, &text(x, "words"), x.clone()) }
         if t["hidden"] == true { add(&menu, "Show in Continue watching again", json!({ "call": "tvHide", "id": id, "on": false })) }
         let v = gio::Menu::new();
         for (cat, name) in [("movies", "Movies"), ("series", "TV Series"), ("anime", "Anime")] { if t["cat"] != cat { add(&v, name, json!({ "call": "tvMove", "id": id, "to": cat })) } }
@@ -697,11 +710,11 @@ impl Ui {
     // ---- settings ------------------------------------------------------------------------------
 
     /// A line in Settings that opens a page.
-    fn leads(self: &Rc<Self>, title: &str, about: &str, to: &'static str) -> adw::ActionRow {
+    fn leads(self: &Rc<Self>, title: &str, about: &str, to: Value) -> adw::ActionRow {
         let r = adw::ActionRow::builder().title(glib::markup_escape_text(title)).subtitle(about).activatable(true).build();
         r.add_suffix(&image("into", 18));
         let me = Rc::downgrade(self);
-        r.connect_activated(move |_| if let Some(ui) = me.upgrade() { ui.open(json!({ "call": to })) });
+        r.connect_activated(move |_| if let Some(ui) = me.upgrade() { ui.open(to.clone()) });
         r
     }
     fn settings(self: &Rc<Self>, a: &Value) -> gtk::Widget {
@@ -721,10 +734,10 @@ impl Ui {
             r.connect_active_notify(move |r| if let Some(ui) = me.upgrade() { ui.act(json!({ "call": "tvSettings", "set": { k: r.is_active() } }), |_| ()) });
             lib.add(&r);
         }
-        for (title, about, to) in [("Add movies & shows", "Videos from this computer, with their subtitles", "tvAddPage"), ("Sort downloads", "What's waiting, and what was sorted by itself", "tvSort"), ("Channels", "A few shows that play non-stop, in random order", "tvChannels")] { lib.add(&self.leads(title, about, to)) }
+        for (title, about, to) in [("Add movies & shows", "Videos from this computer, with their subtitles", "tvAddPage"), ("Sort downloads", "What's waiting, and what was sorted by itself", "tvSort"), ("Channels", "A few shows that play non-stop, in random order", "tvChannels")] { lib.add(&self.leads(title, about, json!({ "call": to }))) }
         all.append(&lib);
         let you = adw::PreferencesGroup::builder().title("Watching").build();
-        for (title, about, to) in [("Profiles", "Names, pictures, kids and PINs", "tvProfiles"), ("Your year", "How long you watched, month by month, and what you watched most", "tvTime")] { you.add(&self.leads(title, about, to)) }
+        for (title, about, to) in [("Profiles", "Names, pictures, kids and PINs", "tvProfiles"), ("Your year", "How long you watched, month by month, and what you watched most", "tvTime")] { you.add(&self.leads(title, about, json!({ "call": to }))) }
         all.append(&you);
         let play = adw::PreferencesGroup::builder().title("Playing").description(text(a, "skipsFound").as_str()).build();
         for (k, title, about) in [
@@ -739,6 +752,11 @@ impl Ui {
             play.add(&r);
         }
         all.append(&play);
+        if list(&a["more"]).next().is_some() {
+            let more = adw::PreferencesGroup::builder().title("More").build();
+            for x in list(&a["more"]) { more.add(&self.leads(&text(x, "title"), &text(x, "about"), x["open"].clone())) }
+            all.append(&more);
+        }
         let key = adw::PreferencesGroup::builder().title("TMDB key").description(match (a["tmdbStatus"].as_str(), a["tmdbKey"] == true, a["tmdbBuiltIn"] == true) {
             (Some("badKey"), _, _) => "TMDB doesn't accept this key.",
             (_, true, _) => "Your own key is used.",

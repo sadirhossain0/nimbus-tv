@@ -66,7 +66,8 @@ final class Model: ObservableObject {
 
     /// The look with the places beside the pages.
     var beside: Bool { people.str("layout") == "sidebar" }
-    var here: Page? { pages.last }
+    /// What the buttons are on: the page, or the panel beside the film.
+    var here: Page? { film.side ?? pages.last }
     var me: Told? { people.list("list").first { $0.str("id") == people.str("active") } }
     static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Nimbus TV Preview")
 
@@ -255,6 +256,7 @@ final class Model: ObservableObject {
         }
     }
     func open(_ call: [String: Any]) {
+        if film.side != nil { film.beside(call); return }
         let p = Page(call)
         pages.append(p)
         Task { await fill(p) }
@@ -279,7 +281,16 @@ final class Model: ObservableObject {
     func again(_ k: String, _ v: Any) { if let p = here { p.call = p.call.with(k, v); Task { await fill(p) } } }
     func again(_ all: [String: Any]) { if let p = here { for (k, v) in all { p.call = p.call.with(k, v) }; Task { await fill(p) } } }
     /// Asks the engine to do something, and shows the page as it is then.
-    func act(_ call: String, _ fields: [String: Any]) { Task { if await guarded({ try await Engine.ask(call, fields) }), let p = here { await fill(p) } } }
+    func act(_ call: String, _ fields: [String: Any]) {
+        Task {
+            await guarded {
+                guard let a = Told(try await Engine.ask(call, fields)) else { return }
+                if !a.str("say").isEmpty { self.said = a.str("say") }
+                if let s = a.sub("subs") { self.film.found(s.str("key"), s.str("name")) }
+            }
+            if let p = here { await fill(p) }
+        }
+    }
     func readSettings() async { if let s = Told(try? await Engine.ask("tvSettings")) { settings = s } }
     func set(_ k: String, _ v: Any) { Task { if await guarded({ try await Engine.ask("tvSettings", ["set": [k: v]]) }) { await readSettings(); await redraw() } } }
 

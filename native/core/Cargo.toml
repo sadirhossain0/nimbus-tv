@@ -20,6 +20,7 @@ base64 = "0.22"
 nimbus-core = { path = "../../nimbus/native/core" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 jni = { version = "0.21", default-features = false, optional = true }
+qrcodegen = "1.8"
 regex = "1"
 sha2 = "0.10"
 serde = { version = "1", features = ["derive", "rc"] }

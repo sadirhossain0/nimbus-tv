@@ -222,7 +222,10 @@ public partial class MainWindow : Window
     /// <summary>The same, and whether it worked.</summary>
     public async Task<bool> Did(string call, object fields)
     {
-        if (!await Guarded(() => Engine.Ask(call, fields))) return false;
+        JsonNode? a = null;
+        if (!await Guarded(async () => a = await Engine.Ask(call, fields))) { Here?.Fill(); return false; }
+        if (a.Str("say") is { Length: > 0 } words) Say(words);
+        if (a is JsonObject o && o["subs"] is JsonObject s) film.Found(s.Str("key"), s.Str("name"));
         Redraw();
         return true;
     }
@@ -429,7 +432,7 @@ public partial class MainWindow : Window
             }
         }) && scan == mine) ShowStep(Step.Phone);
     }
-    private static DrawingImage Dots(string[] rows)
+    internal static DrawingImage Dots(string[] rows)
     {
         var all = new GeometryGroup();
         for (var y = 0; y < rows.Length; y++)
@@ -490,7 +493,8 @@ public partial class MainWindow : Window
 
     // ---- going around ----------------------------------------------------------------------------
 
-    public Page? Here => pages.LastOrDefault();
+    /// <summary>What the buttons are on: the page, or the panel beside the film.</summary>
+    public Page? Here => film.Side ?? pages.LastOrDefault();
     private void Clear() { pages.Clear(); Places.Children.Clear(); }
     /// <summary>One of the main places: nothing to go back to.</summary>
     private void Section(JsonObject to)
@@ -501,6 +505,7 @@ public partial class MainWindow : Window
     }
     public void Open(JsonObject call)
     {
+        if (film.Side != null) { film.OpenSide(call); return; }
         if (Here is { } old) old.Visibility = Visibility.Collapsed;
         var p = new Page(this, call);
         pages.Add(p);
@@ -513,7 +518,7 @@ public partial class MainWindow : Window
     }
     public void Back()
     {
-        if (At("film")) { film.Close(); return; }
+        if (At("film")) { if (film.Side != null) film.CloseSide(); else film.Close(); return; }
         if (!At("app") || pages.Count < 2) return;
         Places.Children.Remove(Here!);
         pages.RemoveAt(pages.Count - 1);
@@ -541,7 +546,7 @@ public partial class MainWindow : Window
         Named(here);
         Cover(here);
     }
-    public void Named(Page p) { if (p == Here && !At("film")) Title = p.Title == "" ? "Nimbus TV Preview" : p.Title; }
+    public void Named(Page p) { if (p.Beside) film.SideNamed(p.Title); else if (p == Here && !At("film")) Title = p.Title == "" ? "Nimbus TV Preview" : p.Title; }
     /// <summary>The bar is clear over a big picture, and solid once that's scrolled away.</summary>
     public void Cover(Page p) { if (p == Here) Bar.Background = p.Under && p.Scrolled < 24 ? Slope("#CC0B0A10", "#000B0A10", 90) : Night; }
 

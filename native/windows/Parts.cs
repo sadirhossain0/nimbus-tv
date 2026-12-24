@@ -357,6 +357,7 @@ public sealed partial class Parts(MainWindow ui)
         if (t["versions"] is JsonObject v) Sub(v.Str("title"), v.All("list").Select(x => { var i = Item($"{x.Str("label")} · {x.Str("facts")}", () => ui.Act("tvVersion", new { slot = v["slot"], key = x["key"] })); i.IsChecked = x.Is("here"); return i; }));
         if (t["kids"] is JsonObject k) Sub($"{k.Str("label")} · {k.Str("why")}", new (string, bool?)[] { ("Show to kids", true), ("Hide from kids", false), ("As its rating says", null) }.Select(x => Item(x.Item1, () => ui.Act("tvKids", new { id, may = x.Item2 }))));
         if (t.Str("findInfo") is { Length: > 0 } find) m.Items.Add(Item($"{find}…", () => ui.Open(new() { ["call"] = "tvFind", ["id"] = id.Copy(), ["query"] = t.Str("name") })));
+        foreach (var x in t.All("extras")) m.Items.Add(Item(x.Str("words"), () => Do(x)));
         if (t.Is("hidden")) m.Items.Add(Item("Show in Continue watching again", () => ui.Act("tvHide", new { id, on = false })));
         Sub("Move to", new[] { ("movies", "Movies"), ("series", "TV Series"), ("anime", "Anime") }.Where(x => x.Item1 != t.Str("cat")).Select(x => Item(x.Item2, () => ui.Act("tvMove", new { id, to = x.Item1 }))));
         if (t.Str("remove") is { Length: > 0 } sure)
@@ -503,6 +504,8 @@ public sealed partial class Parts(MainWindow ui)
         all.Children.Add(Text("Watching", 14, FontWeights.Bold, Dim).At(0, 16, 0, 8));
         all.Children.Add(Leads("Profiles", "Names, pictures, kids and PINs", "tvProfiles"));
         all.Children.Add(Leads("Your year", "How long you watched, month by month, and what you watched most", "tvTime"));
+        if (a.All("more").Any()) all.Children.Add(Text("More", 14, FontWeights.Bold, Dim).At(0, 16, 0, 8));
+        foreach (var x in a.All("more")) all.Children.Add(Leads(x.Str("title"), x.Str("about"), x["open"].Str("call")));
         all.Children.Add(Text("Playing", 14, FontWeights.Bold, Dim).At(0, 16, 0, 4));
         all.Children.Add(Text(a.Str("skipsFound"), 13, color: Dim, lines: 0).At(0, 0, 0, 8));
         foreach (var (k, title, about) in new[]

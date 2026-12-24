@@ -75,6 +75,8 @@ pub struct Tv {
     pub device: Store,
     pub tmdb: Arc<Tmdb>,
     pub filing: Filing,
+    pub trakt: crate::trakt::Trakt,
+    pub subs: crate::opensubs::Subs,
     state: Mutex<State>,
     changed: AtomicU64,
     sending: Mutex<()>,
@@ -110,6 +112,16 @@ impl Tv {
         #[cfg(not(feature = "demo"))]
         let made_up: Option<Tmdb> = demo.then_some(None).flatten();
         let tmdb = Arc::new(made_up.unwrap_or_else(|| Tmdb::new(Web, answers, key(&device), now)));
+        #[cfg(feature = "demo")]
+        let made_up = demo.then(|| crate::trakt::Trakt::new(crate::demo::Trakt::default(), Some("demo".into()), &kept));
+        #[cfg(not(feature = "demo"))]
+        let made_up = None;
+        let trakt = made_up.unwrap_or_else(|| crate::trakt::Trakt::new(Web, crate::trakt::built_in(), &kept));
+        #[cfg(feature = "demo")]
+        let made_up = demo.then(|| crate::opensubs::Subs::new(crate::demo::Subs, Some("demo".into())));
+        #[cfg(not(feature = "demo"))]
+        let made_up = None;
+        let subs = made_up.unwrap_or_else(|| crate::opensubs::Subs::new(Web, crate::opensubs::built_in()));
         let state = State {
             account: kept.get("account").unwrap_or_default(), active, shown: Arc::new(latest.clone()), latest, waiting: kept.get("nimbustv-watch-pending").unwrap_or_default(),
             profiles: Profiles { list: vec![Profile { id: MAIN.into(), n: "Me".into(), ..Default::default() }], ..Default::default() }, ..Default::default()
@@ -117,7 +129,7 @@ impl Tv {
         Arc::new(Tv {
             #[cfg(feature = "demo")]
             demo,
-            kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), ends: Mutex::default(), tried: Mutex::default(), adding: Mutex::default(), draft: Mutex::default(), from: Mutex::default(), watching: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
+            trakt, subs, kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), ends: Mutex::default(), tried: Mutex::default(), adding: Mutex::default(), draft: Mutex::default(), from: Mutex::default(), watching: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
     }
     /// What goes on by itself while the app is open.
     pub fn begin(self: &Arc<Self>) {
@@ -128,6 +140,7 @@ impl Tv {
             if me.closed.load(Relaxed) {
                 return;
             }
+            me.trakt_goes_on();
             if !me.playing.load(Relaxed) {
                 me.file_next();
                 me.find_skips();
@@ -371,7 +384,7 @@ impl Tv {
             self.send_soon();
         }
     }
-    fn keep(&self, new: impl IntoIterator<Item = (String, Progress)>, show: bool) {
+    pub fn keep(&self, new: impl IntoIterator<Item = (String, Progress)>, show: bool) {
         let mut s = lock(&self.state);
         people::merge(&mut s.latest, new);
         self.kept.set(&positions_name(&s.active), &s.latest);
@@ -521,7 +534,16 @@ impl Tv {
             "layout": self.layout(), "sound": match self.text("sound").as_str() { "night" => "night", "voices" => "voices", _ => "normal" }, "autoSort": self.on("auto-sort", true), "tmdb": !self.on("tmdb-off", false), "tmdbKey": !self.text("tmdb-key").is_empty(), "tmdbBuiltIn": built_in().is_some(),
             "tmdbStatus": self.tmdb.known().status,
             "autoplay": self.on("autoplay", true), "askStill": self.on("still-watching", true), "autoSkip": self.on("auto-skip", false), "findSkips": self.on("find-skips", true), "skipsFound": self.skips_found(),
+            // Pages that aren't written into each app: what leads to them.
+            "more": self.more_settings(),
         })
+    }
+    fn more_settings(&self) -> Vec<Value> {
+        let mut all = vec![];
+        let mut add = |title: &str, about: &str, call: &str| all.push(json!({ "title": title, "about": about, "open": { "call": call } }));
+        if self.trakt_there() { add("Trakt", "What you watch, your watched marks and your watchlist, in step with trakt.tv", "tvTrakt") }
+        add("Subtitles online", "Find them while a video plays, from OpenSubtitles.com", "tvSubsOnline");
+        all
     }
     pub fn set(&self, what: &str, v: &Value) -> Res<()> {
         let name = match what {

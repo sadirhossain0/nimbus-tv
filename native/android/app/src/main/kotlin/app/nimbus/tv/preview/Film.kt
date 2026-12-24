@@ -16,6 +16,7 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -164,12 +165,23 @@ class Deck(app: Application, url: String, name: String, line: String, private va
 data class Said(val from: Double, val to: Double, val text: String)
 
 /** Which film, how far it is, and what's said in it. */
-class Film(private val app: Application, private val m: Model) {
+class Film(private val app: Application, internal val m: Model) {
     var on by mutableStateOf(false); private set
     var deck by mutableStateOf<Deck?>(null); private set
     var now by mutableStateOf<JSONObject?>(null); private set
     var trouble by mutableStateOf<String?>(null); private set
     var speed by mutableFloatStateOf(1f); private set
+    /** What's beside the film: a page in a narrow panel over its right edge. */
+    var side by mutableStateOf<Page?>(null); private set
+    fun beside(call: JSONObject?) { side = call?.let(::Page); side?.let(m::fill) }
+    /** Subtitles that are the film's from now on: shown at once. */
+    fun found(key: String, name: String) {
+        beside(null)
+        if (now == null) return
+        if (known.none { it.first == key }) known = known + (key to name)
+        speaks("sub" to name)
+        read(key)
+    }
     var known by mutableStateOf<List<Pair<String, String>>>(emptyList()); private set
     var using by mutableStateOf(""); private set
     var lines by mutableStateOf<List<Said>>(emptyList()); private set
@@ -269,6 +281,7 @@ class Film(private val app: Application, private val m: Model) {
     /** The place is kept, and nothing plays any more. */
     fun leave() {
         turn++
+        side = null
         clock?.cancel()
         deck?.let { d -> d.look(); if (d.at > 0) place(d.at, d.long, true); d.close() }
         deck = null; now = null; known = emptyList(); using = ""; lines = emptyList(); watched = 0.0
@@ -431,7 +444,7 @@ fun FilmView(f: Film, tiny: Boolean) {
     var used by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf("") }
     val (space, line, upNext) = remember { listOf(FocusRequester(), FocusRequester(), FocusRequester()) }
-    BackHandler { f.here(); if (f.held == null && bars && s.narrow.not() && d?.on == true && f.trouble == null && view.isInTouchMode.not()) bars = false else f.close() }
+    BackHandler { f.here(); if (f.side != null) f.beside(null) else if (f.held == null && bars && s.narrow.not() && d?.on == true && f.trouble == null && view.isInTouchMode.not()) bars = false else f.close() }
     DisposableEffect(Unit) {
         val bar = screen?.window?.let { WindowCompat.getInsetsController(it, view) }
         bar?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -440,16 +453,16 @@ fun FilmView(f: Film, tiny: Boolean) {
         onDispose { bar?.show(WindowInsetsCompat.Type.systemBars()); screen?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
     DisposableEffect(d?.on) { view.keepScreenOn = d?.on == true; onDispose { view.keepScreenOn = false } }
-    LaunchedEffect(bars, used, d?.on, d?.filling, menu, trouble) { if (bars && d?.on == true && !d.filling && menu == "" && trouble == null) { delay(3500); bars = false } }
+    LaunchedEffect(bars, used, d?.on, d?.filling, menu, trouble, f.side) { if (f.side == null && bars && d?.on == true && !d.filling && menu == "" && trouble == null) { delay(3500); bars = false } }
     val soon = f.offer != "" && !tiny && f.held == null
     val card = soon && (f.offer == "next" || f.offer == "dozed")
     // The remote is at the line with the position, or at nothing while the bars are away.
-    LaunchedEffect(bars, f.offer, d != null, f.held) { if (f.held == null) delay(50); runCatching { (if (soon || f.held != null) upNext else if (bars && d != null) line else space).requestFocus() } }
+    LaunchedEffect(bars, f.offer, d != null, f.held, f.side) { if (f.side != null) return@LaunchedEffect; if (f.held == null) delay(50); runCatching { (if (soon || f.held != null) upNext else if (bars && d != null) line else space).requestFocus() } }
 
     fun key(e: KeyEvent): Boolean {
         val down = e.action == KeyEvent.ACTION_DOWN
         if (down && e.repeatCount == 0) f.here()
-        if (f.held != null) return false
+        if (f.held != null || f.side != null) return false
         val does: (() -> Unit) = when (e.keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> ({ if (e.repeatCount == 0 && !(e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY && d?.on == true) && !(e.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE && d?.on == false)) d?.toggle() })
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> ({ d?.jump(d.at + 30) })
@@ -517,13 +530,13 @@ fun FilmView(f: Film, tiny: Boolean) {
                             Text(if (d.silent) "This device can't play this video's sound." else "", Modifier.weight(1f), Dim, 12.sp, textAlign = TextAlign.Center)
                             Pick("sound", d.sounds.size > 1 || Build.VERSION.SDK_INT >= 28, menu, { menu = it }, "Sound", (if (d.sounds.size > 1) d.sounds else emptyList())
                                 + if (Build.VERSION.SDK_INT < 28) emptyList() else listOf("normal" to "Normal", "night" to "Night mode: loud scenes quieter", "voices" to "Clear voices: dialogue lifted").map { (k, w) -> Triple(w, k == f.tone) { f.toned(k) } })
-                            Pick("subs", f.known.isNotEmpty(), menu, { menu = it }, "Subtitles", (listOf("" to "Off") + f.known).map { (k, w) -> Triple(w, k == f.using) { f.speaks("sub" to if (k == "") "" else w); f.read(k) } }
+                            Pick("subs", f.known.isNotEmpty() || f.now.yes("findSubs"), menu, { menu = it }, "Subtitles", (listOf("" to "Off") + f.known).map { (k, w) -> Triple(w, k == f.using) { f.speaks("sub" to if (k == "") "" else w); f.read(k) } }
                                 // Each press goes on to the next choice, and the menu stays.
                                 + (if (f.using == "") emptyList() else listOf(-.25 to "Earlier", .25 to "Later", 0.0 to "Reset").map { (by, w) -> Triple(if (by == 0.0) "Reset the timing (${f.look.str("words").replaceFirstChar { it.lowercase() }})" else w, false) { f.looks("by" to by); menu = "subs" } })
                                 + f.look.all("choices").map { c ->
                                     val all = c.all("all"); val n = all.indexOfFirst { it.str("is") == c.str("on") }
                                     Triple("${c.str("name")}: ${all.getOrNull(n).str("name")}", false) { f.looks("look" to JSONObject().put(c.str("what"), all[(n + 1) % all.size].str("is"))); menu = "subs" }
-                                })
+                                } + (if (f.now.yes("findSubs")) listOf(Triple("Find subtitles online…", false) { f.beside(want("tvSubs", "key" to f.now.str("key"))) }) else emptyList()))
                             if (f.sleep != null || f.sleepEnd) Words(if (f.sleepEnd) "At the end" else "${((f.sleep!! - System.currentTimeMillis()).coerceAtLeast(0) + 59_999) / 60_000} min", 12.sp, FontWeight.Bold)
                             Pick("moon", true, menu, { menu = it }, "Sleep timer", listOf(Triple("Off", f.sleep == null && !f.sleepEnd) { f.sleepFor(null) })
                                 + listOf(15, 30, 45, 60, 90).map { n -> Triple(if (n < 60) "$n minutes" else if (n == 60) "1 hour" else "1 hour ${n - 60} minutes", false) { f.sleepFor(n) } }
@@ -564,6 +577,20 @@ fun FilmView(f: Film, tiny: Boolean) {
                             Box(first) { Worded("now", null, "Play now", true) { f.here(); f.next() } }
                             if (f.inCredits && !f.over) Worded("not", null, "Watch credits") { f.here(); f.credits = true } else Worded("not", null, if (f.over) "Close" else "Not now") { f.here(); if (f.over) f.close() else f.stay = true }
                         }
+                    }
+                }
+            }
+            f.side?.let { p ->
+                val s = LocalSizes.current
+                CompositionLocalProvider(LocalPage provides p, LocalSizes provides Sizes(true, s.card, s.poster, 18.dp)) {
+                    Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(if (s.narrow) 380.dp else 440.dp).background(Paper.copy(alpha = .97f)).pointerInput(Unit) { detectTapGestures {} }.displayCutoutPadding().focusGroup()) {
+                        Row(Modifier.fillMaxWidth().padding(18.dp, 12.dp, 10.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Words(p.answer.str("name"), 20.sp, FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                            Round("close side", "close", "Close", bare = true) { f.beside(null) }
+                        }
+                        val a = p.answer
+                        if (a == null) Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { p.trouble?.let { Text(it, color = MaterialTheme.colorScheme.error) } ?: CircularProgressIndicator() }
+                        else LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) { plain(f.m, a, false) }
                     }
                 }
             }

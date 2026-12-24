@@ -358,14 +358,13 @@ impl Drop for Gone {
     fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
 }
 /// One small file that belongs to a video.
-fn small(c: &Arc<Client>, at: &std::path::Path, name: String, folder: &str, bytes: &[u8], of: Value) -> Res<()> {
+pub fn small(c: &Arc<Client>, at: &std::path::Path, name: String, folder: &str, bytes: &[u8], of: Value) -> Res<Value> {
     let path = at.join("one");
     std::fs::write(&path, bytes).map_err(|e| Fail::from(e.to_string().as_str()))?;
     let mut u = Upload { path, name, folder: folder.into(), ..Default::default() };
     u.more.insert("as".into(), of);
     (u.thumbnail, u.checksum) = (Some(false), Some(false));
-    wait(c.upload(u, &Op::default()))?;
-    Ok(())
+    wait(c.upload(u, &Op::default()))
 }
 fn keep_looks(c: &Arc<Client>, at: &std::path::Path, of: &str, l: &Looks) -> Res<()> {
     let base: String = pattern!(r"(?i)[^a-z0-9]+").replace_all(of, "-").chars().take(40).collect();
@@ -375,5 +374,6 @@ fn keep_looks(c: &Arc<Client>, at: &std::path::Path, of: &str, l: &Looks) -> Res
         small(c, at, format!("{base}.trick{i}.jpg"), "/.art", s, json!({ "of": of, "k": "trick", "i": i, "iv": iv, "tw": tw, "th": th, "cols": cols, "rows": rows, "n": n }))?;
     }
     // Last: a video with this one isn't looked at again.
-    small(c, at, format!("{base}.thumb.jpg"), "/.art", &l.thumb, json!({ "of": of, "k": "thumb" }))
+    small(c, at, format!("{base}.thumb.jpg"), "/.art", &l.thumb, json!({ "of": of, "k": "thumb" }))?;
+    Ok(())
 }

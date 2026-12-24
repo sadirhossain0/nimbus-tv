@@ -33,7 +33,7 @@ public static class Look
         "home" => "\uE80F", "movies" => "\uE8B2", "shows" => "\uE7F4", "anime" => "\uE734", "list" => "\uE8A4", "listadd" => "\uE710", "added" => "\uE73E", "search" => "\uE721", "settings" => "\uE713",
         "play" => "\uE768", "pause" => "\uE769", "back" => "\uE72B", "info" => "\uE946", "shuffle" => "\uE8B1", "again" => "\uE72C", "done" => "\uE73E", "trailer" => "\uE714", "menu" => "\uE712",
         "star" => "\uE735", "lock" => "\uE72E", "sort" => "\uE8F1", "filter" => "\uE71C", "less" => "\uEB9E", "more" => "\uEB9D", "next" => "\uE893", "subs" => "\uED1E", "sound" => "\uE767", "muted" => "\uE74F",
-        "full" => "\uE740", "unfull" => "\uE73F", "left" => "\uE76B", "right" => "\uE76C", "tracks" => "\uE8D6", _ => "\uE946",
+        "full" => "\uE740", "unfull" => "\uE73F", "left" => "\uE76B", "right" => "\uE76C", "tracks" => "\uE8D6", "close" => "\uE711", _ => "\uE946",
     };
     public static StackPanel Row(params UIElement?[] all) => Stack(Orientation.Horizontal, all);
     public static StackPanel Column(params UIElement?[] all) => Stack(Orientation.Vertical, all);
@@ -118,7 +118,7 @@ public static class Look
 
     public static string Str(this JsonNode? n, string key) => n is JsonObject o && o[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
     public static bool Is(this JsonNode? n, string key) => n is JsonObject o && o[key] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
-    public static double? Num(this JsonNode? n, string key) => n is JsonObject o && o[key] is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.Number ? (double)v : null;
+    public static double? Num(this JsonNode? n, string key) => n is JsonObject o && o[key] is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.Number ? double.Parse(v.ToJsonString(), System.Globalization.CultureInfo.InvariantCulture) : null;
     public static IEnumerable<JsonNode> All(this JsonNode? n, string key) => (n is JsonObject o ? o[key] as JsonArray : null)?.Where(x => x != null).Select(x => x!) ?? [];
     public static JsonNode? Copy(this JsonNode? n) => n?.DeepClone();
 }

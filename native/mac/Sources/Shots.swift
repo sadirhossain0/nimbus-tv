@@ -181,6 +181,12 @@ enum Shots {
         try? await Task.sleep(nanoseconds: 2_000_000_000)
         need(model.film.trouble == nil && model.film.deck?.on == true, "it doesn't go on with night mode")
         model.film.pick(tone: "normal")
+        model.film.findSubs()
+        await until("no subtitles are found") { model.film.side?.answer?.list("plain").contains { $0.str("id") == "3" } == true }
+        await shot("60b-subtitles")
+        model.act("tvSubsTake", ["key": model.film.side?.call.str("key") ?? "", "file": 3])
+        await until("the subtitles aren't taken") { model.film.side == nil && !model.film.lines.isEmpty }
+        need(model.film.lines.first?.text.hasPrefix("Found online") == true, "the subtitles found don't show")
         model.film.deck?.jump(20)
         await until("there's no Skip Intro") { model.film.offer == "intro" }
         await shot("44a-skip-intro", after: 0.5)

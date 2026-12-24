@@ -2133,6 +2133,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "nimbus-core",
+ "qrcodegen",
  "regex",
  "serde",
  "serde_json",

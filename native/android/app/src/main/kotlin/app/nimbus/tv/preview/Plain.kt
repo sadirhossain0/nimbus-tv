@@ -20,17 +20,24 @@ import org.json.JSONObject
 
 // Pages the engine describes itself: words, lines and buttons (native/core/src/plain.rs says what can be on them).
 
-internal fun LazyListScope.plain(m: Model, a: JSONObject) {
+@OptIn(ExperimentalLayoutApi::class)
+internal fun LazyListScope.plain(m: Model, a: JSONObject, big: Boolean = true) {
     // The remote starts at the first thing there is to press.
     var first = true
     fun name(id: String) = if (first) { first = false; "card 0" } else id
     a.all("plain").forEachIndexed { n, p ->
         val id = p.str("id")
         when {
-            p.has("big") -> item("big") { Words(p.str("big"), 32.sp, FontWeight.Black, lines = 2, modifier = Modifier.padding(LocalSizes.current.side, 6.dp)) }
+            p.has("big") -> if (big) item("big") { Words(p.str("big"), 32.sp, FontWeight.Black, lines = 2, modifier = Modifier.padding(LocalSizes.current.side, 6.dp)) }
             p.has("head") -> item("head $n") { Words(p.str("head"), 20.sp, FontWeight.ExtraBold, lines = 2, modifier = Modifier.padding(LocalSizes.current.side, 18.dp, LocalSizes.current.side, 8.dp)) }
             p.has("say") -> item("say $n") { Text(p.str("say"), Modifier.padding(LocalSizes.current.side, 4.dp).widthIn(max = 820.dp), Dim, 14.sp) }
             p.has("bad") -> item("bad $n") { Text(p.str("bad"), Modifier.padding(LocalSizes.current.side, 4.dp).widthIn(max = 820.dp), MaterialTheme.colorScheme.error, 14.sp) }
+            p.has("code") -> item("code") {
+                FlowRow(Modifier.padding(LocalSizes.current.side, 10.dp), Arrangement.spacedBy(28.dp), Arrangement.spacedBy(12.dp)) {
+                    if (p.words("dots").isNotEmpty()) Dots(p.words("dots"), 180.dp)
+                    Text(p.str("code"), fontSize = 38.sp, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                }
+            }
             p.has("wait") -> item("wait $n") {
                 Row(Modifier.padding(LocalSizes.current.side, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Words(p.str("wait"), colour = Dim) }
             }

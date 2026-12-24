@@ -317,6 +317,7 @@ private fun More(m: Model, t: JSONObject) = Box {
         title("Move to")
         listOf("movies" to "Movies", "series" to "TV Series", "anime" to "Anime").filter { it.first != t.str("cat") }.forEach { (cat, w) -> does(w) { m.act("tvMove", "id" to id, "to" to cat) } }
         if (t.str("findInfo") != "") does("${t.str("findInfo")}…") { m.open(want("tvFind", "id" to id, "query" to t.str("name"))) }
+        t.all("extras").forEach { x -> does(x.str("words")) { m.does(x) } }
         if (t.yes("hidden")) does("Show in Continue watching again") { m.act("tvHide", "id" to id, "on" to false) }
         if (t.str("remove") != "") does("Remove from Telegram…") {
             m.sure = Sure("Remove “${t.str("name")}”?", t.str("remove"), "Remove") { m.later { if (m.guarded { app.nimbus.tv.core.Engine.ask("tvRemove", "id" to id) }) { m.said = "Removed"; m.back() } } }
@@ -449,6 +450,8 @@ private fun Settings(m: Model, a: JSONObject) = Column(Modifier.padding(LocalSiz
     Words("Watching", 14.sp, FontWeight.Bold, Dim, modifier = Modifier.padding(top = 12.dp))
     leads("tvProfiles", "Profiles", "Names, pictures, kids and PINs")
     leads("tvTime", "Your year", "How long you watched, month by month, and what you watched most")
+    if (a.all("more").isNotEmpty()) Words("More", 14.sp, FontWeight.Bold, Dim, modifier = Modifier.padding(top = 12.dp))
+    a.all("more").forEach { leads(it.obj("open")!!.str("call"), it.str("title"), it.str("about")) }
     Words("Playing", 14.sp, FontWeight.Bold, Dim, modifier = Modifier.padding(top = 12.dp))
     if (a.str("skipsFound") != "") Text(a.str("skipsFound"), color = Dim, fontSize = 13.sp)
     listOf(

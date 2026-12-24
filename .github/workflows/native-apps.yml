@@ -22,6 +22,9 @@ env:
   # Read while the engine is compiled. Pull requests from forks get none: their builds can't sign in.
   NIMBUS_API_ID: ${{ secrets.TELEGRAM_API_ID }}
   NIMBUS_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+  NIMBUS_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+  NIMBUS_TRAKT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+  NIMBUS_OPENSUBTITLES_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
 
 jobs:
   linux:

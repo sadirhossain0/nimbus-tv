@@ -115,8 +115,9 @@ struct SignIn: View {
     }
     private func send() { if !model.busy { Task { await model.submit(value) } } }
 }
-private struct Dots: View {
+struct Dots: View {
     let rows: [String]
+    var size: CGFloat = 210
     var body: some View {
         Canvas { c, size in
             guard !rows.isEmpty else { return }
@@ -124,7 +125,7 @@ private struct Dots: View {
             let one = floor(size.width / CGFloat(rows.count)), left = (size.width - one * CGFloat(rows.count)) / 2
             for (y, r) in rows.enumerated() { for (x, d) in r.enumerated() where d == "1" { c.fill(Path(CGRect(x: left + CGFloat(x) * one, y: left + CGFloat(y) * one, width: one, height: one)), with: .color(.black)) } }
         }
-        .frame(width: 210, height: 210).padding(16).background(.white, in: RoundedRectangle(cornerRadius: 16)).accessibilityElement().accessibilityLabel("QR code")
+        .frame(width: size, height: size).padding(16).background(.white, in: RoundedRectangle(cornerRadius: 16)).accessibilityElement().accessibilityLabel("QR code")
     }
 }
 private struct Who: View {
@@ -242,6 +243,14 @@ private struct Bar: View {
     }
 }
 
+private extension Told { var title: String { str("title") } }
+extension Model {
+    /// A page is in the main window, not in the one with the settings.
+    func fromSettings(_ call: String) {
+        visit(call)
+        NSApp.windows.first { $0.identifier?.rawValue.contains("main") == true }?.makeKeyAndOrderFront(nil)
+    }
+}
 private struct SettingsView: View {
     @ObservedObject var model: Model
     var body: some View {
@@ -255,6 +264,13 @@ private struct SettingsView: View {
                 line("autoSkip", "Skip intros without asking", "Once in every episode; go back to watch it")
                 line("findSkips", "Look for intros and credits", "In the next few episodes of what you're watching, while nothing plays. Their start and end are read from Telegram once")
             } header: { Text("Playing") } footer: { Text(model.settings.str("skipsFound")) }
+            if !model.settings.list("more").isEmpty {
+                Section("More") {
+                    ForEach(model.settings.list("more"), id: \.title) { x in
+                        LabeledContent { Button("Open") { model.fromSettings(x.sub("open")?.str("call") ?? "") } } label: { Text(x.str("title")); Text(x.str("about")) }
+                    }
+                }
+            }
             KeyRow(model: model)
         }
         .formStyle(.grouped).frame(width: 480)

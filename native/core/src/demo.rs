@@ -110,6 +110,66 @@ impl Entry {
     }
 }
 
+/// Made-up subtitles for everything: three of them, one made for the file.
+pub struct Subs;
+impl crate::tmdb::Net for Subs {
+    fn get(&self, _: &str, _: &[(&str, &str)]) -> Option<(u16, String)> {
+        None
+    }
+    fn send(&self, _: &str, url: &str, _: &[(&str, &str)], _: Option<&str>) -> Option<(u16, String)> {
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        let Some(q) = url.split_once("/subtitles?") else { return Some((200, json!({ "link": "https://example.com/one.srt", "remaining": 98 }).to_string())) };
+        let get = |k: &str| q.1.split('&').find_map(|p| p.strip_prefix(k)?.strip_prefix('=')).and_then(|v| v.parse::<i64>().ok());
+        let langs = q.1.split("languages=").nth(1)?.split('&').next()?.replace("%2C", ",");
+        let one = |n: i64, lang: &str, release: &str, exact: bool, machine: bool, used: i64| json!({ "attributes": { "language": lang, "release": release, "download_count": used, "moviehash_match": exact, "ai_translated": machine, "hearing_impaired": n == 2,
+            "feature_details": { "tmdb_id": get("tmdb_id"), "parent_tmdb_id": get("parent_tmdb_id"), "season_number": get("season_number"), "episode_number": get("episode_number") }, "files": [{ "file_id": n }] } });
+        let mut all = vec![];
+        for (i, l) in langs.split(',').enumerate().filter(|l| l.1 != "fr") {
+            let n = i as i64 * 10;
+            all.extend([one(n + 1, l, "1080p.WEB.H264-DEMO", false, true, 91_200), one(n + 2, l, "1080p.BluRay.x264-DEMO", false, false, 48_210), one(n + 3, l, "1080p.WEB.H264-DEMO", i == 0, false, 1_204)]);
+        }
+        Some((200, json!({ "data": all }).to_string()))
+    }
+    fn picture(&self, _: &str) -> Option<Vec<u8>> {
+        Some((0..120).map(|i| format!("{}\n00:{:02}:{:02},000 --> 00:{:02}:{:02},500\nFound online, line {}.\n\n", i + 1, i * 4 / 60, i * 4 % 60, (i * 4 + 3) / 60, (i * 4 + 3) % 60, i + 1)).collect::<String>().into_bytes())
+    }
+}
+/// A made-up Trakt: the code is approved a moment later, one movie was watched there, and two titles are on the watchlist.
+#[derive(Default)]
+pub struct Trakt(std::sync::Mutex<(u32, Vec<i64>)>);
+/// What Trakt was told, for the tests.
+pub static TOLD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(vec![]);
+impl crate::tmdb::Net for Trakt {
+    fn get(&self, _: &str, _: &[(&str, &str)]) -> Option<(u16, String)> {
+        None
+    }
+    fn send(&self, method: &str, url: &str, _: &[(&str, &str)], body: Option<&str>) -> Option<(u16, String)> {
+        let mut s = crate::app::lock(&self.0);
+        let path = url.split_once(".tv")?.1;
+        if method == "POST" && !path.starts_with("/oauth") { crate::app::lock(&TOLD).push(format!("{path} {}", body?)) }
+        let show = |id: i64| json!({ if id > 200 { "show" } else { "movie" }: { "ids": { "tmdb": id } } });
+        if s.1.is_empty() { s.1 = vec![107, 203] }
+        let v = match path {
+            "/oauth/device/code" => json!({ "device_code": "demo", "user_code": "7F3K92QA", "verification_url": "https://trakt.tv/activate", "expires_in": 600, "interval": 1 }),
+            "/oauth/device/token" => { s.0 += 1; if s.0 % 6 != 0 { return Some((400, String::new())) } json!({ "access_token": "demo", "refresh_token": "demo", "expires_in": 7_776_000 }) }
+            "/users/settings" => json!({ "user": { "name": "Alex", "username": "alex" } }),
+            "/sync/watched/movies" => json!([{ "last_watched_at": "2026-02-01T20:00:00.000Z", "movie": { "ids": { "tmdb": 108 } } }]),
+            "/sync/watched/shows" => json!([]),
+            "/sync/watchlist/movies" => s.1.iter().filter(|i| **i < 200).map(|i| show(*i)).collect(),
+            "/sync/watchlist/shows" => s.1.iter().filter(|i| **i > 200).map(|i| show(*i)).collect(),
+            "/sync/watchlist" | "/sync/watchlist/remove" => {
+                let b: Value = serde_json::from_str(body?).ok()?;
+                let id = ["movies", "shows"].iter().find_map(|k| b[k][0]["ids"]["tmdb"].as_i64())?;
+                s.1.retain(|i| *i != id);
+                if path == "/sync/watchlist" { s.1.push(id) }
+                json!({})
+            }
+            _ => json!({}),
+        };
+        Some((200, v.to_string()))
+    }
+}
+
 /// The made-up answers of TMDB.
 pub struct Net;
 impl crate::tmdb::Net for Net {

@@ -16,7 +16,7 @@ pub fn parts(a: &Value) -> Vec<(String, Value)> {
         if let Some(t) = p["big"].as_str() { return ("title head".into(), t.into()) }
         if let Some(t) = p["head"].as_str() { return (format!("title {t}"), t.into()) }
         if let Some(t) = p["say"].as_str() { return (format!("words {t}"), t.into()) }
-        let id = match p["id"].as_str() { Some(id) => format!("plain-line {id}"), _ if p["wait"].is_string() => "plain-wait".into(), _ if p["bad"].is_string() => "plain-bad".into(), _ => format!("plain-acts {n}") };
+        let id = match p["id"].as_str() { Some(id) => format!("plain-line {id}"), _ if p["wait"].is_string() => "plain-wait".into(), _ if p["bad"].is_string() => "plain-bad".into(), _ if p["code"].is_string() => "plain-code".into(), _ => format!("plain-acts {n}") };
         (id, p.clone())
     }).collect()
 }
@@ -28,6 +28,14 @@ impl Ui {
                 let b = gtk::Box::builder().spacing(12).build();
                 b.append(&gtk::Spinner::builder().spinning(true).build());
                 b.append(&words(&text(a, "wait"), "dim"));
+                wide(&b)
+            }
+            "plain-code" => {
+                let b = gtk::Box::builder().spacing(28).build();
+                let dots: Vec<String> = list(&a["dots"]).filter_map(|d| Some(d.as_str()?.to_string())).collect();
+                if !dots.is_empty() { b.append(&crate::sign::dotted(190, Rc::new(std::cell::RefCell::new(dots)))) }
+                let w = gtk::Label::builder().label(text(a, "code")).css_classes(["letters"]).selectable(true).focusable(false).build();
+                b.append(&w);
                 wide(&b)
             }
             "plain-bad" => { let l = story(&text(a, "bad"), "error", 0); l.set_max_width_chars(90); wide(&l) }
@@ -94,7 +102,7 @@ impl Ui {
             return self.sure(&text(s, "title"), &text(s, "say"), &text(s, "yes"), move |ui| ui.does(&then));
         }
         if act["ask"].is_object() { self.act(act["ask"].clone(), |ui| ui.redraw()) }
-        else if act["open"].is_object() { self.open(act["open"].clone()) }
+        else if act["open"].is_object() { if self.film.side.there() { self.side_open(act["open"].clone()) } else { self.open(act["open"].clone()) } }
         else if let Some(o) = act["again"].as_object() { let o = o.clone(); self.again(|q| for (k, v) in o { q[k] = v }) }
         else if act["fill"].is_object() { self.fill_in(&act["fill"]) }
     }

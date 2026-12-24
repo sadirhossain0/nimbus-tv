@@ -154,6 +154,72 @@ fn from_telegram() {
     until("the show", || browse("series").contains(&"Rain".to_string()) && list(&title("series", "Rain")["episodes"]).len() == 3);
 }
 
+/// A button or switch of a page of lines, pressed.
+fn press(page: &Value, id: &str) {
+    let line = list(&page["plain"]).into_iter().find(|l| l["id"] == id).map(|l| l["tap"].clone());
+    let does = line.or_else(|| list(&page["plain"]).iter().flat_map(|x| list(&x["acts"])).find(|a| a["id"] == id)).unwrap_or_else(|| panic!("no {id} in {page}"));
+    ask(does["ask"].clone());
+}
+/// Connecting to Trakt with a code, what it's told while something plays, watched marks both ways, and its watchlist.
+fn trakt() {
+    let page = || ask(json!({ "call": "tvTrakt" }));
+    let told = |what: &str| nimbus_tv_core::demo::TOLD.lock().unwrap().iter().filter(|t| t.starts_with(what)).cloned().collect::<Vec<_>>();
+    assert!(list(&ask(json!({ "call": "tvSettings" }))["more"]).iter().any(|m| m["open"]["call"] == "tvTrakt"));
+    assert!(title("movies", "A Quiet Orbit")["extras"] == json!([]) && row(&home(""), "watchlist").is_null());
+    // Stopped before it was approved: nobody is connected.
+    press(&page(), "connect");
+    until("a code", || page().to_string().contains("7F3K92QA"));
+    press(&page(), "cancel");
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    press(&page(), "connect");
+    until("a code", || list(&page()["plain"]).iter().any(|p| p["code"] == "7F3K92QA" && list(&p["dots"]).len() > 20));
+    until("the name", || page().to_string().contains("Connected as Alex"));
+    // Watched there is watched here, and the other way around.
+    until("a sync", || page().to_string().contains("Last synced"));
+    assert_eq!(title("movies", "Copper Valley")["watched"]["on"], true);
+    let sent = told("/sync/history ");
+    assert!(sent.len() == 1 && sent[0].contains("{\"tmdb\":103}") && !sent[0].contains("{\"tmdb\":108}") && sent[0].contains("\"shows\":[{"), "{sent:?}");
+    let w = row(&home(""), "watchlist");
+    assert_eq!(names(&w["cards"]), ["Fern & Frost", "A Quiet Orbit"]);
+    let quiet = title("movies", "A Quiet Orbit");
+    assert_eq!(quiet["extras"][0]["words"], "Remove from Trakt watchlist");
+    ask(quiet["extras"][0]["ask"].clone());
+    assert_eq!(names(&row(&home(""), "watchlist")["cards"]), ["Fern & Frost"]);
+    assert_eq!(title("movies", "A Quiet Orbit")["extras"][0]["words"], "Add to Trakt watchlist");
+    // It plays, is paused, goes on and ends. Said again, nothing is told twice.
+    let at = |key: &Value, at: f64, done: bool| ask(json!({ "call": "tvPosition", "key": key, "at": at, "of": 480.0, "done": done }));
+    let key = quiet["play"]["key"].clone();
+    ask(json!({ "call": "tvPlaying", "key": key }));
+    for (t, done) in [(120.0, false), (125.0, false), (240.0, true), (241.0, false), (480.0, true), (480.0, true)] { at(&key, t, done); }
+    until("four of them", || told("/scrobble/").len() >= 4);
+    let s: Vec<String> = told("/scrobble/");
+    assert!(s.len() == 4 && s[0].starts_with("/scrobble/start {\"movie\":{\"ids\":{\"tmdb\":107}},\"progress\":25.0") && s[1].starts_with("/scrobble/pause ") && s[2].starts_with("/scrobble/start ") && s[3].starts_with("/scrobble/stop ") && s[3].contains("\"progress\":100.0"), "{s:?}");
+    // An episode, left in the middle.
+    let ep = title("series", "Northbound")["episodes"][1]["key"].clone();
+    at(&ep, 60.0, false);
+    at(&ep, 70.0, true);
+    until("the episode", || told("/scrobble/pause ").iter().any(|t| t.contains("\"show\":{\"ids\":{\"tmdb\":202}},\"episode\":{\"season\":1,\"number\":2}")));
+    // Not when it's switched off, nor on somebody else's profile.
+    press(&page(), "scrobble");
+    let n = told("/scrobble/").len();
+    at(&key, 60.0, false);
+    press(&page(), "scrobble");
+    ask(json!({ "call": "tvProfile", "id": "maya0001", "pin": "1234" }));
+    at(&key, 60.0, false);
+    assert!(page().to_string().contains("stays with Alex's profile") && row(&home(""), "watchlist").is_null());
+    ask(json!({ "call": "tvPosition", "key": key, "at": 0.0, "of": 0.0 }));
+    ask(json!({ "call": "tvProfile", "id": "main" }));
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(told("/scrobble/").len(), n);
+    for (name, cat) in [("A Quiet Orbit", "movies"), ("Copper Valley", "movies"), ("Northbound", "series")] {
+        let t = title(cat, name);
+        ask(json!({ "call": "tvMark", "id": t["id"], "keys": if cat == "movies" { json!([t["play"]["key"]]) } else { json!([ep]) }, "on": false }));
+    }
+    press(&page(), "leave");
+    assert!(page().to_string().contains("Connect Trakt") && row(&home(""), "watchlist").is_null());
+    ask(json!({ "call": "tvSwitch" }));
+}
+
 #[test]
 fn an_evening() {
     let at = std::env::temp_dir().join(format!("nimbustv-live-{}", std::process::id()));
@@ -361,6 +427,29 @@ fn an_evening() {
     assert_eq!(ask(json!({ "call": "tvCaptions", "key": "b", "by": -500 }))["words"], "120 s earlier");
     assert_eq!(ask(json!({ "call": "tvCaptions", "key": "a", "by": 0 }))["words"], "In sync");
     ask(json!({ "call": "tvCaptions", "key": "", "look": { "size": "m", "color": "white" } }));
+
+    trakt();
+
+    // Subtitles from elsewhere: the one made for this file first, one language more, and kept with the video.
+    let subs = || ask(json!({ "call": "tvSubs", "key": key }));
+    assert!(subs().to_string().contains("Searching"));
+    let lines = |p: &Value| list(&p["plain"]).into_iter().filter(|x| x["title"].is_string()).map(|l| l["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    until("subtitles", || lines(&subs()).len() == 3);
+    assert_eq!(lines(&subs()), ["3", "2", "1"], "{}", subs());
+    ask(json!({ "call": "tvSubsSet", "lang": "bn" }));
+    until("more subtitles", || lines(&subs()).len() == 6);
+    for l in ["fr", "bn", "en"] { ask(json!({ "call": "tvSubsSet", "lang": l })); }
+    until("none in French", || subs().to_string().contains("Nothing found in French."));
+    ask(json!({ "call": "tvSubsSet", "lang": "en" }));
+    until("subtitles", || lines(&subs()).len() == 3);
+    let got = ask(json!({ "call": "tvSubsTake", "key": key, "file": 2 }));
+    assert_eq!((&got["subs"]["name"], &got["say"]), (&json!("English SDH · OpenSubtitles"), &json!("Subtitles added. 98 more today.")));
+    assert_eq!(list(&ask(json!({ "call": "subtitles", "key": got["subs"]["key"] }))).len(), 120);
+    until("them with the film", || list(&ask(json!({ "call": "tvPlaying", "key": key }))["subtitles"]).iter().any(|s| s["key"] == got["subs"]["key"]));
+    assert!(ask(json!({ "call": "tvSubsOnline" })).to_string().contains("has a key already"));
+    ask(json!({ "call": "tvSubsKey", "subsKey": " mine " }));
+    assert!(ask(json!({ "call": "tvSubsOnline" })).to_string().contains("Your own key is used."));
+    ask(json!({ "call": "tvSubsKey", "subsKey": "" }));
 
     // Channels.
     let page = ask(json!({ "call": "tvChannels" }));
