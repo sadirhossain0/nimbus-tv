@@ -166,7 +166,7 @@ struct Small: View {
     let words: String, main: Bool, act: () -> Void
     @Environment(\.isEnabled) private var can
     init(_ words: String, main: Bool = false, act: @escaping () -> Void) { (self.words, self.main, self.act) = (words, main, act) }
-    var body: some View { Button(action: act) { SmallFace(words: words, main: main) }.buttonStyle(Lift(grow: 1.03)).opacity(can ? 1 : 0.5) }
+    var body: some View { Button(action: act) { SmallFace(words: words, main: main) }.buttonStyle(Lift(grow: 1.03)).steered(10, act).opacity(can ? 1 : 0.5) }
 }
 private struct SmallFace: View {
     let words: String

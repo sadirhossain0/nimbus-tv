@@ -23,6 +23,7 @@ pub mod opensubs;
 pub mod pages;
 pub mod plain;
 pub mod people;
+pub mod remote;
 pub mod skips;
 pub mod sort;
 mod captions;

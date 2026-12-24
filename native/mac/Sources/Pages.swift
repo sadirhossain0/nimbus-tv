@@ -130,7 +130,7 @@ private struct Contents: View {
                             }
                             .lineLimit(1).frame(width: 120)
                         }
-                        .buttonStyle(Lift()).accessibilityElement(children: .combine)
+                        .buttonStyle(Lift()).steered { model.open(["call": "tvPerson", "id": c.all["id"] ?? ""]) }.accessibilityElement(children: .combine)
                     }
                 }
                 .padding(.horizontal, side - 10).padding(.vertical, 6)
@@ -205,7 +205,7 @@ struct Row: View {
                         Button { model.open(more!.str("source").isEmpty ? ["call": "tvBrowse", "cat": more!.str("browse")] : ["call": "tvSource", "id": more!.str("source")]) } label: {
                             Text("See all\n\(Int(count))").font(.system(size: 18, weight: .heavy)).multilineTextAlignment(.center).frame(width: 168, height: tall ? 252 : 144).background(Color(0x1D1A27), in: RoundedRectangle(cornerRadius: 18))
                         }
-                        .buttonStyle(Lift()).id(cards.count)
+                        .buttonStyle(Lift()).steered(18) { model.open(more!.str("source").isEmpty ? ["call": "tvBrowse", "cat": more!.str("browse")] : ["call": "tvSource", "id": more!.str("source")]) }.id(cards.count)
                     }
                 }
                 .padding(.horizontal, side).padding(.vertical, 8)
@@ -332,7 +332,7 @@ private struct Episode: View {
             }
             .padding(10).background(.white.opacity(over ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 18)).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).onHover { over = $0 }.accessibilityElement(children: .combine)
+        .buttonStyle(.plain).steered(18) { model.film.open(of, key, start: false) }.onHover { over = $0 }.accessibilityElement(children: .combine)
         .contextMenu {
             Button("Play From the Start") { model.film.open(of, key, start: true) }
             Button(e.yes("watched") ? "Mark as Not Watched" : "Mark as Watched") { model.act("tvMark", ["id": of, "keys": [key], "on": !e.yes("watched")]) }

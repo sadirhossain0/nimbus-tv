@@ -32,7 +32,7 @@ struct Worded: View {
                 .font(.system(size: 15, weight: .bold)).foregroundStyle(main ? Color.night : .white).padding(.horizontal, 18).padding(.vertical, 10)
                 .background(main ? Color.white : .white.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
         }
-        .buttonStyle(Lift(grow: 1.03))
+        .buttonStyle(Lift(grow: 1.03)).steered(10, act)
     }
 }
 struct RoundIcon: View {
@@ -45,7 +45,7 @@ struct Round: View {
     var on = false, bare = false
     let act: () -> Void
     init(_ icon: String, _ words: String, on: Bool = false, bare: Bool = false, act: @escaping () -> Void) { (self.icon, self.words, self.on, self.bare, self.act) = (icon, words, on, bare, act) }
-    var body: some View { Button(action: act) { RoundIcon(icon: icon, on: on, bare: bare) }.buttonStyle(Lift(grow: 1.06)).help(words).accessibilityLabel(words) }
+    var body: some View { Button(action: act) { RoundIcon(icon: icon, on: on, bare: bare) }.buttonStyle(Lift(grow: 1.06)).steered(20, act).help(words).accessibilityLabel(words) }
 }
 struct Chip: View {
     let words: String
@@ -54,7 +54,7 @@ struct Chip: View {
     init(_ words: String, on: Bool = false, act: @escaping () -> Void) { (self.words, self.on, self.act) = (words, on, act) }
     var body: some View {
         Button(action: act) { Text(words).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 15).frame(height: 34).background(on ? Color.purple : .white.opacity(0.1), in: Capsule()) }
-            .buttonStyle(Lift(grow: 1.03)).accessibilityAddTraits(on ? .isSelected : [])
+            .buttonStyle(Lift(grow: 1.03)).steered(17, act).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 /// Its parts next to each other, and on more lines when they don't fit.
@@ -172,7 +172,7 @@ struct Card: View {
     let model: Model, c: Told, wide: CGFloat
     var tall = false
     var body: some View {
-        Button { model.chosen(c) } label: { Face(c: c, wide: wide, tall: tall) }.buttonStyle(Lift())
+        Button { model.chosen(c) } label: { Face(c: c, wide: wide, tall: tall) }.buttonStyle(Lift()).steered(18) { model.chosen(c) }
             .accessibilityElement(children: .ignore).accessibilityLabel([c.str("name"), c.str("sub")].filter { !$0.isEmpty }.joined(separator: ", ")).accessibilityAddTraits(.isButton).accessibilityAction { model.chosen(c) }
             .contextMenu {
                 if !c.str("id").isEmpty, !c.yes("collection"), !c.yes("person"), !c.yes("channel") {

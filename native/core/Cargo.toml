@@ -18,6 +18,8 @@ jni = ["dep:jni"]
 [dependencies]
 base64 = "0.22"
 nimbus-core = { path = "../../nimbus/native/core" }
+getrandom = "0.2"
+if-addrs = "0.13"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 jni = { version = "0.21", default-features = false, optional = true }
 qrcodegen = "1.8"

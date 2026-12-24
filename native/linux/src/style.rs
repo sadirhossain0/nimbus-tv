@@ -78,6 +78,7 @@ preferencesgroup, dialog { font-size: 15px; font-weight: 400; }
 preferencesgroup .subtitle, preferencesgroup .description { font-size: 13px; }
 .welcome { background: radial-gradient(circle at 20% 10%, rgba(139,92,255,.24), rgba(139,92,255,0) 55%), radial-gradient(circle at 90% 90%, rgba(255,77,125,.17), rgba(255,77,125,0) 55%); }
 .code { background: #fff; border-radius: 16px; }
+.address { font-family: monospace; font-size: 16px; font-weight: 700; }
 .letters { font-family: monospace; font-size: 42px; font-weight: 700; letter-spacing: 2px; }
 .avatar { border-radius: 22px; font-weight: 800; } .avatar.mini { border-radius: 9px; font-size: 14px; } .avatar.middle { border-radius: 12px; font-size: 20px; } .avatar.large { font-size: 54px; }
 .a0 { background: linear-gradient(135deg,#7c5cff,#3d2bd1); color: #fff; } .a1 { background: linear-gradient(135deg,#ff6b8b,#c3245a); color: #fff; }

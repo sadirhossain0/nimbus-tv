@@ -67,6 +67,7 @@ final class Model: ObservableObject {
     /// The look with the places beside the pages.
     var beside: Bool { people.str("layout") == "sidebar" }
     /// What the buttons are on: the page, or the panel beside the film.
+    private(set) lazy var phones = Phones(self)
     var here: Page? { film.side ?? pages.last }
     var me: Told? { people.list("list").first { $0.str("id") == people.str("active") } }
     static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Nimbus TV Preview")

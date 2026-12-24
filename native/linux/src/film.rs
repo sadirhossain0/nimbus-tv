@@ -206,6 +206,9 @@ impl Film {
     pub fn focus(&self) {
         self.picture.grab_focus();
     }
+    /// Whether it plays, and what a phone used as a remote shows about it.
+    pub fn goes(&self) -> bool { self.deck().is_some_and(|d| d.on.get()) }
+    pub fn told(&self) -> Value { json!({ "title": self.name.text().as_str(), "sub": self.about.text().as_str(), "playing": self.goes() }) }
     fn deck(&self) -> Option<Rc<Deck>> {
         self.deck.borrow().clone()
     }

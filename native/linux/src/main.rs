@@ -8,6 +8,7 @@ mod film;
 mod more;
 mod pages;
 mod plain;
+mod remote;
 mod side;
 mod sign;
 mod style;

@@ -36,7 +36,7 @@ internal fun LazyListScope.plain(m: Model, a: JSONObject, big: Boolean = true) {
             p.has("code") -> item("code") {
                 FlowRow(Modifier.padding(LocalSizes.current.side, 10.dp), Arrangement.spacedBy(28.dp), Arrangement.spacedBy(12.dp)) {
                     if (p.words("dots").isNotEmpty()) Dots(p.words("dots"), 180.dp)
-                    Text(p.str("code"), fontSize = 38.sp, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                    Text(p.str("code"), fontSize = if (p.yes("small")) 15.sp else 38.sp, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 }
             }
             p.has("wait") -> item("wait $n") {

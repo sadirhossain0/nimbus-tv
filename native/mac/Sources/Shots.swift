@@ -216,6 +216,31 @@ enum Shots {
         await until("Home doesn't say it's offline") { model.here?.answer?.str("away").isEmpty == false }
         await shot("44f-offline", after: 1.5)
         _ = try? await Engine.ask("tvAway", ["on": false])
+        // A phone as the remote: its page, and going to a film with it.
+        _ = try? await Engine.ask("tvRemoteSet", ["on": true])
+        model.open(["call": "tvRemote"])
+        await until("there's no code for the phone") { model.here?.answer?.list("plain").contains { !$0.str("code").isEmpty } == true }
+        await shot("44g-remote")
+        if let u = URL(string: model.here?.answer?.list("plain").first { !$0.str("code").isEmpty }?.str("code") ?? "") {
+            func send(_ what: String) async {
+                var r = URLRequest(url: URL(string: "http://127.0.0.1:\(u.port ?? 0)\(u.path)/cmd")!)
+                (r.httpMethod, r.httpBody) = ("POST", Data(what.utf8))
+                need(((try? await URLSession.shared.data(for: r))?.1 as? HTTPURLResponse)?.statusCode == 200, "the phone isn't heard")
+                await wait(0.4)
+            }
+            await send(#"{"t":"home"}"#)
+            await at("Home")
+            await send(#"{"t":"text","v":"glass harbor"}"#)
+            await until("the phone doesn't search") { model.here?.kind == "tvSearch" && model.here?.answer?.list("titles").count == 1 }
+            await wait(1)
+            await send(#"{"t":"key","k":"ArrowDown"}"#)
+            await shot("44h-steered")
+            await send(#"{"t":"key","k":"Enter"}"#)
+            await at("Glass Harbor")
+            await send(#"{"t":"key","k":"Escape"}"#)
+            await until("the phone can't go back") { model.here?.kind == "tvSearch" }
+        }
+        _ = try? await Engine.ask("tvRemoteSet", ["on": false])
         model.visit("tvTime")
         await until("there's no year") { (model.here?.answer?.list("months").count ?? 0) == 12 }
         await shot("45-year", after: 1.5)

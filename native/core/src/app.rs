@@ -186,7 +186,7 @@ impl Tv {
     }
     /// Goes up when a screen may look different.
     pub fn version(&self) -> u64 {
-        self.changed.load(Relaxed) + self.tmdb.known().version + client().map_or(0, |c| c.changes())
+        self.changed.load(Relaxed) + self.tmdb.known().version + client().map_or(0, |c| c.changes()) + crate::remote::changes()
     }
     /// Waits until it's another one than `seen`, half a minute at most.
     pub fn changes(&self, seen: u64) -> u64 {
@@ -579,6 +579,7 @@ impl Tv {
         let mut add = |title: &str, about: &str, call: &str| all.push(json!({ "title": title, "about": about, "open": { "call": call } }));
         add("Downloads", "Movies and episodes kept on this device, to watch without internet", "tvDownloads");
         if self.trakt_there() { add("Trakt", "What you watch, your watched marks and your watchlist, in step with trakt.tv", "tvTrakt") }
+        add("Phone remote", "Steer it from your phone and type with its keyboard, with nothing to install", "tvRemote");
         add("Subtitles online", "Find them while a video plays, from OpenSubtitles.com", "tvSubsOnline");
         all
     }

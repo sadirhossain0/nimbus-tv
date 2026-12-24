@@ -36,6 +36,11 @@ tap() { see "$1"; adb shell input tap $P; sleep 1; }
 menu() { for _ in $(seq 8); do P=$(where "$1"); if [ -z "$P" ]; then adb shell input tap 300 150; else adb shell input tap $P; sleep 1; [ -n "$(where "$2")" ] && return; fi; done; fail "no \"$2\" in the menu \"$1\""; }
 # The same, further down a page.
 down() { for _ in $(seq 8); do P=$(where "$1"); [ -n "$P" ] && break; adb shell input swipe 150 480 150 280 400; sleep 1; done; tap "$1"; }
+# Further down with the remote, until it's at this.
+downto() { for _ in $(seq 40); do [ -n "$(where "$1" focused)" ] && return; adb shell input keyevent DPAD_DOWN; done; fail "the remote never got to \"$1\""; }
+# What a phone used as the remote sends. It starts from the page with its address.
+phone() { local A; A=$(adb exec-out cat /sdcard/ui.xml | grep -o 'http://[0-9.]*:[0-9]*/[A-Za-z0-9_-]*' | head -1); [ -n "$A" ] || fail "there's no address for the phone"; adb forward tcp:18679 "tcp:$(echo "$A" | cut -d: -f3 | cut -d/ -f1)" >/dev/null; PHONE="http://127.0.0.1:18679/${A##*/}/cmd"; }
+send() { curl -sf --max-time 10 -d "$1" "$PHONE" >/dev/null || fail "the phone isn't heard"; sleep 1; }
 key() { for K in "$@"; do adb shell input keyevent "$K"; sleep 0.6; done; }
 type() { adb shell input text "$1"; }
 
@@ -64,7 +69,12 @@ if [ -n "$TV" ]; then
   key BACK; see "Play"; shot 16-home-again
   # The look with the places beside the pages.
   key DPAD_UP DPAD_UP DPAD_UP; on "Home"; key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; see "Appearance"; key DPAD_CENTER; see "Sidebar"; key DPAD_DOWN DPAD_DOWN DPAD_CENTER; see "SOURCES"; shot 17-sidebar
-  key BACK; see "Continue watching"; shot 18-sidebar-home 2
+  # A phone as the remote, steering it from there.
+  downto "Phone remote"; key DPAD_CENTER; see "Steer Nimbus TV"; downto "Phone remote"; key DPAD_CENTER; see "http://"; shot 17b-remote
+  phone; send '{"t":"home"}'; see "Continue watching"; send '{"t":"text","v":"glass harbor"}'; see "Movies & shows"; shot 17c-typed
+  for _ in $(seq 6); do [ -z "$(where "Glass Harbor" focused)" ] || break; send '{"t":"key","k":"ArrowDown"}'; done; on "Glass Harbor"
+  send '{"t":"key","k":"Enter"}'; see "Add to My List"; shot 17d-steered; send '{"t":"key","k":"Escape"}'; see "Movies & shows"; send '{"t":"home"}'; see "Continue watching"
+  see "Continue watching"; shot 18-sidebar-home 2
 else
   see "Sign in to Nimbus TV"; shot 1-sign-in
   tap "Use a QR code"; see "QR code"; shot 1b-qr; tap "Use a phone number"
@@ -90,6 +100,9 @@ else
   menu "Sound" "Clear voices"; shot 26b-night; tap "Night mode: loud scenes quieter"; sleep 1
   menu "Sleep timer" "End of episode"; shot 27-sleep; tap "End of episode"; see "At the end"; key BACK; see "Up next"
   tap "Settings|"; see "Appearance"; shot 16-settings
+  # Another phone as the remote for this one.
+  down "Phone remote|"; see "Steer Nimbus TV"; tap "Phone remote|"; see "http://"; shot 16b-remote
+  phone; send '{"t":"home"}'; see "Continue watching"; send '{"t":"text","v":"glass harbor"}'; see "Movies & shows"; shot 16c-typed; tap "Settings|"; see "Appearance"
   # A download is sorted, a channel made and played, the year looked at, and a profile changed.
   down "Sort downloads|"; see "Waiting for a look"; shot 17-sort 2; down "File it in Movies"; adb shell input swipe 150 200 150 500 400; see "Filed 1 of 1"; shot 18-sorted; key BACK
   # An episode from this phone, and its pictures.

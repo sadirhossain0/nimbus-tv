@@ -251,6 +251,7 @@ impl Ui {
 
     pub fn start(self: &Rc<Self>) {
         self.stages.set_visible_child_name("loading");
+        self.listen_to_phones();
         let ui = self.clone();
         glib::spawn_future_local(async move {
             let _ = ask(json!({ "call": "settings", "at": glib::user_config_dir().join(crate::engine::ID).join("settings.json") })).await;

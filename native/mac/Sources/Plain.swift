@@ -19,7 +19,7 @@ private let symbols = ["cloud": "cloud", "chat": "bubble.left", "done": "checkma
         else if !p.str("code").isEmpty {
             HStack(spacing: 28) {
                 if !p.words("dots").isEmpty { Dots(rows: p.words("dots"), size: 160) }
-                Text(p.str("code")).font(.system(size: 42, weight: .bold, design: .monospaced)).textSelection(.enabled)
+                Text(p.str("code")).font(.system(size: p.yes("small") ? 16 : 42, weight: .bold, design: .monospaced)).frame(maxWidth: p.yes("small") ? 380 : nil, alignment: .leading).textSelection(.enabled)
             }.padding(.horizontal, side).padding(.vertical, 10)
         }
         else if !p.str("row").isEmpty {
@@ -39,7 +39,7 @@ private let symbols = ["cloud": "cloud", "chat": "bubble.left", "done": "checkma
             } buttons: {
                 if p.yes("switch") { Toggle(p.str("title"), isOn: on).toggleStyle(.switch).labelsHidden() }
             }
-            .contentShape(Rectangle()).onTapGesture { model.does(tap) }
+            .contentShape(Rectangle()).onTapGesture { model.does(tap) }.steered { model.does(tap) }
         } else {
             Slab(title: p.str("title"), about: p.words("about")) {
                 if let s = symbols[p.str("icon")] { Image(systemName: s).font(.system(size: 20)).frame(width: 28) }

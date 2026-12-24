@@ -53,6 +53,7 @@ public sealed class FilmPage : Grid
     private bool credits, done, skipped;
     /// <summary>What's in the corner now, and how long the next one has been on offer.</summary>
     private string offer = "";
+    public string Offered => offer;
     private double waited;
     /// <summary>When it stops by itself, or at the end of this one. Goes on from one video to the next.</summary>
     private DateTime? sleep;
@@ -65,7 +66,6 @@ public sealed class FilmPage : Grid
     public Page? Side { get; private set; }
     public void SideNamed(string words) { if (sideName != null) sideName.Text = words; }
     public Deck? Deck { get; private set; }
-    public string Offered => offer;
     public bool Held => hold.IsVisible;
     public string Said => said.Text;
     public string Trouble => sorry.IsVisible ? sorryWords.Text : "";
@@ -644,6 +644,7 @@ public sealed class FilmPage : Grid
         if (mine == turn) Put(null, url[..url.LastIndexOf('/')] + "/play.m3u8", at);
     }
     /// <summary>Whether this key meant something here.</summary>
+    public (string Name, string About) Called => (title.Text, about.Text);
     public bool Press(Key k)
     {
         Here();

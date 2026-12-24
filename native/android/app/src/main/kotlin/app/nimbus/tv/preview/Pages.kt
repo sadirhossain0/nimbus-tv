@@ -417,7 +417,7 @@ private fun SearchField(m: Model, p: Page, top: Dp) {
     val to = remember { FocusRequester() }
     val now = p.call.str("query")
     OutlinedTextField(
-        now, { m.again("query" to it) }, Modifier.padding(LocalSizes.current.side, top, LocalSizes.current.side, 4.dp).fillMaxWidth().widthIn(max = 720.dp).focusRequester(to), singleLine = true,
+        now, { m.again("query" to it) }, Modifier.padding(LocalSizes.current.side, top, LocalSizes.current.side, 4.dp).fillMaxWidth().widthIn(max = 720.dp).typed("Search", now) { m.again("query" to it) }.focusRequester(to), singleLine = true,
         label = { Text(if (p.kind == "tvFind") "The movie's or show's name" else "Movies, shows, episodes, people, genres") }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
         trailingIcon = if (now != "") ({ IconButton({ m.again("query" to "") }) { Icon(painterResource(R.drawable.ic_close), "Clear") } }) else null, shape = RoundedCornerShape(14.dp),
     )

@@ -229,7 +229,7 @@ private fun Pick(words: String, about: String, end: (@Composable () -> Unit)? = 
     }
 @Composable
 internal fun Field(value: String, label: String, digits: Boolean = false, secret: Boolean = digits, change: (String) -> Unit) = OutlinedTextField(
-    value, change, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) }, visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+    value, change, Modifier.fillMaxWidth().typed(label, value, secret, digits, change), singleLine = true, label = { Text(label) }, visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
     keyboardOptions = KeyboardOptions(keyboardType = if (digits) if (secret) KeyboardType.NumberPassword else KeyboardType.Number else if (secret) KeyboardType.Password else KeyboardType.Text),
 )
 

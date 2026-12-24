@@ -35,7 +35,7 @@ impl Ui {
                 let b = gtk::Box::builder().spacing(28).build();
                 let dots: Vec<String> = list(&a["dots"]).filter_map(|d| Some(d.as_str()?.to_string())).collect();
                 if !dots.is_empty() { b.append(&crate::sign::dotted(190, Rc::new(std::cell::RefCell::new(dots)))) }
-                let w = gtk::Label::builder().label(text(a, "code")).css_classes(["letters"]).selectable(true).focusable(false).build();
+                let w = gtk::Label::builder().label(text(a, "code")).css_classes([if a["small"] == true { "address" } else { "letters" }]).wrap(a["small"] == true).wrap_mode(gtk::pango::WrapMode::WordChar).width_chars(if a["small"] == true { 34 } else { -1 }).max_width_chars(40).xalign(0.0).selectable(true).focusable(false).build();
                 b.append(&w);
                 wide(&b)
             }

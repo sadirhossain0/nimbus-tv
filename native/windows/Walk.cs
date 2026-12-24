@@ -280,6 +280,27 @@ public partial class MainWindow
             await Until(() => Here!.Shown.Any(p => p.Kind == "words"), "Home doesn't say it's offline");
             await Shot("59g-offline", 1500);
             await Engine.Ask("tvAway", new { on = false });
+            // A phone as the remote: its page, then steered from there.
+            Open(new() { ["call"] = "tvRemote" });
+            await Engine.Ask("tvRemoteSet", new { on = true });
+            await Until(() => Here!.Shown.Any(p => p.Kind == "plain-code"), "there's no code for the phone");
+            await Shot("59h-remote");
+            var phone = new Uri(Here!.Shown.First(p => p.Kind == "plain-code").Data.Str("code"));
+            using (var web = new System.Net.Http.HttpClient())
+            {
+                var steer = $"http://127.0.0.1:{phone.Port}{phone.AbsolutePath}/cmd";
+                async Task Send(string what) { Need((await web.PostAsync(steer, new System.Net.Http.StringContent(what))).IsSuccessStatusCode, "the phone isn't heard"); await Task.Delay(400); }
+                await Send("""{"t":"home"}""");
+                await On("Home");
+                await Send("""{"t":"text","v":"glass harbor"}""");
+                await Until(() => Here is { Kind: "tvSearch" } p && p.Entry?.Text == "glass harbor" && p.Shown.Any(x => x.Id == "cards titles"), "the phone doesn't search");
+                await Send("""{"t":"key","k":"ArrowDown"}""");
+                await Send("""{"t":"key","k":"Enter"}""");
+                await On("Glass Harbor");
+                await Send("""{"t":"key","k":"Escape"}""");
+                await Until(() => Here is { Kind: "tvSearch" }, "the phone can't go back");
+            }
+            await Engine.Ask("tvRemoteSet", new { on = false });
             // What's in Telegram already: from Nimbus, and what's ticked can be copied.
             Open(new() { ["call"] = "tvFrom", ["cat"] = "series" });
             await Until(() => Here!.Shown.Any(p => p.Id == "title Chats"), "the chats aren't there");

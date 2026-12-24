@@ -45,6 +45,15 @@ elif [ $PART = 5 ]; then
 key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; sleep 2; key Right Right Right Right Return; sleep 3; shot 51-kept
 key ctrl+3; at "TV Series"; key Return; at "Harbor Lights"; sleep 2; key Down Down Right Return; sleep 3; shot 52-episode
 key ctrl+6; at "Downloads"; sleep 1; shot 53-downloads; for _ in $(seq 20); do xdotool click 5; done; shot 54-how
+# A phone as the remote, steering it from there: searching, playing, and back Home.
+key ctrl+comma; at "Settings"; sleep 1; for _ in $(seq 14); do key Down; done; key Return; at "Phone remote"; sleep 1; key Return; sleep 1; shot 55-remote
+FILE=$(grep -rl '"token"' "$HOME_DIR/config" | head -1); [ -n "$FILE" ] || fail "the remote isn't on"
+PHONE="http://127.0.0.1:$(sed 's/.*"port":\([0-9]*\).*/\1/' "$FILE")/$(sed 's/.*"token":"\([^"]*\)".*/\1/' "$FILE")"
+curl -sN "$PHONE/events" > "$OUT/told-$PART.txt" & sleep 1; send() { curl -sf -d "$1" "$PHONE/cmd" || fail "the phone isn't heard"; sleep 0.7; }
+shot 56-phone-there; send '{"t":"home"}'; at "Home"; sleep 1; send '{"t":"text","v":"glass"}'; at "Search"; sleep 1; send '{"t":"text","v":"glass harbor"}'; sleep 1; shot 57-typed 1
+send '{"t":"key","k":"ArrowDown"}'; send '{"t":"key","k":"Enter"}'; at "Glass Harbor"; sleep 2; send '{"t":"key","k":"Enter"}'; sleep 5; send '{"t":"play"}'; shot 58-steered 1
+grep '"title":"Glass Harbor"' "$OUT/told-$PART.txt" >/dev/null || fail "the phone isn't told what's playing"
+send '{"t":"key","k":"Escape"}'; at "Glass Harbor"; send '{"t":"home"}'; at "Home"
 elif [ $PART = 4 ]; then
 # With only the keyboard: a download is sorted, a channel made and played, a profile changed, and the year looked at.
 key Down Return; at "Sort downloads"; sleep 2; shot 40-sort; key Down Down Left Return; shot 41-sorted 3

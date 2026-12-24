@@ -20,7 +20,7 @@ pub struct Page {
     parts: RefCell<Vec<(String, Value, gtk::Widget)>>,
     /// A long list of titles, of which only those on the screen are made.
     grid: Option<(gtk::GridView, gio::ListStore, gtk::Stack)>,
-    entry: Option<gtk::SearchEntry>,
+    pub entry: Option<gtk::SearchEntry>,
     /// Its picture goes up under the bar.
     pub under: Cell<bool>,
     turn: Cell<u32>,

@@ -125,6 +125,15 @@ enum Call {
     /// For trying it: without internet.
     #[cfg(feature = "demo")]
     TvAway { on: bool },
+    /// The phone as a remote: its page; on or off; a new code.
+    TvRemote,
+    TvRemoteSet { on: bool },
+    TvRemoteCode,
+    /// Waits for what a phone sends: `commands`, each a `key` (ArrowUp… Enter, Escape, PlayPause, MediaPlay, MediaPause, MediaRewind,
+    /// MediaFastForward, Home) or `text` for the field that's typed in, or else to search for. With `phones`, the app says what's on
+    /// its screen now (tvRemoteShown), then waits again.
+    TvRemoteWait,
+    TvRemoteShown { screen: String, field: Option<crate::remote::Field>, player: Option<crate::remote::Playing> },
     TvTraktWant { id: String, on: bool },
     TvRemove { id: String, op: Option<String> },
     TvMove { id: String, to: Cat, op: Option<String> },
@@ -183,8 +192,17 @@ fn videos<'a>(t: &'a Title, keys: &[String]) -> Vec<&'a Video> {
 }
 
 fn run(c: Call) -> Res<Value> {
-    let tv = tv()?;
     let done = |()| Value::Null;
+    // A phone steers it before anyone is signed in, too.
+    match c {
+        Call::TvRemote => return Ok(crate::remote::page(&device()?)),
+        Call::TvRemoteSet { on } => return Ok(done(crate::remote::set(&device()?, on))),
+        Call::TvRemoteCode => return Ok(done(crate::remote::renew(&device()?)?)),
+        Call::TvRemoteWait => return Ok(crate::remote::wait()),
+        Call::TvRemoteShown { screen, field, player } => return Ok(done(crate::remote::shown(&screen, field, player))),
+        _ => {}
+    }
+    let tv = tv()?;
     Ok(match c {
         Call::TvWait { seen } => json!(tv.changes(seen)),
         Call::TvPicture { pictures } => tv.picture(&pictures)?,
@@ -325,10 +343,12 @@ fn run(c: Call) -> Res<Value> {
         Call::TvAway { on } => { nimbus_core::demo::AWAY.store(on, std::sync::atomic::Ordering::Relaxed); Value::Null }
         Call::TvTraktWant { id, on } => done(tv.trakt_want(&tv.title(&id)?, on)?),
         Call::TvTmdbCheck => json!(tv.tmdb.check()),
+        Call::TvRemote | Call::TvRemoteSet { .. } | Call::TvRemoteCode | Call::TvRemoteWait | Call::TvRemoteShown { .. } => Value::Null,
     })
 }
 
 fn opened(cache: &std::path::Path, demo: bool) -> Res<()> {
+    crate::remote::begin(&device()?);
     let tv = Tv::new(cache, device()?, demo);
     if let Some(old) = lock(&TV).replace(tv.clone()) {
         old.stop();

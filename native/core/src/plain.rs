@@ -4,6 +4,7 @@
 //! - `{big}` `{head}` `{say}` `{bad}`: the page's name, a heading, words, and words about a problem.
 //! - `{wait}`: something is being read.
 //! - `{code, dots}`: letters to type somewhere else, big; with `dots`, a QR code as rows of dots ("1" is a dark one).
+//!   `small: true`: it's long, an address.
 //! - `{row, title, style, cards}`: cards next to each other, like a row of Home. `row` is its id.
 //! - `{acts: [act]}`: buttons next to each other; with `chips: true`, choices of which one is `on`.
 //! - `{id, title, about: [..], icon, part, acts, on, tap}`: a line. `part`: how far it is. `on` with `tap`: a box to tick, or with
@@ -55,6 +56,11 @@ impl Plain {
     pub fn code(&mut self, code: &str, link: &str) {
         let dots: Vec<String> = qrcodegen::QrCode::encode_text(link, qrcodegen::QrCodeEcc::Medium).map(|c| (0..c.size()).map(|y| (0..c.size()).map(|x| if c.get_module(x, y) { '1' } else { '0' }).collect()).collect()).unwrap_or_default();
         self.parts.push(json!({ "code": code, "dots": dots }));
+    }
+    /// An address to scan or to type.
+    pub fn link(&mut self, link: &str) {
+        self.code(link, link);
+        if let Some(p) = self.parts.last_mut() { p["small"] = json!(true) }
     }
     pub fn acts(&mut self, acts: Vec<Value>) {
         if !acts.is_empty() { self.parts.push(json!({ "acts": acts })) }

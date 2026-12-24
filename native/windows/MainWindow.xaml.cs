@@ -81,14 +81,14 @@ public partial class MainWindow : Window
             if (e.Key is Key.Escape or Key.BrowserBack) Back();
             else if (ctrl && e.Key == Key.F || e.Key == Key.BrowserSearch) Search();
             // Ctrl and a number: the places, in the order they're in (each is there twice, for wide and narrow windows).
-            else if (ctrl && e.Key is >= Key.D1 and <= Key.D5) Section(links[(e.Key - Key.D1) * 2].To);
+            else if (ctrl && e.Key is >= Key.D1 and <= Key.D6) Section(links[(e.Key - Key.D1) * 2].To);
             else if (ctrl && e.Key == Key.R || e.Key == Key.F5) Refresh();
             else return;
             e.Handled = true;
         };
         often.Tick += (_, _) => { if (At("app")) Refresh(); };
         bread.Tick += (_, _) => { bread.Stop(); Toast.Visibility = Visibility.Collapsed; };
-        Loaded += async (_, _) => { await Start(); await WalkIfAsked(); };
+        Loaded += async (_, _) => { ListenToPhones(); await Start(); await WalkIfAsked(); };
     }
 
     /// <summary>A line of the sidebar.</summary>

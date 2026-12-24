@@ -78,7 +78,9 @@ class MainActivity : ComponentActivity() {
     }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); tiny = on }
     /** Out of sight: it stops, and the other devices may know how far it is. */
-    override fun onStop() { super.onStop(); model.film.pause() }
+    override fun onStop() { super.onStop(); model.film.pause(); phones?.cancel() }
+    private var phones: kotlinx.coroutines.Job? = null
+    override fun onStart() { super.onStart(); phones = model.listenToPhones() }
 }
 
 // ---- getting in ------------------------------------------------------------------------------------
@@ -114,7 +116,7 @@ private fun SignIn(m: Model) {
             }
             OutlinedTextField(
                 // It keeps the keyboard while it waits: the key that sent the code would press the button the focus went to otherwise.
-                value, { if (m.step == Step.Phone) phone = it else secret = it }, Modifier.fillMaxWidth().focusRequester(focus), readOnly = m.busy, singleLine = true, label = { Text(label) },
+                value, { if (m.step == Step.Phone) phone = it else secret = it }, Modifier.fillMaxWidth().typed(label, value, m.step == Step.Password, m.step != Step.Password) { if (m.step == Step.Phone) phone = it else secret = it }.focusRequester(focus), readOnly = m.busy, singleLine = true, label = { Text(label) },
                 visualTransformation = if (m.step == Step.Password) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(keyboardType = when (m.step) { Step.Phone -> KeyboardType.Phone; Step.Code -> KeyboardType.Number; else -> KeyboardType.Password }, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { m.submit(value) }),
@@ -160,7 +162,7 @@ private fun Who(m: Model) {
         AlertDialog(
             { pin = null }, title = { Text("${x.str("name")}'s PIN") }, confirmButton = { TextButton(go, enabled = digits != "") { Text("Watch") } }, dismissButton = { TextButton({ pin = null }) { Text("Cancel") } },
             text = {
-                OutlinedTextField(digits, { digits = it }, Modifier.focusRequester(at), singleLine = true, label = { Text("PIN") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { go() }))
+                OutlinedTextField(digits, { digits = it }, Modifier.typed("PIN", digits, secret = true, digits = true) { digits = it }.focusRequester(at), singleLine = true, label = { Text("PIN") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { go() }))
                 LaunchedEffect(Unit) { at.requestFocus() }
             },
         )

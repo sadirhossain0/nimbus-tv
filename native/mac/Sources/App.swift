@@ -31,7 +31,7 @@ struct NimbusTVApp: App {
     var body: some Scene {
         Window("Nimbus TV", id: "main") {
             Main(model: model, film: model.film).frame(minWidth: 760, minHeight: 460).background(Color.night).preferredColorScheme(.dark).tint(Color(0x9D6BFF))
-                .task { await model.start(); await Shots.takeIfAsked(model) }
+                .task { model.phones.listen(); await model.start(); await Shots.takeIfAsked(model) }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 760)
@@ -62,7 +62,7 @@ struct Main: View {
             case .loading: ProgressView()
             case .signIn: SignIn(model: model).id(model.step)
             case .who: Who(model: model)
-            case .app: ZStack { Shell(model: model).opacity(film.on ? 0 : 1).disabled(film.on).accessibilityHidden(film.on); if film.on { FilmPage(film: film) } }
+            case .app: ZStack { Shell(model: model).opacity(film.on ? 0 : 1).disabled(film.on).accessibilityHidden(film.on); if film.on { FilmPage(film: film).environment(\.overFilm, true) } }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(.white)
@@ -143,7 +143,7 @@ private struct Who: View {
                             HStack(spacing: 5) { Text(x.str("name")).font(.system(size: 15, weight: .semibold)); if x.yes("pin") { Image(systemName: "lock.fill").font(.system(size: 11)).accessibilityLabel("Has a PIN") } }
                         }
                     }
-                    .buttonStyle(Lift())
+                    .buttonStyle(Lift()).steered { if x.yes("pin") { (asks, pin) = (x, "") } else { Task { await model.watch(x.str("id"), "") } } }
                 }
             }
         }
@@ -206,7 +206,7 @@ private struct Aside: View {
             .font(.system(size: 14, weight: on ? .semibold : .regular)).foregroundStyle(on ? .white : Color.dim)
             .padding(.horizontal, 10).frame(height: 32).background(on ? Color.purple : .clear, in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+        .buttonStyle(.plain).steered(8, act).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 /// Clear over a big picture, and solid once that's scrolled away.
@@ -221,7 +221,7 @@ private struct Bar: View {
                 Button { model.section(p.to) } label: {
                     VStack(spacing: 3) { Text(p.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(on ? .white : Color.dim); Capsule().fill(warm).frame(height: 3).opacity(on ? 1 : 0) }.fixedSize().padding(.horizontal, 12).padding(.top, 4)
                 }
-                .buttonStyle(Lift(grow: 1)).accessibilityAddTraits(on ? .isSelected : [])
+                .buttonStyle(Lift(grow: 1)).steered { model.section(p.to) }.accessibilityAddTraits(on ? .isSelected : [])
             } }
             Spacer()
             Round("magnifyingglass", "Search (⌘F)", bare: true) { model.search() }
