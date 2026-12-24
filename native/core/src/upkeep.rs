@@ -3,6 +3,7 @@
 use crate::app::{lock, now, Res, Tv};
 use crate::filing::waiting;
 use crate::plain::{act, field, main, Plain};
+use nimbus_core::client::Op;
 use nimbus_core::ffi::{client, Fail};
 use nimbus_core::{about, update};
 use serde_json::{json, Value};
@@ -26,6 +27,14 @@ pub struct Upkeep {
     versions: Option<Result<Value, String>>,
     asking: bool,
     asked: i64,
+    got: Option<Got>,
+}
+/// A new version that's fetched to install itself.
+enum Got {
+    Coming(Arc<Op>),
+    /// The file the app starts, or hands to Android. None: it's in this one's place already (an AppImage, and the made-up one).
+    Ready { version: String, file: Option<String> },
+    Not(String),
 }
 pub fn this_app() {
     about::made(about::Made { app: "Nimbus TV", repo: "sadirhossain0/nimbus-tv", package: include_str!("../../../package.json"), notes: include_str!("../../../RELEASE_NOTES.md") });
@@ -50,6 +59,10 @@ fn notes(p: &mut Plain, all: &Value) {
         let words: String = n["parts"].as_array().into_iter().flatten().filter_map(|x| x["text"].as_str()).collect();
         p.say(&if n["item"] == true { format!("•  {words}") } else { words });
     }
+}
+/// Whether this app installs new versions itself. On a Mac the person drags it over the old one, also in the made-up account.
+fn can() -> bool {
+    update::can() && std::env::consts::OS != "macos"
 }
 fn system() -> String {
     let said = |program: &str, args: &[&str]| std::process::Command::new(program).args(args).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty() && s.len() < 60);
@@ -165,9 +178,66 @@ impl Tv {
                 u.asking = false;
                 if asked || a.is_ok() { u.versions = Some(a) }
             }
-            if let Some(v) = new.filter(|_| !asked) { me.tell(&format!("Nimbus TV {v} is out. See Settings, About")) }
+            if let Some(v) = new.filter(|_| !asked) {
+                // Most install themselves the next time the app is closed or opened. Android asks first, so there it waits for the person.
+                if update::quietly() { me.fetch_version(Some(v)) } else { me.tell(&format!("Nimbus TV {v} is out. See Settings, About")) }
+            }
             me.stir();
         });
+    }
+    /// `quietly`: the version, when nobody asked for it.
+    fn fetch_version(self: &Arc<Self>, quietly: Option<String>) {
+        let op = Arc::new(Op::default());
+        {
+            let mut u = lock(&self.upkeep);
+            match &u.got {
+                Some(Got::Coming(_)) => return,
+                Some(Got::Ready { version, .. }) if quietly.as_ref().is_none_or(|v| v == version) => return,
+                _ => u.got = Some(Got::Coming(op.clone())),
+            }
+        }
+        self.stir();
+        let (me, on) = (self.clone(), op.clone());
+        std::thread::spawn(move || {
+            let r = update::update(&on);
+            let mut words = None;
+            {
+                let mut u = lock(&me.upkeep);
+                u.got = match r {
+                    Ok(a) => {
+                        let version = a["version"].as_str().unwrap_or_default().to_string();
+                        if quietly.is_some() { words = Some(format!("Nimbus TV {version} is ready for the next time you open it")) }
+                        Some(Got::Ready { version, file: a["file"].as_str().filter(|_| update::kind() != Some(update::Kind::AppImage)).map(str::to_string) })
+                    }
+                    Err(update::Wrong::Cancelled) => None,
+                    Err(update::Wrong::Said(t)) => {
+                        if let Some(v) = &quietly { words = Some(format!("Nimbus TV {v} is out. See Settings, About")) }
+                        Some(Got::Not(t))
+                    }
+                };
+            }
+            if let Some(w) = words { me.tell(&w) }
+            me.stir();
+        });
+        // How far it is, for whoever looks at the page.
+        let me = self.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            if !matches!(&lock(&me.upkeep).got, Some(Got::Coming(o)) if Arc::ptr_eq(o, &op)) { return }
+            me.stir();
+        });
+    }
+    pub fn about_get(self: &Arc<Self>) -> Res<()> {
+        if !can() { return Err("New versions can't install themselves here.".into()) }
+        self.fetch_version(None);
+        Ok(())
+    }
+    pub fn about_stop(&self) {
+        if let Some(Got::Coming(o)) = &lock(&self.upkeep).got { o.cancelled.store(true, Relaxed) }
+    }
+    /// The installer of a version that's ready, for an app that's closing.
+    pub fn about_ready(&self) -> Value {
+        match &lock(&self.upkeep).got { Some(Got::Ready { file, .. }) => json!(file), _ => Value::Null }
     }
     pub fn about_page(&self) -> Res<Value> {
         let a = about::about(false);
@@ -186,8 +256,26 @@ impl Tv {
                 let new = v["version"].as_str().unwrap_or_default();
                 p.head(&format!("Nimbus TV {new} is out"));
                 let mut acts = vec![];
-                if let Some(at) = v["download"].as_str().or(v["page"].as_str()) { acts.push(main(act("get", "Download", json!({ "web": at })))) }
-                if v["skipped"] != true { acts.push(act("skip", "Skip this version", json!({ "ask": { "call": "tvAboutSkip", "version": new } }))) }
+                let here = matches!(&u.got, Some(Got::Coming(_) | Got::Ready { .. }));
+                match &u.got {
+                    Some(Got::Coming(o)) => {
+                        let (done, all) = (o.done.load(Relaxed), o.total.load(Relaxed));
+                        let far = if all > 0 { (done as f64 / all as f64).min(1.0) } else { 0.0 };
+                        p.line("getting", "Getting the new version", &[&format!("{}%", (far * 100.0) as u32)], json!({ "icon": "download", "part": far }));
+                        acts.push(act("stop", "Cancel", json!({ "ask": { "call": "tvAboutStop" } })));
+                    }
+                    Some(Got::Ready { version, file }) => {
+                        let droid = std::env::consts::OS == "android";
+                        p.line("ready", &format!("Nimbus TV {version} is ready"), &[if droid { "Android asks before it installs it." } else { "Nimbus TV closes for a moment and opens again." }], json!({ "icon": "done" }));
+                        acts.push(main(act("install", if droid { "Install" } else { "Restart" }, json!({ "install": { "file": file } }))));
+                    }
+                    got => {
+                        if let Some(Got::Not(t)) = got { p.bad(t) }
+                        if can() { acts.push(main(act("get", "Install", json!({ "ask": { "call": "tvAboutGet" } })))) }
+                        else if let Some(at) = v["download"].as_str().or(v["page"].as_str()) { acts.push(main(act("get", "Download", json!({ "web": at })))) }
+                    }
+                }
+                if v["skipped"] != true && !here { acts.push(act("skip", "Skip this version", json!({ "ask": { "call": "tvAboutSkip", "version": new } }))) }
                 p.acts(acts);
                 for c in v["changes"].as_array().into_iter().flatten() {
                     let date = c["date"].as_i64().and_then(chrono::DateTime::from_timestamp_millis).map(|d| format!(" · {}", d.with_timezone(&chrono::Local).format("%-d %b %Y"))).unwrap_or_default();

@@ -37,6 +37,10 @@ public partial class MainWindow : Window
     {
         try { Engine.Now("settings", new { at = Path.Combine(Keep.Folder, "settings.json") }); }
         catch (Exception e) when (e is Problem or DllNotFoundException) { }
+#if IN_PLACE
+        Pin.Name();
+        Dispatcher.InvokeAsync(Pin.Shortcuts, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+#endif
         InitializeComponent();
         Title = Me.Name;
         Logo.Follow(this);

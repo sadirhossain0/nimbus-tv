@@ -87,6 +87,7 @@ partial class Parts
             if (Uri.TryCreate(web, UriKind.Absolute, out var u) && u.Scheme == "https")
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); } catch (System.ComponentModel.Win32Exception) { ui.Say("The browser couldn't be opened"); }
         }
+        else if (act["install"] is JsonObject) { App.Again = true; ui.Close(); }
         else if (Of(act, "save") is JsonObject save) Save(save);
         else if (Of(act, "load") is JsonObject load) Load((JsonObject)load.Copy()!);
     }
