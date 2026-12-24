@@ -1,3 +1,4 @@
+using System.Windows.Media.Imaging;
 using System.IO;
 using System.Text.Json.Nodes;
 using System.Windows;
@@ -28,6 +29,11 @@ public sealed class FilmPage : Grid
     private readonly TextBlock moon = Text("", 14, FontWeights.Bold), count = Text("", 13, FontWeights.ExtraBold, Solid("#D9C7FF"));
     private readonly ProgressBar wait = new() { IsIndeterminate = true, Width = 180, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Slider where = new() { IsMoveToPointEnabled = true, Focusable = false }, loud = new() { Maximum = 1, Value = 1, Width = 100, Focusable = false, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center };
+    /// <summary>The small picture over the bar, its time, and the sheets of them read so far.</summary>
+    private readonly Border peekPicture = new() { CornerRadius = new(6), BorderBrush = Brushes.White, BorderThickness = new(2), Background = Brushes.Black };
+    private readonly TextBlock peekTime = Text("", 13, FontWeights.SemiBold);
+    private readonly StackPanel peek;
+    private readonly Dictionary<int, BitmapSource?> sheets = [];
     private readonly Button play, next, subs, fast, full, sound, tracks, more;
     private JsonNode? now;
     private List<(double From, double To, string Text)> lines = [];
@@ -76,6 +82,10 @@ public sealed class FilmPage : Grid
         AutomationProperties.SetName(loud, "Volume");
         where.ValueChanged += (_, _) => { if (!setting) { Used(); Deck?.Jump(where.Value); } };
         loud.ValueChanged += (_, _) => { if (Deck != null) Deck.Loud = loud.Value; ((TextBlock)sound.Content).Text = Glyph(loud.Value > 0 ? "sound" : "muted"); };
+        peekTime.HorizontalAlignment = HorizontalAlignment.Center;
+        peek = new() { Children = { peekPicture, peekTime.At(0, 4) }, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+        where.PreviewMouseMove += (_, e) => Peek(e.GetPosition(where).X);
+        where.MouseLeave += (_, _) => peek.Visibility = Visibility.Collapsed;
         var first = new DockPanel { Margin = new(28, 60, 28, 0) };
         atWords.VerticalAlignment = leftWords.VerticalAlignment = VerticalAlignment.Center;
         Side(first, atWords.At(0, 0, 12), Dock.Left);
@@ -90,7 +100,7 @@ public sealed class FilmPage : Grid
         sorry = new() { Child = sorryWords, MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
         moon.VerticalAlignment = VerticalAlignment.Center;
         space.Children.Add(picture);
-        foreach (var x in new UIElement[] { space, said, wait, sorry, bar, tools, soon, hold }) Children.Add(x);
+        foreach (var x in new UIElement[] { space, said, wait, sorry, bar, tools, soon, peek, hold }) Children.Add(x);
         var seen = new Point();
         MouseMove += (_, e) => { var p = e.GetPosition(this); if ((p - seen).Length > 2) Used(); seen = p; };
         space.MouseLeftButtonDown += (_, e) =>
@@ -102,6 +112,41 @@ public sealed class FilmPage : Grid
             // The first click of two paused it; this one goes on with it.
             if (e.ClickCount == 2) Fill();
         };
+    }
+
+    /// <summary>What the film shows at this place of the bar, over it.</summary>
+    public async void Peek(double x)
+    {
+        if (Deck is not { Long: > 0 } d) return;
+        var at = Math.Clamp(x / Math.Max(1, where.ActualWidth), 0, 1) * d.Long;
+        peekTime.Text = Deck.Clock(at);
+        var t = now?["tile"];
+        var (wide, high) = ((int)(t.Num("wide") ?? 0), (int)(t.Num("high") ?? 0));
+        peekPicture.Visibility = wide > 0 ? Visibility.Visible : Visibility.Collapsed;
+        (peekPicture.Width, peekPicture.Height) = (wide + 4, high + 4);
+        var room = Math.Max(60, wide + 4);
+        peek.Width = room;
+        peek.Margin = new(Math.Clamp(where.TranslatePoint(new(x, 0), this).X - room / 2, 12, Math.Max(12, ActualWidth - room - 12)), 0, 0, 104);
+        peek.Visibility = Visibility.Visible;
+        if (wide <= 0) return;
+        var which = (int)Math.Max(0, Math.Min(t.Num("n")!.Value - 1, Math.Round(at / t.Num("every")!.Value)));
+        var (cols, each) = ((int)t.Num("cols")!.Value, (int)(t.Num("cols")!.Value * t.Num("rows")!.Value));
+        var (sheet, here) = (which / each, which % each);
+        if (!sheets.TryGetValue(sheet, out var all))
+        {
+            sheets[sheet] = null;
+            peekPicture.Background = Brushes.Black;
+            if (now?["sheets"] is not JsonArray keys || sheet >= keys.Count) return;
+            var mine = turn;
+            var read = await Pictures.Get(new JsonArray($"art:{(string?)keys[sheet]}"), 0);
+            if (mine != turn) return;
+            sheets[sheet] = read;
+            // Where the mouse is by now.
+            if (read != null && where.IsMouseOver) Peek(Mouse.GetPosition(where).X);
+            return;
+        }
+        var cut = new Int32Rect(here % cols * wide, here / cols * high, wide, high);
+        peekPicture.Background = all != null && cut.X + wide <= all.PixelWidth && cut.Y + high <= all.PixelHeight ? new ImageBrush(new CroppedBitmap(all, cut)) : Brushes.Black;
     }
 
     /// <param name="start">From the beginning, also when they were further.</param>
@@ -116,7 +161,8 @@ public sealed class FilmPage : Grid
         (credits, skipped, waited, offer, skips, mark) = (false, false, 0, "", null, null);
         // Started by hand: a timer that already ran out, or was for the end of the last one, is forgotten.
         if (!itself && (sleepEnd || sleep <= DateTime.UtcNow)) (sleep, sleepEnd) = (null, false);
-        hold.Visibility = Visibility.Collapsed;
+        sheets.Clear();
+        peek.Visibility = hold.Visibility = Visibility.Collapsed;
         (title.Text, about.Text, atWords.Text, leftWords.Text, picture.Source) = ("", "", "0:00", "", null);
         sorry.Visibility = soon.Visibility = next.Visibility = subs.Visibility = tracks.Visibility = Visibility.Collapsed;
         wait.Visibility = Visibility.Visible;

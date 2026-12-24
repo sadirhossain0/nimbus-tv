@@ -99,6 +99,61 @@ fn a_film_is_added() {
     let _ = std::fs::remove_dir_all(at);
 }
 
+/// Videos that are in Telegram already.
+fn from_telegram() {
+    // A page of lines and buttons: its lines, a line or button by its id, and what pressing something does.
+    let lines = |p: &Value| list(&p["plain"]).into_iter().filter(|x| x["title"].is_string()).collect::<Vec<_>>();
+    let titles = |p: &Value| lines(p).iter().map(|l| l["title"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let line = |p: &Value, name: &str| lines(p).into_iter().find(|l| l["title"] == name).unwrap_or_else(|| panic!("no {name} in {p}"));
+    let has = |p: &Value, words: &str| list(&p["plain"]).iter().any(|x| ["say", "bad", "wait"].iter().any(|k| x[k].as_str().is_some_and(|t| t.contains(words))));
+    let button = |p: &Value, id: &str| list(&p["plain"]).iter().flat_map(|x| list(&x["acts"])).find(|a| a["id"] == id).unwrap_or(Value::Null);
+    let press = |a: &Value| { assert!(a["ask"].is_object(), "{a}"); ask(a["ask"].clone()) };
+    let from = |q: &str| ask(json!({ "call": "tvFrom", "cat": "series", "q": q }));
+    from("");
+    until("the chats", || !has(&from(""), "Reading"));
+    let p = from("");
+    let l = titles(&p);
+    assert!(l[..2] == ["Nimbus Cloud", "Saved Messages"] && l.contains(&"Film club".to_string()), "{p}");
+    assert_eq!(titles(&from("film"))[2..], ["Film club"]);
+    let open = |chat: &str, cat: &str| { let mut c = line(&p, chat)["acts"][0]["open"].clone(); c["cat"] = json!(cat); ask(c) };
+    let read = |chat: &str, cat: &str| { until(chat, || !has(&open(chat, cat), "Reading")); open(chat, cat) };
+
+    // From Nimbus: what's thrown away or no video isn't there, what's here already can't be taken, and names go by number.
+    let p1 = read("Nimbus Cloud", "series");
+    assert_eq!(titles(&p1), ["Show name", "Night.Shift.2024.1080p.WEB.H264.mp4", "Winter.Harbor.2019.1080p.mp4", "Tide Lines S01E01 Salt Air.mp4", "Tide Lines S01E02 The Ferry.mp4", "Tide Lines S01E10 Home Water.mp4"], "{p1}");
+    assert!(lines(&p1)[1]["about"] == json!(["Already in Nimbus TV"]) && lines(&p1)[1]["tap"].is_null() && button(&p1, "copy").is_null() && button(&p1, "every").is_null(), "{p1}");
+    ask(json!({ "call": "tvFromSet", "q": "tide" }));
+    press(&button(&open("Nimbus Cloud", "series"), "all"));
+    press(&line(&p1, "Tide Lines S01E10 Home Water.mp4")["tap"]);
+    let p1 = open("Nimbus Cloud", "series");
+    assert!(button(&p1, "copy")["words"].as_str().unwrap().starts_with("Copy 2 videos · "), "{p1}");
+    assert_eq!(line(&p1, "Tide Lines S01E01 Salt Air.mp4")["about"], json!(["→ /TV Series/Tide Lines/Season 1"]));
+    press(&button(&p1, "copy"));
+    until("the copies", || { let p = open("Nimbus Cloud", "series"); assert!(!has(&p, "stopped"), "{p}"); has(&p, "Added 2 videos.") });
+    assert_eq!(list(&title("series", "Tide Lines")["episodes"]).len(), 2);
+
+    // From a chat: one picked. It isn't offered again.
+    let p2 = read("Film club", "movies");
+    let kite = "The.Glass.Kite.2020.1080p.WEB.mp4";
+    assert_eq!(lines(&p2).len(), 3, "{p2}");
+    press(&line(&p2, kite)["tap"]);
+    press(&button(&open("Film club", "movies"), "copy"));
+    until("the copy", || has(&open("Film club", "movies"), "Added 1 video."));
+    assert!(browse("movies").contains(&"The Glass Kite".to_string()));
+    assert!(line(&open("Film club", "movies"), kite)["tap"].is_null());
+
+    // A group with topics: everything in one of them, whose name is the show's.
+    let p3 = read("Street recordings", "series");
+    let rain = list(&p3["plain"]).iter().find(|x| x["chips"] == true).map(|x| list(&x["acts"])).unwrap();
+    assert_eq!(rain.iter().map(|t| t["words"].as_str().unwrap()).collect::<Vec<_>>(), ["All", "General", "Rain", "Trains"]);
+    press(&rain[2]);
+    let p3 = read("Street recordings", "series");
+    assert_eq!(button(&p3, "every")["words"], "Import every video from Rain", "{p3}");
+    press(&button(&p3, "every"));
+    until("all of them", || lines(&open("Street recordings", "series")).iter().any(|l| l["icon"] == "done" && l["acts"].is_array()));
+    until("the show", || browse("series").contains(&"Rain".to_string()) && list(&title("series", "Rain")["episodes"]).len() == 3);
+}
+
 #[test]
 fn an_evening() {
     let at = std::env::temp_dir().join(format!("nimbustv-live-{}", std::process::id()));
@@ -409,6 +464,8 @@ fn an_evening() {
     assert!(home("")["hero"].is_null());
     let side = ask(json!({ "call": "tvProfiles" }));
     assert!(side["layout"] == "sidebar" && side["sources"].as_array().is_some_and(|s| s.iter().all(|x| x["count"].as_i64() > Some(0))), "{side}");
+
+    from_telegram();
 
     // Signing out leaves nothing of this account behind.
     let (before, about) = (files(&at), |all: &[String]| all.iter().any(|f| f.contains("nimbustv-watch") || f.contains("/tmdb/")));

@@ -155,8 +155,22 @@ enum Shots {
             await until("it isn't added", 900) { model.here?.answer?.list("jobs").first?.yes("done") == true }
             model.section(["call": "tvBrowse", "cat": "series"])
             await at("TV Series")
-            if let new = model.here?.answer?.list("cards").first(where: { $0.str("name") == "Paper Lanterns" }) { model.open(["call": "tvTitle", "id": new.str("id")]); await at("Paper Lanterns"); await shot("45e-added", after: 1.5) } else { need(false, "Paper Lanterns isn't among the shows") }
+            if let new = model.here?.answer?.list("cards").first(where: { $0.str("name") == "Paper Lanterns" }) { model.open(["call": "tvTitle", "id": new.str("id")]); await at("Paper Lanterns"); await shot("45e-added", after: 1.5)
+                // Its small pictures show while it's on its way to another place.
+                let small = Told(try? await Engine.ask("tvPlaying", ["key": model.here?.answer?.sub("play")?.str("key") ?? ""]))
+                need(small?.sub("tile") != nil && small?.words("sheets").isEmpty == false, "it has no small pictures")
+            } else { need(false, "Paper Lanterns isn't among the shows") }
         } else { need(false, "there's no film to add") }
+        // What's in Telegram already: from Nimbus, and what's ticked can be copied.
+        func lines() -> [Told] { model.here?.answer?.list("plain") ?? [] }
+        model.open(["call": "tvFrom", "cat": "series"])
+        await until("the chats aren't there") { lines().contains { $0.str("title") == "Film club" } }
+        await shot("45f-from")
+        if let open = lines().first(where: { $0.str("title") == "Nimbus Cloud" })?.list("acts").first { model.does(open) }
+        await until("Nimbus's videos aren't there") { lines().contains { $0.str("title").hasPrefix("Tide Lines S01E01") } }
+        if let tap = lines().first(where: { $0.str("title").hasPrefix("Tide Lines S01E01") })?.sub("tap") { model.does(tap) }
+        await until("it isn't ticked") { lines().contains { $0.str("title").hasPrefix("Tide Lines S01E01") && $0.yes("on") } }
+        await shot("45g-nimbus")
         // The intro is skipped, the next one is on offer and starts by itself, and the sleep timer stops it.
         let trip = Told(try? await Engine.ask("tvTitle", ["id": "series:s:northbound"]))?.list("episodes").first?.str("key") ?? ""
         model.film.open("series:s:northbound", trip, start: true)

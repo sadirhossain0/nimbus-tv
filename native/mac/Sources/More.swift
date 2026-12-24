@@ -10,6 +10,10 @@ private func joined(_ all: String...) -> String { all.filter { !$0.isEmpty }.joi
 @MainActor struct MorePages: View {
     let model: Model, page: Page, a: Told
     var body: some View {
+        if !a.list("plain").isEmpty { PlainPage(model: model, a: a) }
+        else { kinds }
+    }
+    @ViewBuilder private var kinds: some View {
         switch page.kind {
         case "tvAddPage": add
         case "tvSort": sort
@@ -43,7 +47,7 @@ private func joined(_ all: String...) -> String { all.filter { !$0.isEmpty }.joi
         } else {
             ForEach(a.list("cats"), id: \.key) { c in
                 let id = c.str("id")
-                Slab(title: c.str("name"), about: [c.str("about")]) { Image(systemName: icons[id] ?? "film").font(.system(size: 24)).frame(width: 34) } buttons: { Small("Choose Videos…", main: id == "movies") { model.pickVideos(id) } }
+                Slab(title: c.str("name"), about: [c.str("about")]) { Image(systemName: icons[id] ?? "film").font(.system(size: 24)).frame(width: 34) } buttons: { Small("Choose Videos…", main: id == "movies") { model.pickVideos(id) }; Small("From Telegram…") { model.open(["call": "tvFrom", "cat": id]) } }
             }
         }
         if !a.list("jobs").isEmpty {
@@ -158,7 +162,7 @@ private func joined(_ all: String...) -> String { all.filter { !$0.isEmpty }.joi
     }
 }
 
-private struct Small: View {
+struct Small: View {
     let words: String, main: Bool, act: () -> Void
     @Environment(\.isEnabled) private var can
     init(_ words: String, main: Bool = false, act: @escaping () -> Void) { (self.words, self.main, self.act) = (words, main, act) }
@@ -170,7 +174,7 @@ private struct SmallFace: View {
     var body: some View { Text(words).font(.system(size: 14, weight: .bold)).lineLimit(1).foregroundStyle(main ? Color.night : .white).padding(.horizontal, 14).frame(height: 34).background(main ? Color.white : .white.opacity(0.16), in: RoundedRectangle(cornerRadius: 10)) }
 }
 /// A picture (or none), words, and what can be done with it: beside them, or below when that's too narrow.
-private struct Slab<P: View, B: View>: View {
+struct Slab<P: View, B: View>: View {
     let title: String, about: [String]
     @ViewBuilder let picture: () -> P
     @ViewBuilder let buttons: () -> B
@@ -248,7 +252,7 @@ private struct Slab<P: View, B: View>: View {
 // MARK: Things to fill in
 
 /// It stays open until it could be saved, and says itself what's wrong: nothing else can be asked over it.
-@MainActor private struct Sheet<Inside: View>: View {
+@MainActor struct Sheet<Inside: View>: View {
     let model: Model, title: String, yes: String?
     var can = true
     /// Something else to do with it, like deleting.

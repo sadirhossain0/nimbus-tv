@@ -1,0 +1,131 @@
+//! Pages the engine describes itself: words, lines and buttons (native/core/src/plain.rs says what can be on them).
+use crate::engine::text;
+use crate::more::{button, column, line, wide};
+use crate::style::{flowing, image, story, words};
+use crate::window::Ui;
+use adw::prelude::*;
+use gtk::glib;
+use serde_json::{json, Value};
+use std::rc::Rc;
+
+fn list(v: &Value) -> impl Iterator<Item = &Value> {
+    v.as_array().into_iter().flatten()
+}
+pub fn parts(a: &Value) -> Vec<(String, Value)> {
+    list(&a["plain"]).enumerate().map(|(n, p)| {
+        if let Some(t) = p["big"].as_str() { return ("title head".into(), t.into()) }
+        if let Some(t) = p["head"].as_str() { return (format!("title {t}"), t.into()) }
+        if let Some(t) = p["say"].as_str() { return (format!("words {t}"), t.into()) }
+        let id = match p["id"].as_str() { Some(id) => format!("plain-line {id}"), _ if p["wait"].is_string() => "plain-wait".into(), _ if p["bad"].is_string() => "plain-bad".into(), _ => format!("plain-acts {n}") };
+        (id, p.clone())
+    }).collect()
+}
+
+impl Ui {
+    pub fn plain_part(self: &Rc<Self>, id: &str, a: &Value) -> Option<gtk::Widget> {
+        Some(match id.split(' ').next()? {
+            "plain-wait" => {
+                let b = gtk::Box::builder().spacing(12).build();
+                b.append(&gtk::Spinner::builder().spinning(true).build());
+                b.append(&words(&text(a, "wait"), "dim"));
+                wide(&b)
+            }
+            "plain-bad" => { let l = story(&text(a, "bad"), "error", 0); l.set_max_width_chars(90); wide(&l) }
+            "plain-acts" => {
+                let b = flowing(8);
+                for x in list(&a["acts"]) {
+                    let w = if a["chips"] == true { gtk::Button::builder().label(text(x, "words")).css_classes(if x["on"] == true { vec!["chip", "on"] } else { vec!["chip"] }).build() } else { button(&text(x, "words"), if x["main"] == true { "play" } else { "other" }) };
+                    w.set_sensitive(x["off"] != true);
+                    w.set_widget_name(&format!("{id} {}", text(x, "id")));
+                    let x = x.clone();
+                    self.pressed(&w, move |ui| ui.does(&x));
+                    b.append(&w);
+                }
+                wide(&b)
+            }
+            "plain-line" => {
+                let all = column(0);
+                let buttons: Vec<gtk::Button> = list(&a["acts"]).map(|x| {
+                    let w = button(&text(x, "words"), if x["main"] == true { "play" } else { "other" });
+                    w.set_sensitive(x["off"] != true);
+                    w.set_widget_name(&format!("{id} {}", text(x, "id")));
+                    let x = x.clone();
+                    self.pressed(&w, move |ui| ui.does(&x));
+                    w
+                }).collect();
+                let about: Vec<String> = list(&a["about"]).filter_map(|t| Some(t.as_str()?.to_string())).collect();
+                let tap = a["tap"].is_object();
+                let (switch, on) = (a["switch"] == true, a["on"] == true);
+                let front: Option<gtk::Widget> = if tap && !switch {
+                    // The whole line ticks it; the box shows it and is what the keyboard is at.
+                    let c = gtk::CheckButton::builder().active(on).width_request(22).valign(gtk::Align::Center).build();
+                    c.set_widget_name(id);
+                    c.update_property(&[gtk::accessible::Property::Label(&text(a, "title"))]);
+                    let (me, x) = (Rc::downgrade(self), a["tap"].clone());
+                    c.connect_toggled(move |_| if let Some(ui) = me.upgrade() { ui.does(&x) });
+                    Some(c.upcast())
+                } else { a["icon"].as_str().map(|i| image(i, 22).upcast()) };
+                let l = line(front.clone(), &text(a, "title"), &about, &buttons);
+                if tap && switch {
+                    let s = gtk::Switch::builder().active(on).valign(gtk::Align::Center).build();
+                    s.set_widget_name(id);
+                    s.update_property(&[gtk::accessible::Property::Label(&text(a, "title"))]);
+                    let (me, x) = (Rc::downgrade(self), a["tap"].clone());
+                    s.connect_active_notify(move |_| if let Some(ui) = me.upgrade() { ui.does(&x) });
+                    if let Some(b) = l.downcast_ref::<gtk::Box>() { b.append(&s) }
+                }
+                if let Some(c) = front.and_downcast::<gtk::CheckButton>() {
+                    let g = gtk::GestureClick::new();
+                    g.connect_released(move |_, _, _, _| c.set_active(!c.is_active()));
+                    l.add_controller(g);
+                }
+                all.append(&l);
+                if let Some(p) = a["part"].as_f64() { all.append(&wide(&gtk::ProgressBar::builder().fraction(p).css_classes(["far"]).build())) }
+                all.upcast()
+            }
+            _ => return None,
+        })
+    }
+    /// Does what a button of such a page says.
+    pub fn does(self: &Rc<Self>, act: &Value) {
+        if act["sure"].is_object() {
+            let (s, mut then) = (&act["sure"], act.clone());
+            then["sure"] = Value::Null;
+            return self.sure(&text(s, "title"), &text(s, "say"), &text(s, "yes"), move |ui| ui.does(&then));
+        }
+        if act["ask"].is_object() { self.act(act["ask"].clone(), |ui| ui.redraw()) }
+        else if act["open"].is_object() { self.open(act["open"].clone()) }
+        else if let Some(o) = act["again"].as_object() { let o = o.clone(); self.again(|q| for (k, v) in o { q[k] = v }) }
+        else if act["fill"].is_object() { self.fill_in(&act["fill"]) }
+    }
+    fn fill_in(self: &Rc<Self>, f: &Value) {
+        let say = text(f, "say");
+        let d = adw::AlertDialog::new(Some(&text(f, "title")), Some(&*say).filter(|s| !s.is_empty()));
+        let all = adw::PreferencesGroup::new();
+        let mut rows: Vec<(String, gtk::Editable)> = vec![];
+        for x in list(&f["fields"]) {
+            let r: gtk::Editable = if x["secret"] == true { adw::PasswordEntryRow::builder().title(text(x, "label")).activates_default(true).build().upcast() } else { adw::EntryRow::builder().title(text(x, "label")).activates_default(true).build().upcast() };
+            r.set_text(&text(x, "was"));
+            if x["digits"] == true { if let Some(e) = r.downcast_ref::<adw::EntryRow>() { e.set_input_purpose(gtk::InputPurpose::Digits) } }
+            all.add(&r);
+            rows.push((text(x, "key"), r));
+        }
+        d.set_extra_child(Some(&all));
+        d.add_responses(&[("cancel", "Cancel"), ("ok", &text(f, "yes"))]);
+        d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
+        d.set_default_response(Some("ok"));
+        d.set_close_response("cancel");
+        let first = rows.first().map(|r| r.1.clone());
+        let (me, ask, again) = (Rc::downgrade(self), f["ask"].clone(), f["again"] == true);
+        d.connect_response(Some("ok"), move |_, _| {
+            let Some(ui) = me.upgrade() else { return };
+            let set: Vec<(String, String)> = rows.iter().map(|(k, r)| (k.clone(), r.text().trim().to_string())).collect();
+            if again { return ui.again(|q| for (k, v) in set { q[k] = json!(v) }) }
+            let mut ask = ask.clone();
+            for (k, v) in set { ask[k] = json!(v) }
+            ui.act(ask, |ui| ui.redraw());
+        });
+        d.present(Some(&self.window));
+        if let Some(r) = first { glib::idle_add_local_once(move || { r.grab_focus(); }); }
+    }
+}

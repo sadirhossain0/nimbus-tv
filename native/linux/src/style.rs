@@ -4,13 +4,14 @@ use gtk::glib;
 use gtk::gdk;
 
 macro_rules! icons { ($($n:literal),*) => { &[$(($n, include_str!(concat!("../icons/tv-", $n, "-symbolic.svg")))),*] } }
-const ICONS: &[(&str, &str)] = icons!("search", "home", "movies", "shows", "anime", "list", "listadd", "settings", "play", "pause", "back", "less", "more", "next", "info", "shuffle", "again", "done", "notdone", "subs", "sound", "muted", "full", "unfull", "trailer", "menu", "star", "people", "lock", "sort", "filter", "close", "add", "download", "small", "into");
+const ICONS: &[(&str, &str)] = icons!("search", "home", "movies", "shows", "anime", "list", "listadd", "settings", "play", "pause", "back", "less", "more", "next", "info", "shuffle", "again", "done", "notdone", "subs", "sound", "muted", "full", "unfull", "trailer", "menu", "star", "people", "lock", "sort", "filter", "close", "add", "download", "small", "into", "chat", "cloud");
 
 const CSS: &str = r#"
 @define-color accent_color #b794ff; @define-color accent_bg_color #6f4ee0; @define-color accent_fg_color #fff;
 @define-color window_bg_color #0b0a10; @define-color window_fg_color #f4f2fb; @define-color view_bg_color #0b0a10; @define-color view_fg_color #f4f2fb;
 @define-color headerbar_bg_color #0b0a10; @define-color headerbar_fg_color #f4f2fb; @define-color popover_bg_color #1d1a27; @define-color popover_fg_color #f4f2fb;
 @define-color dialog_bg_color #17151f; @define-color dialog_fg_color #f4f2fb; @define-color card_bg_color rgba(255,255,255,.06); @define-color card_fg_color #f4f2fb;
+checkbutton check:not(:checked) { box-shadow: inset 0 0 0 2px rgba(255,255,255,.4); }
 .brand { font-weight: 800; font-size: 15px; }
 .overhead { transition: background-color 200ms; min-height: 56px; }
 .overhead.clear { background: linear-gradient(rgba(11,10,16,.8), rgba(11,10,16,0)); box-shadow: none; }
@@ -84,7 +85,7 @@ preferencesgroup .subtitle, preferencesgroup .description { font-size: 13px; }
 .a6 { background: linear-gradient(135deg,#b4e05a,#5e9b1a); color: #16260a; } .a7 { background: linear-gradient(135deg,#d77cff,#8a2cc4); color: #fff; }
 .film-low scale { padding: 8px 6px; min-height: 0; } .film-low scale > trough { min-height: 5px; border-radius: 5px; padding: 0; background: rgba(255,255,255,.28); } .film-low scale > trough > highlight { min-height: 5px; border-radius: 5px; background: linear-gradient(90deg, #8b5cff, #ff4d7d); } .film-low scale > trough > slider { min-width: 16px; min-height: 16px; margin: -6px; padding: 0; background: #fff; }
 .film { background: #000; } .film-top { background: linear-gradient(rgba(0,0,0,.78), rgba(0,0,0,0)); padding: 18px 24px 60px; } .film-low { background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.86)); padding: 60px 28px 20px; }
-.film-name { font-weight: 800; font-size: 20px; } .time { font-feature-settings: "tnum"; font-weight: 600; }
+.film-peek { border-radius: 8px; background: #000; box-shadow: 0 0 0 2px #fff, 0 10px 26px rgba(0,0,0,.6); } .film-name { font-weight: 800; font-size: 20px; } .time { font-feature-settings: "tnum"; font-weight: 600; }
 .film .round { background: none; } .film .round:hover { background: rgba(255,255,255,.16); }
 .film scale > trough { min-height: 5px; background: rgba(255,255,255,.28); } .film scale > trough > highlight { background: linear-gradient(90deg, #8b5cff, #ff4d7d); }
 .subtitles { font-weight: 600; color: #fff; padding: 2px 12px; border-radius: 8px; text-shadow: 0 1px 2px rgba(0,0,0,.55); } .subtitles.boxed { background: rgba(0,0,0,.6); text-shadow: none; } .subtitles.shadowed { text-shadow: 0 0 4px #000, 0 2px 3px #000, 0 0 12px #000; } .subtitles.yellow { color: #ffe14d; }

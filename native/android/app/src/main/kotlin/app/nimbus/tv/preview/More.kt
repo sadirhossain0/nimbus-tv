@@ -39,6 +39,7 @@ internal fun LazyListScope.more(m: Model, p: Page, a: JSONObject) {
     fun title(words: String) = item("title $words") { Words(words, 20.sp, FontWeight.ExtraBold, lines = 2, modifier = Modifier.padding(LocalSizes.current.side, 18.dp, LocalSizes.current.side, 8.dp)) }
     fun big(words: String) = item("big") { Words(words, 32.sp, FontWeight.Black, lines = 2, modifier = Modifier.padding(LocalSizes.current.side, 6.dp)) }
     fun said(words: String) = item("said $words") { Text(words, Modifier.padding(LocalSizes.current.side, 4.dp).widthIn(max = 820.dp), Dim, 14.sp) }
+    if (a.has("plain")) return plain(m, a)
     when (p.kind) {
         "tvAddPage" -> {
             big("Add movies & shows")

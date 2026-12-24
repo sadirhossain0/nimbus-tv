@@ -5,7 +5,7 @@ use crate::engine::{ask, now, text};
 use crate::style::{icon, image, round, words};
 use crate::window::Ui;
 use adw::prelude::*;
-use gtk::{gdk, gio, glib};
+use gtk::{gdk, gdk_pixbuf, gio, glib};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use nimbus_tv_core::sound::{Mode, Sound};
@@ -75,6 +75,11 @@ pub struct Film {
     play: gtk::Button,
     next: gtk::Button,
     place: gtk::Scale,
+    /// The small picture over the bar, its time, and the sheets of them read so far.
+    peek: gtk::Box,
+    peek_picture: gtk::Picture,
+    peek_time: gtk::Label,
+    sheets: RefCell<std::collections::HashMap<usize, Option<gdk_pixbuf::Pixbuf>>>,
     at_words: gtk::Label,
     left_words: gtk::Label,
     loud: gtk::ScaleButton,
@@ -185,11 +190,16 @@ impl Film {
         let soon_inside = gtk::Box::builder().spacing(16).build();
         let hold = gtk::Box::builder().css_classes(["film-hold"]).visible(false).build();
         let soon = gtk::Revealer::builder().child(&soon_inside).transition_type(gtk::RevealerTransitionType::SlideLeft).halign(gtk::Align::End).valign(gtk::Align::End).margin_end(28).margin_bottom(150).build();
-        for w in [said.upcast_ref::<gtk::Widget>(), wait.upcast_ref(), top.upcast_ref(), low.upcast_ref(), sorry.upcast_ref(), soon.upcast_ref(), hold.upcast_ref()] { all.add_overlay(w) }
+        let (peek_picture, peek_time) = (gtk::Picture::builder().css_classes(["film-peek"]).overflow(gtk::Overflow::Hidden).build(), words("", "time"));
+        let peek = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(6).halign(gtk::Align::Start).valign(gtk::Align::End).margin_bottom(120).visible(false).can_target(false).build();
+        peek.append(&peek_picture);
+        peek_time.set_halign(gtk::Align::Center);
+        peek.append(&peek_time);
+        for w in [said.upcast_ref::<gtk::Widget>(), wait.upcast_ref(), top.upcast_ref(), low.upcast_ref(), sorry.upcast_ref(), soon.upcast_ref(), peek.upcast_ref(), hold.upcast_ref()] { all.add_overlay(w) }
         let acts = gio::SimpleActionGroup::new();
         all.insert_action_group("film", Some(&acts));
         let t = Instant::now();
-        Film { all, picture, name, about, said, wait, sorry, sorry_words, top, low, play, next, place, at_words, left_words, loud, subs, fast, full, soon, soon_inside, acts, deck: RefCell::default(), now: RefCell::default(), names: RefCell::default(), look: RefCell::default(), lines: RefCell::default(), turn: Cell::new(0), used: Cell::new(t), kept: Cell::new(t), watched: Cell::new(0.0), counted: Cell::new(t), stay: Cell::new(false), credits: Cell::new(false), skips: RefCell::default(), likes: RefCell::default(), offer: RefCell::default(), waited: Cell::new(0.0), count: words("", "kicker"), done: Cell::new(false), skipped: Cell::new(false), heard: Cell::new(false), sleep: Cell::new(Sleep::Off), moon, mark: Cell::new(None), tools, hold, channel: RefCell::default(), awake: Cell::new(0) }
+        Film { all, picture, name, about, said, wait, sorry, sorry_words, top, low, play, next, place, peek, peek_picture, peek_time, sheets: RefCell::default(), at_words, left_words, loud, subs, fast, full, soon, soon_inside, acts, deck: RefCell::default(), now: RefCell::default(), names: RefCell::default(), look: RefCell::default(), lines: RefCell::default(), turn: Cell::new(0), used: Cell::new(t), kept: Cell::new(t), watched: Cell::new(0.0), counted: Cell::new(t), stay: Cell::new(false), credits: Cell::new(false), skips: RefCell::default(), likes: RefCell::default(), offer: RefCell::default(), waited: Cell::new(0.0), count: words("", "kicker"), done: Cell::new(false), skipped: Cell::new(false), heard: Cell::new(false), sleep: Cell::new(Sleep::Off), moon, mark: Cell::new(None), tools, hold, channel: RefCell::default(), awake: Cell::new(0) }
     }
     fn deck(&self) -> Option<Rc<Deck>> {
         self.deck.borrow().clone()
@@ -249,6 +259,45 @@ impl Film {
 }
 
 impl Ui {
+    /// What the film shows at this place of the bar, over it.
+    fn peek(self: &Rc<Self>, x: Option<f64>) {
+        let f = &self.film;
+        let Some((x, long)) = x.zip(f.deck().map(|d| d.long()).filter(|l| *l > 0.0)) else { return f.peek.set_visible(false) };
+        let line = f.place.range_rect();
+        let at = ((x - f64::from(line.x())) / f64::from(line.width().max(1))).clamp(0.0, 1.0) * long;
+        f.peek_time.set_label(&clock(at));
+        let n = f.now.borrow();
+        let t = |k: &str| n["tile"][k].as_f64().unwrap_or(0.0);
+        let (wide, high) = (t("wide") as i32, t("high") as i32);
+        f.peek_picture.set_visible(wide > 0);
+        if wide > 0 {
+            let which = ((at / t("every")).round().min(t("n") - 1.0)).max(0.0) as usize;
+            let (cols, each) = (t("cols") as usize, (t("cols") * t("rows")) as usize);
+            let (sheet, here) = (which / each, which % each);
+            f.peek_picture.set_size_request(wide, high);
+            let cut = f.sheets.borrow().get(&sheet).cloned().flatten().and_then(|p| {
+                let (x, y) = ((here % cols) as i32 * wide, (here / cols) as i32 * high);
+                (x + wide <= p.width() && y + high <= p.height()).then(|| gdk::Texture::for_pixbuf(&p.new_subpixbuf(x, y, wide, high)))
+            });
+            f.peek_picture.set_paintable(cut.as_ref());
+            let known = f.sheets.borrow().contains_key(&sheet);
+            if let (false, Some(key)) = (known, n["sheets"][sheet].as_str()) { self.read_sheet(sheet, key.to_string()) }
+        }
+        let room = wide.max(60);
+        let left = f.place.compute_point(&f.all, &gtk::graphene::Point::new(x as f32, 0.0)).map_or(0, |p| p.x() as i32);
+        f.peek.set_margin_start((left - room / 2).clamp(12, (f.all.width() - room - 12).max(12)));
+        f.peek.set_visible(true);
+    }
+    fn read_sheet(self: &Rc<Self>, n: usize, key: String) {
+        self.film.sheets.borrow_mut().insert(n, None);
+        let (ui, turn) = (self.clone(), self.film.turn.get());
+        glib::spawn_future_local(async move {
+            let Ok(Value::String(at)) = ask(json!({ "call": "tvPicture", "pictures": [format!("art:{key}")] })).await else { return };
+            // The pixels cross threads as bytes: a pixbuf itself stays on the one it's made on.
+            let Ok(Some((b, a, w, h, r))) = gio::spawn_blocking(move || gdk_pixbuf::Pixbuf::from_file(&at).ok().map(|p| (p.read_pixel_bytes(), p.has_alpha(), p.width(), p.height(), p.rowstride()))).await else { return };
+            if ui.film.turn.get() == turn { ui.film.sheets.borrow_mut().insert(n, Some(gdk_pixbuf::Pixbuf::from_bytes(&b, gdk_pixbuf::Colorspace::Rgb, a, 8, w, h, r))); }
+        });
+    }
     /// `start`: from the beginning, also when they were further.
     pub fn play(self: &Rc<Self>, id: Option<&str>, key: &str, start: bool) {
         self.play_on(id, key, start, None, None, false);
@@ -560,6 +609,8 @@ impl Ui {
         f.deck.take();
         f.now.take();
         f.lines.take();
+        f.sheets.take();
+        f.peek.set_visible(false);
         f.picture.set_paintable(gdk::Paintable::NONE);
         self.awake(false);
     }
@@ -756,6 +807,12 @@ impl Ui {
         f.acts.add_action(&a);
         let me = Rc::downgrade(self);
         f.place.connect_change_value(move |_, _, to| { if let Some(ui) = me.upgrade() { ui.film.used(); if let Some(d) = ui.film.deck() { d.jump(to) } } glib::Propagation::Proceed });
+        let over = gtk::EventControllerMotion::new();
+        let me = Rc::downgrade(self);
+        over.connect_motion(move |_, x, _| if let Some(ui) = me.upgrade() { ui.peek(Some(x)) });
+        let me = Rc::downgrade(self);
+        over.connect_leave(move |_| if let Some(ui) = me.upgrade() { ui.peek(None) });
+        f.place.add_controller(over);
         let me = Rc::downgrade(self);
         f.loud.connect_value_changed(move |_, v| if let Some(d) = me.upgrade().and_then(|ui| ui.film.deck()) { d.bin.set_property("volume", v) });
         let me = Rc::downgrade(self);

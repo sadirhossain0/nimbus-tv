@@ -534,6 +534,7 @@ private struct Watching: View {
     var body: some View {
         ZStack {
             Screen(player: deck.player)
+            if deck.filling, deck.ready, film.trouble == nil, film.now.sub("tile") != nil { Peek(film: film, at: deck.at) }
             if deck.filling, film.trouble == nil { ProgressView().allowsHitTesting(false) }
             GeometryReader { g in Color.clear.onAppear { high = g.size.height }.onChange(of: g.size.height) { high = $0 } }.allowsHitTesting(false)
             let words = film.saying(deck.at)
@@ -546,6 +547,28 @@ private struct Watching: View {
                     .padding(.horizontal, 40).padding(.bottom, 96).frame(maxHeight: .infinity, alignment: .bottom).allowsHitTesting(false)
             }
         }
+    }
+}
+/// What the film shows there, while the film itself is still on its way to that place. The bar is the Mac's own, so it's in the middle.
+private struct Peek: View {
+    @ObservedObject var film: Film
+    let at: Double
+    @State private var sheet: NSImage?
+    @State private var of = ""
+    var body: some View {
+        let t = film.now.sub("tile") ?? Told(), wide = Int(t.num("wide") ?? 0), high = Int(t.num("high") ?? 0), cols = max(1, Int(t.num("cols") ?? 1)), each = max(1, cols * Int(t.num("rows") ?? 1))
+        let which = max(0, min(Int(t.num("n") ?? 1) - 1, Int((at / max(1, t.num("every") ?? 10)).rounded()))), here = which % each
+        let keys = film.now.words("sheets"), key = which / each < keys.count ? keys[which / each] : ""
+        VStack(spacing: 8) {
+            Group {
+                if of == key, let p = sheet?.cgImage(forProposedRect: nil, context: nil, hints: nil)?.cropping(to: CGRect(x: here % cols * wide, y: here / cols * high, width: wide, height: high)) { Image(decorative: p, scale: 1).resizable() } else { Color.black }
+            }
+            .frame(width: Double(wide) * 1.5, height: Double(high) * 1.5).clipShape(RoundedRectangle(cornerRadius: 10)).overlay(RoundedRectangle(cornerRadius: 10).stroke(.white, lineWidth: 2)).shadow(radius: 16)
+            Text(clock(at)).font(.system(size: 20, weight: .heavy))
+        }
+        .opacity(of == key && sheet != nil ? 1 : 0).allowsHitTesting(false)
+        // As large as they are: the small ones are cut out of it.
+        .task(id: key) { if !key.isEmpty, let i = await Pictures.get(["art:\(key)"], 4000), !Task.isCancelled { (sheet, of) = (i, key) } }
     }
 }
 /// What goes with this moment, in the corner.

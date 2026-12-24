@@ -90,7 +90,7 @@ jobs:
   mac:
     # Apple-chip ones are often not free. The test version is for both kinds.
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with: { submodules: true }
@@ -124,8 +124,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { on: phone, target: google_apis, api: 34, arch: x86_64 }
-          - { on: tv, target: android-tv, api: 33, arch: x86 }
+          - { on: phone, target: google_apis, api: 34, arch: x86_64, profile: "" }
+          - { on: tv, target: android-tv, api: 33, arch: x86, profile: tv_1080p }
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -152,6 +152,7 @@ jobs:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
           arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: native/android/walk.sh native/android/demo.apk shots

@@ -277,6 +277,7 @@ final class Model: ObservableObject {
     func search() { if here?.kind != "tvSearch" { open(["call": "tvSearch", "query": ""]) } }
     /// The same page, asked for differently.
     func again(_ k: String, _ v: Any) { if let p = here { p.call = p.call.with(k, v); Task { await fill(p) } } }
+    func again(_ all: [String: Any]) { if let p = here { for (k, v) in all { p.call = p.call.with(k, v) }; Task { await fill(p) } } }
     /// Asks the engine to do something, and shows the page as it is then.
     func act(_ call: String, _ fields: [String: Any]) { Task { if await guarded({ try await Engine.ask(call, fields) }), let p = here { await fill(p) } } }
     func readSettings() async { if let s = Told(try? await Engine.ask("tvSettings")) { settings = s } }

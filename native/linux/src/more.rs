@@ -12,11 +12,11 @@ use std::rc::Rc;
 fn list(v: &Value) -> impl Iterator<Item = &Value> {
     v.as_array().into_iter().flatten()
 }
-fn column(space: i32) -> gtk::Box {
+pub fn column(space: i32) -> gtk::Box {
     gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(space).build()
 }
 /// As wide as is good to read, at the page's own left edge.
-fn wide(w: &impl IsA<gtk::Widget>) -> gtk::Widget {
+pub fn wide(w: &impl IsA<gtk::Widget>) -> gtk::Widget {
     w.set_margin_start(48);
     w.set_margin_end(48);
     w.set_margin_top(6);
@@ -24,7 +24,7 @@ fn wide(w: &impl IsA<gtk::Widget>) -> gtk::Widget {
     w.as_ref().clone()
 }
 /// A picture (or none), words, and what can be done with it.
-fn line(picture: Option<gtk::Widget>, title: &str, about: &[String], buttons: &[gtk::Button]) -> gtk::Widget {
+pub fn line(picture: Option<gtk::Widget>, title: &str, about: &[String], buttons: &[gtk::Button]) -> gtk::Widget {
     let b = gtk::Box::builder().spacing(16).css_classes(["line"]).build();
     if let Some(p) = picture { b.append(&p) }
     let t = column(3);
@@ -39,7 +39,7 @@ fn line(picture: Option<gtk::Widget>, title: &str, about: &[String], buttons: &[
     b.append(&all);
     wide(&b)
 }
-fn button(words: &str, class: &str) -> gtk::Button {
+pub fn button(words: &str, class: &str) -> gtk::Button {
     gtk::Button::builder().label(words).css_classes([class]).valign(gtk::Align::Center).build()
 }
 /// A window over the page with these things below each other.
@@ -53,6 +53,7 @@ fn sheet(title: &str) -> (adw::Dialog, gtk::Box, adw::HeaderBar) {
 }
 
 pub fn parts(kind: &str, a: &Value) -> Vec<(String, Value)> {
+    if a["plain"].is_array() { return crate::plain::parts(a) }
     let mut out: Vec<(String, Value)> = vec![];
     let mut put = |id: String, v: Value| out.push((id, v));
     match kind {
@@ -209,8 +210,10 @@ impl Ui {
                 let id = text(a, "id");
                 let icon = image(if id == "series" { "shows" } else { &id }, 30);
                 let x = button("Choose videos…", if id == "movies" { "play" } else { "other" });
+                let (y, cat) = (button("From Telegram…", "other"), a["id"].clone());
                 self.pressed(&x, move |ui| ui.pick_videos(&id));
-                line(Some(icon.upcast()), &text(a, "name"), &[text(a, "about")], &[x])
+                self.pressed(&y, move |ui| ui.open(json!({ "call": "tvFrom", "cat": cat })));
+                line(Some(icon.upcast()), &text(a, "name"), &[text(a, "about")], &[x, y])
             }
             "add-top" => {
                 let (go, no) = (button(&text(a, "button"), "play"), button("Cancel", "other"));

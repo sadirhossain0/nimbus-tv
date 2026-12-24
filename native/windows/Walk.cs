@@ -257,6 +257,25 @@ public partial class MainWindow
             await Press("Paper Lanterns", true);
             await On("Paper Lanterns");
             await Shot("59-added", 1500);
+            // Its small pictures, over the bar.
+            film.Open((string)Here!.Call["id"]!, (string)(await Engine.Ask("tvTitle", new { id = Here.Call["id"] }))!["play"]!["key"]!, true);
+            await Until(() => At("film") && film.Deck is { Ready: true, Picture: not null, Long: > 0 }, $"what was added doesn't play: {film.Trouble}", 900);
+            film.Peek(300);
+            await Task.Delay(1500);
+            film.Peek(400);
+            await Shot("59b-peek", 200);
+            film.Close();
+            // What's in Telegram already: from Nimbus, and what's ticked can be copied.
+            Open(new() { ["call"] = "tvFrom", ["cat"] = "series" });
+            await Until(() => Here!.Shown.Any(p => p.Id == "title Chats"), "the chats aren't there");
+            await Shot("59c-from");
+            var cloud = Here!.Shown.First(p => p.Kind == "plain-line" && p.Data.Str("title") == "Nimbus Cloud").Data!;
+            new Parts(this).Do(cloud.All("acts").First());
+            Part? tide = null;
+            await Until(() => (tide = Here!.Shown.FirstOrDefault(p => p.Data.Str("title").StartsWith("Tide Lines S01E01"))) != null, "Nimbus's videos aren't there");
+            new Parts(this).Do(tide!.Data!["tap"]!);
+            await Until(() => Here!.Shown.Any(p => p.Data.Str("title").StartsWith("Tide Lines S01E01") && p.Data.Is("on")), "it isn't ticked");
+            await Shot("59d-nimbus");
             // The intro is skipped, the next one is on offer and starts by itself, and the sleep timer stops it.
             var trip = (await Engine.Ask("tvTitle", new { id = "series:s:northbound" }))!;
             film.Open("series:s:northbound", trip.All("episodes").First().Str("key"), true);

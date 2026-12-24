@@ -14,7 +14,7 @@ public static class Look
 {
     public static readonly Brush Purple = Solid("#6F4EE0"), Dim = Solid("#C2FFFFFF"), Night = Solid("#FB0B0A10"), Chip = Solid("#1AFFFFFF"), Glass = Solid("#29FFFFFF");
     public static readonly Brush Warm = Slope("#8B5CFF", "#FF4D7D", 0);
-    private static readonly FontFamily Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+    public static readonly FontFamily Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
     public static Brush Solid(string c) { var b = (Brush)new BrushConverter().ConvertFromInvariantString(c)!; b.Freeze(); return b; }
     public static Brush Slope(string from, string to, double angle) { var b = new LinearGradientBrush((Color)ColorConverter.ConvertFromString(from), (Color)ColorConverter.ConvertFromString(to), angle); b.Freeze(); return b; }
@@ -109,7 +109,7 @@ public static class Look
     private static readonly (string A, string B)[] Coats = [("#7C5CFF", "#3D2BD1"), ("#FF6B8B", "#C3245A"), ("#35D0A5", "#0F8A6C"), ("#FFC44D", "#E08A00"), ("#4DB8FF", "#1866C9"), ("#FF8A4D", "#D0461B"), ("#B4E05A", "#5E9B1A"), ("#D77CFF", "#8A2CC4")];
     public static Border Avatar(JsonNode who, double size)
     {
-        var n = (int)((long?)who["picture"] ?? 0) & 7;
+        var n = (int)(who.Num("picture") ?? 0) & 7;
         return new() { Width = size, Height = size, CornerRadius = new(size * 0.2), Background = Slope(Coats[n].A, Coats[n].B, 45), Child = new TextBlock { Text = Letter(who.Str("name")), FontSize = size * 0.42, FontWeight = FontWeights.ExtraBold, Foreground = n is 2 or 3 or 6 ? Solid("#CC000000") : Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
     }
     public static string Letter(string name) => name.Trim() is { Length: > 0 } n ? System.Globalization.StringInfo.GetNextTextElement(n).ToUpperInvariant() : "?";
@@ -154,12 +154,17 @@ public static class Pictures
         var sharp = (int)Math.Ceiling(wide * (Application.Current.MainWindow is Window w ? VisualTreeHelper.GetDpi(w).DpiScaleX : 1));
         on.Background = Field(name);
         if (from is not JsonArray { Count: > 0 } all) return;
+        if (await Get(all, sharp) is { } p) on.Background = new ImageBrush(p) { Stretch = Stretch.UniformToFill };
+    }
+    /// <summary>The first of the pictures there is, this wide (0: as it is); null when there's none.</summary>
+    public static async Task<BitmapSource?> Get(JsonArray all, int sharp)
+    {
         var key = $"{sharp} {all.ToJsonString()}";
         if (!seen.TryGetValue(key, out var p))
         {
             try
             {
-                if ((string?)await Engine.Ask("tvPicture", new { pictures = all.Copy() }) is not string at) return;
+                if ((string?)await Engine.Ask("tvPicture", new { pictures = all.Copy() }) is not string at) return null;
                 p = await Task.Run(() =>
                 {
                     var b = new BitmapImage();
@@ -171,10 +176,10 @@ public static class Pictures
                 });
             }
             // It keeps its colour.
-            catch (Exception e) when (e is Problem or System.IO.IOException or NotSupportedException or System.IO.FileFormatException or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException) { return; }
+            catch (Exception e) when (e is Problem or System.IO.IOException or NotSupportedException or System.IO.FileFormatException or ArgumentException or InvalidOperationException or System.Runtime.InteropServices.COMException) { return null; }
             if (seen.TryAdd(key, p)) order.Enqueue(key);
             while (order.Count > Kept) seen.Remove(order.Dequeue());
         }
-        on.Background = new ImageBrush(p) { Stretch = Stretch.UniformToFill };
+        return p;
     }
 }

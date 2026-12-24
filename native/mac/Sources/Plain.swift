@@ -1,0 +1,73 @@
+import SwiftUI
+
+// Pages the engine describes itself: words, lines and buttons (native/core/src/plain.rs says what can be on them).
+
+private let side: CGFloat = 48
+private let symbols = ["cloud": "cloud", "chat": "bubble.left", "done": "checkmark.circle.fill", "info": "exclamationmark.triangle", "add": "arrow.down.circle", "people": "person.2", "lock": "lock"]
+
+@MainActor struct PlainPage: View {
+    let model: Model, a: Told
+    var body: some View {
+        ForEach(Array(a.list("plain").enumerated()), id: \.offset) { _, p in part(p) }
+    }
+    @ViewBuilder private func part(_ p: Told) -> some View {
+        if !p.str("big").isEmpty { Text(p.str("big")).font(.system(size: 34, weight: .black)).padding(.horizontal, side).padding(.vertical, 8) }
+        else if !p.str("head").isEmpty { Text(p.str("head")).font(.system(size: 20, weight: .heavy)).padding(.horizontal, side).padding(.top, 20).padding(.bottom, 10) }
+        else if !p.str("say").isEmpty { words(p.str("say"), Color.dim) }
+        else if !p.str("bad").isEmpty { words(p.str("bad"), .red) }
+        else if !p.str("wait").isEmpty { HStack(spacing: 12) { ProgressView().controlSize(.small); Text(p.str("wait")).foregroundStyle(Color.dim) }.padding(.horizontal, side).padding(.vertical, 8) }
+        else if p.str("id").isEmpty { Flow { ForEach(p.list("acts"), id: \.id) { x in if p.yes("chips") { Chip(x.str("words"), on: x.yes("on")) { model.does(x) } } else { button(x) } } }.padding(.horizontal, side).padding(.vertical, 6) }
+        else { line(p) }
+    }
+    private func words(_ t: String, _ c: Color) -> some View { Text(t).font(.system(size: 14)).foregroundStyle(c).frame(maxWidth: 820, alignment: .leading).padding(.horizontal, side).padding(.vertical, 4) }
+    private func button(_ x: Told) -> some View { Small(x.str("words"), main: x.yes("main")) { model.does(x) }.disabled(x.yes("off")) }
+    @ViewBuilder private func line(_ p: Told) -> some View {
+        if let tap = p.sub("tap") {
+            let on = Binding(get: { p.yes("on") }, set: { _ in model.does(tap) })
+            Slab(title: p.str("title"), about: p.words("about")) {
+                if !p.yes("switch") { Toggle(p.str("title"), isOn: on).toggleStyle(.checkbox).labelsHidden() }
+            } buttons: {
+                if p.yes("switch") { Toggle(p.str("title"), isOn: on).toggleStyle(.switch).labelsHidden() }
+            }
+            .contentShape(Rectangle()).onTapGesture { model.does(tap) }
+        } else {
+            Slab(title: p.str("title"), about: p.words("about")) {
+                if let s = symbols[p.str("icon")] { Image(systemName: s).font(.system(size: 20)).frame(width: 28) }
+            } buttons: { ForEach(p.list("acts"), id: \.id) { button($0) } }
+        }
+        if let far = p.num("part") { Far(of: far).clipShape(Capsule()).padding(.horizontal, side) }
+    }
+}
+private extension Told { var id: String { str("id") } }
+
+extension Model {
+    /// Does what a button of such a page says.
+    func does(_ act: Told) {
+        if let s = act.sub("sure") { sure = Sure(title: s.str("title"), about: s.str("say"), yes: s.str("yes")) { self.does(act.with("sure", nil)) } }
+        else if let ask = act.sub("ask") { self.act(ask.str("call"), ask.all) }
+        else if let to = act.sub("open") { open(to.all) }
+        else if let o = act.sub("again") { again(o.all) }
+        else if let f = act.sub("fill") { show(FillForm(model: self, f: f)) }
+    }
+}
+@MainActor struct FillForm: View {
+    let model: Model, f: Told
+    @State private var now: [String: String]
+    init(model: Model, f: Told) {
+        (self.model, self.f) = (model, f)
+        _now = State(initialValue: Dictionary(f.list("fields").map { ($0.str("key"), $0.str("was")) }, uniquingKeysWith: { a, _ in a }))
+    }
+    var body: some View {
+        Sheet(model: model, title: f.str("title"), yes: f.str("yes"), save: {
+            let set = now.mapValues { $0.trimmingCharacters(in: .whitespaces) as Any }
+            if f.yes("again") { model.again(set) }
+            else if let ask = f.sub("ask") { try await Engine.ask(ask.str("call"), ask.all.merging(set) { _, new in new }) }
+        }) {
+            if !f.str("say").isEmpty { Text(f.str("say")).foregroundStyle(Color.dim) }
+            ForEach(Array(f.list("fields").enumerated()), id: \.offset) { _, x in
+                let k = x.str("key"), at = Binding(get: { now[k] ?? "" }, set: { now[k] = $0 })
+                if x.yes("secret") { SecureField(x.str("label"), text: at) } else { TextField(x.str("label"), text: at) }
+            }
+        }
+    }
+}

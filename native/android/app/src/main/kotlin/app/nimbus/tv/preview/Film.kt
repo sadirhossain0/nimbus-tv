@@ -1,6 +1,7 @@
 package app.nimbus.tv.preview
 
 import android.media.audiofx.DynamicsProcessing
+import android.graphics.Bitmap
 import android.os.Build
 import androidx.annotation.RequiresApi
 import android.app.Activity
@@ -26,8 +27,11 @@ import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +39,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -501,7 +508,7 @@ fun FilmView(f: Film, tiny: Boolean) {
                         Column { Words(f.now.str("name"), 19.sp, FontWeight.ExtraBold); Words(f.now.str("line"), 13.sp, colour = Dim) }
                     }
                     if (d != null) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .86f)))).displayCutoutPadding().padding(24.dp, 40.dp, 24.dp, 12.dp)) {
-                        Position(d, Modifier.focusRequester(line)) { used++ }
+                        Position(f, d, Modifier.focusRequester(line)) { used++ }
                         Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                             Round("less", "less", "Back 10 seconds", bare = true) { d.jump(d.at - 10) }
                             Round("playing", if (d.on) "pause" else "play", if (d.on) "Pause" else "Play", size = 52.dp) { d.toggle() }
@@ -607,11 +614,14 @@ private fun Choices(open: Boolean, close: () -> Unit, all: List<Triple<String, B
 private fun Pick(name: String, has: Boolean, menu: String, open: (String) -> Unit, words: String, all: List<Triple<String, Boolean, () -> Unit>>) {
     if (has) Box { Round(name, name, words, bare = true) { open(name) }; Choices(menu == name, { open("") }, all) }
 }
-/** Where it is. A finger pulls it, left and right on a remote go ten seconds, and OK pauses. */
+/** Where it is. A finger pulls it; left and right on a remote go ten seconds each and it jumps once they stop; OK pauses. */
 @Composable
-private fun Position(d: Deck, modifier: Modifier, used: () -> Unit) {
+private fun Position(f: Film, d: Deck, modifier: Modifier, used: () -> Unit) {
     var pulled by remember(d) { mutableStateOf<Float?>(null) }
     var on by remember { mutableStateOf(false) }
+    var byKeys by remember(d) { mutableIntStateOf(0) }
+    if (byKeys > 0) LaunchedEffect(byKeys) { delay(500); pulled?.let { d.jump(it.toDouble()) }; pulled = null; byKeys = 0 }
+    var room by remember { mutableIntStateOf(0) }
     val long = d.long.toFloat().coerceAtLeast(1f)
     val at = pulled ?: d.at.toFloat()
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -620,9 +630,9 @@ private fun Position(d: Deck, modifier: Modifier, used: () -> Unit) {
             modifier.weight(1f).height(36.dp).onFocusChanged { on = it.isFocused }.onPreviewKeyEvent { e ->
                 val k = e.nativeKeyEvent
                 val does: () -> Unit = when (k.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> ({ d.jump(d.at - 10) })
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> ({ d.jump(d.at + 10) })
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> ({ if (k.repeatCount == 0) d.toggle() })
+                    KeyEvent.KEYCODE_DPAD_LEFT -> ({ pulled = ((pulled ?: d.at.toFloat()) - 10).coerceAtLeast(0f); byKeys++ })
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> ({ pulled = ((pulled ?: d.at.toFloat()) + 10).coerceAtMost(d.long.toFloat()); byKeys++ })
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> ({ if (k.repeatCount == 0) { pulled?.let { d.jump(it.toDouble()) }; pulled = null; byKeys = 0; d.toggle() } })
                     else -> return@onPreviewKeyEvent false
                 }
                 if (k.action == KeyEvent.ACTION_DOWN) { does(); used() }
@@ -636,12 +646,35 @@ private fun Position(d: Deck, modifier: Modifier, used: () -> Unit) {
                         c.consume()
                     }
                 }
-            }.semantics { contentDescription = "Position" }, Alignment.CenterStart,
+            }.semantics { contentDescription = "Position" }.onSizeChanged { room = it.width }, Alignment.CenterStart,
         ) {
             val of = (at / long).coerceIn(0f, 1f)
             Box(Modifier.fillMaxWidth().height(if (on) 6.dp else 4.dp).background(Color.White.copy(alpha = .28f), CircleShape)) { Box(Modifier.fillMaxHeight().fillMaxWidth(of).background(Warm, CircleShape)) }
             Row(Modifier.fillMaxWidth()) { if (of > 0f) Spacer(Modifier.weight(of)); Box(Modifier.size(if (on) 18.dp else 13.dp).background(Color.White, CircleShape)); if (of < 1f) Spacer(Modifier.weight(1 - of)) }
+            if (pulled != null) Peek(f, at, (of * room).toInt(), room)
         }
         Words("-" + clock(long - at.toDouble()), 13.sp, FontWeight.SemiBold)
+    }
+}
+/** What the film shows at that place, over the bar. */
+@Composable
+private fun Peek(f: Film, at: Float, x: Int, room: Int) {
+    val t = f.now.obj("tile") ?: return
+    fun n(k: String) = (t.num(k) ?: 1.0).coerceAtLeast(1.0)
+    val (wide, high) = n("wide").toInt() to n("high").toInt()
+    val which = Math.round(at / n("every")).toInt().coerceIn(0, n("n").toInt() - 1)
+    val cols = n("cols").toInt()
+    val each = cols * n("rows").toInt()
+    val key = f.now.words("sheets").getOrNull(which / each) ?: return
+    val sheet by produceState<Bitmap?>(null, key) { value = Pictures.get("art:$key", 4000) }
+    val here = which % each
+    Box(Modifier.layout { m, c ->
+        val p = m.measure(Constraints())
+        layout(0, 0) { p.place((x - p.width / 2).coerceIn(0, maxOf(0, room - p.width)), -p.height - 22.dp.roundToPx()) }
+    }) {
+        val shape = RoundedCornerShape(8.dp)
+        Canvas(Modifier.width(200.dp).aspectRatio(wide / high.toFloat()).clip(shape).background(Color.Black).border(2.dp, Color.White, shape)) {
+            sheet?.let { drawImage(it.asImageBitmap(), IntOffset(here % cols * wide, here / cols * high), IntSize(wide, high), dstSize = IntSize(size.width.toInt(), size.height.toInt())) }
+        }
     }
 }

@@ -60,7 +60,7 @@ internal fun LazyListScope.adding(m: Model, a: JSONObject) {
     } else a.all("cats").forEachIndexed { n, c ->
         item("add ${c.str("id")}") {
             val pick = picker(m, c.str("id"))
-            Slab({ Icon(painterResource(icon(when (c.str("id")) { "series" -> "shows"; else -> c.str("id") })), null, Modifier.size(30.dp), Color.White) }, c.str("name"), listOf(c.str("about"))) { Small("card $n", "Choose videos…", n == 0, act = pick) }
+            Slab({ Icon(painterResource(icon(when (c.str("id")) { "series" -> "shows"; else -> c.str("id") })), null, Modifier.size(30.dp), Color.White) }, c.str("name"), listOf(c.str("about"))) { Small("card $n", "Choose videos…", n == 0, act = pick); Small("from $n", "From Telegram…") { m.open(want("tvFrom", "cat" to c.str("id"))) } }
         }
     }
     if (a.all("jobs").isEmpty()) return

@@ -15,6 +15,7 @@ public sealed partial class Parts
 
     private static List<Part> OfMore(string kind, JsonNode? a)
     {
+        if (Of(a, "plain") != null) return OfPlain(a!);
         List<Part> all = [];
         void Add(string id, JsonNode? data) => all.Add(new(id, data));
         switch (kind)
@@ -83,6 +84,7 @@ public sealed partial class Parts
 
     private FrameworkElement MakeMore(Part p)
     {
+        if (p.Kind.StartsWith("plain-")) return MakePlain(p);
         var a = p.Data;
         switch (p.Kind)
         {
@@ -119,7 +121,7 @@ public sealed partial class Parts
             case "months": return Months(a.All("months"));
             case "add-cat":
                 var cat = a.Str("id");
-                return Box(Tinted(Icon(cat == "series" ? "shows" : cat, 26), Brushes.White), a.Str("name"), [a.Str("about")], Small("Choose videos…", cat == "movies", () => PickVideos(cat)).Named(p.Id));
+                return Box(Tinted(Icon(cat == "series" ? "shows" : cat, 26), Brushes.White), a.Str("name"), [a.Str("about")], Small("Choose videos…", cat == "movies", () => PickVideos(cat)).Named(p.Id), Small("From Telegram…", false, () => ui.Open(new() { ["call"] = "tvFrom", ["cat"] = cat })).Named($"from {p.Id}"));
             case "add-top":
                 var show = a.Str("show");
                 List<Button> tops = [Small(a.Str("button"), true, () => ui.Act("tvAddStart", new { })).Named("add start"), Small("Cancel", false, () => ui.Act("tvAddForget", new { })).Named("add cancel")];

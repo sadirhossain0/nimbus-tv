@@ -3,7 +3,8 @@
 # On a phone it finds things by the text on them and taps. On Android TV it only presses the remote's keys.
 set -euo pipefail
 ID=app.nimbus.tv.preview; OUT="$2"; mkdir -p "$OUT"
-case "$(adb shell getprop ro.build.characteristics)" in *tv*) TV=1; IN=tv ;; *) TV=; IN=phone ;; esac
+TV=; IN=phone
+if adb shell pm list features | grep "android.software.leanback" >/dev/null; then TV=1; IN=tv; fi
 shot() { sleep "${2:-1}"; adb exec-out screencap -p > "$OUT/$IN-$1.png"; }
 fail() { shot failed; echo "FAILED: $1"; adb logcat -d -b crash -t 60 || true; exit 1; }
 # Where something that starts with this text is, as "x y". "All of it|": nothing after that. With "focused": only if the remote is at it, or at what it's in.
@@ -28,6 +29,8 @@ busy() { if adb exec-out cat /sdcard/ui.xml | grep "Pixel Launcher isn" >/dev/nu
 see() { for _ in $(seq 20); do P=$(where "$1"); [ -n "$P" ] && return; busy; sleep 1; done; fail "no \"$1\" on the screen"; }
 # The remote is at this.
 on() { for _ in $(seq 10); do [ -n "$(where "$1" focused)" ] && return; sleep 1; done; fail "the remote isn't at \"$1\""; }
+# A picture with a finger on the middle of the player's bar.
+peek() { see "Position"; adb shell input motionevent DOWN $P; sleep 2; shot 18f-peek 0; adb shell input motionevent UP $P; sleep 1; }
 tap() { see "$1"; adb shell input tap $P; sleep 1; }
 # The same, further down a page.
 down() { for _ in $(seq 8); do P=$(where "$1"); [ -n "$P" ] && break; adb shell input swipe 150 480 150 280 400; sleep 1; done; tap "$1"; }
@@ -78,7 +81,7 @@ else
   tap "Shows|"; see "TV Series"; tap "Harbor Lights"; see "Up next"; shot 14-show 2
   adb shell input swipe 150 500 150 150 500; shot 15-episodes 2
   # An intro is skipped, and the sleep timer is on.
-  key BACK; see "TV Series"; tap "Northbound"; tap "Play|"; tap "On 10 seconds"; tap "On 10 seconds"; see "Skip intro"; shot 26-skip-intro; tap "Skip intro"; sleep 1; adb shell input tap 300 150
+  key BACK; see "TV Series"; down "Northbound"; tap "Play|"; tap "On 10 seconds"; tap "On 10 seconds"; see "Skip intro"; shot 26-skip-intro; tap "Skip intro"; sleep 1; adb shell input tap 300 150
   tap "Sound"; see "Clear voices"; shot 26b-night; tap "Night mode: loud scenes quieter"; sleep 1
   tap "Sleep timer"; see "End of episode"; shot 27-sleep; tap "End of episode"; see "At the end"; key BACK; see "Up next"
   tap "Settings|"; see "Appearance"; shot 16-settings
@@ -86,7 +89,12 @@ else
   down "Sort downloads|"; see "Waiting for a look"; shot 17-sort 2; down "File it in Movies"; adb shell input swipe 150 200 150 500 400; see "Filed 1 of 1"; shot 18-sorted; key BACK
   # An episode from this phone, and its pictures.
   down "Add movies & shows|"; see "Choose videos"; shot 18b-add; adb shell am start -n "$ID/.MainActivity" --ez try true >/dev/null; see "Add 1 video"; shot 18c-picked; tap "Add 1 video"; see "Its pictures are there"; shot 18d-added
-  key BACK; tap "Shows|"; tap "Paper Lanterns"; see "The Long Way"; shot 18e-title 2; key BACK; tap "Settings|"; see "Appearance"
+  key BACK; tap "Shows|"; tap "Paper Lanterns"; see "The Long Way"; shot 18e-title 2; tap "Play|"; see "Back 10 seconds"; sleep 2
+  # Its small pictures, over the bar: they show while a finger is on it.
+  peek; key BACK; see "The Long Way"; key BACK; tap "Settings|"; see "Appearance"
+  # What's in Telegram already: from Nimbus, and what's ticked can be copied.
+  down "Add movies & shows|"; see "Choose videos"; tap "From Telegram"; see "Nimbus Cloud"; shot 18g-from; tap "Choose videos"; see "Select all"; down "Winter.Harbor"; see "Copy 1 video"; shot 18h-nimbus
+  key BACK; see "Add from Telegram"; key BACK; see "From Telegram"; key BACK; see "Appearance"
   down "Channels|"; tap "New channel"; tap "Fern & Frost"; tap "Moon Courier"; shot 19-new-channel; tap "Save|"; see "Fern & Frost & Moon Courier"; shot 20-channels; tap "Play|"; see "Back 10 seconds"; shot 21-on-air 3; sleep 6; key BACK; see "New channel"; key BACK
   down "Your year|"; see "Month by month"; shot 22-year 2; key BACK
   down "Profiles|"; see "Add a profile"; shot 23-profiles; tap "Edit|"; see "PIN lock"; shot 24-profile; tap "Save|"; see "Add a profile"

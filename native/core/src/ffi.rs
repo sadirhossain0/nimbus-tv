@@ -85,6 +85,14 @@ enum Call {
     TvAddClear,
     TvAddStop { id: u64 },
     TvAddAgain { id: u64 },
+    /// Adding what's in Telegram already: where it can come from, and what's in one of them.
+    TvFrom { cat: Cat, #[serde(default)] q: String },
+    TvFromAgain,
+    TvFromChat { chat: String, cat: Cat },
+    TvFromSet { #[serde(flatten)] wish: crate::from::Wish },
+    TvFromCopy,
+    TvFromEvery,
+    TvFromJob { id: String, to: nimbus_core::client::Turn },
     /// For an app that makes the pictures itself: the next video without any, and what it made of it (files with JPEGs).
     TvLookNext,
     TvLooked { id: String, key: String, thumb: Option<PathBuf>, backdrop: Option<PathBuf>, #[serde(default)] sheets: Vec<PathBuf>, #[serde(default)] tile: (u32, u32, u32, u32, f64, u32) },
@@ -215,6 +223,13 @@ fn run(c: Call) -> Res<Value> {
         Call::TvAddClear => done(tv.add_clear()),
         Call::TvAddStop { id } => done(tv.add_stop(id)),
         Call::TvAddAgain { id } => tv.add_again(id)?,
+        Call::TvFrom { cat, q } => tv.from_page(cat, &q)?,
+        Call::TvFromAgain => done(tv.from_again()),
+        Call::TvFromChat { chat, cat } => tv.from_chat(&chat, cat)?,
+        Call::TvFromSet { wish } => done(tv.from_set(wish)),
+        Call::TvFromCopy => done(tv.from_copy()?),
+        Call::TvFromEvery => done(tv.from_every()?),
+        Call::TvFromJob { id, to } => done(tv.from_job(&id, to)?),
         Call::TvLookNext => tv.look_next(),
         Call::TvLooked { id, key, thumb, backdrop, sheets, tile } => {
             let read = |p: &PathBuf| std::fs::read(p).ok();
@@ -314,8 +329,11 @@ pub fn call(request: &str) -> String {
         // The shared one also starts what only Nimbus does by itself.
         "ready" => shared::answered(request, || {
             let r = wait(client()?.ready())?;
+            let (c, tv) = (client()?, tv()?);
+            tv.place_copies(&c);
+            wait::<_, Fail>(async { c.keep_chat_copies(); Ok(()) })?;
             if let Some(name) = r["account"]["name"].as_str() {
-                tv()?.named(name);
+                tv.named(name);
             }
             Ok(r)
         }),

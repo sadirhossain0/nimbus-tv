@@ -3,7 +3,7 @@ use crate::app::now;
 use crate::people::{my_list_meta, pin_hash, Profile, Profiles, MAIN};
 use nimbus_core::client::Client;
 use nimbus_core::config::App;
-use nimbus_core::demo::{made, Made};
+use nimbus_core::demo::{made, Made, NIMBUS};
 use nimbus_core::meta::Meta;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -204,8 +204,25 @@ fn library() -> Vec<Made> {
     out.extend(my_list_meta(MAIN, &["s:fox letters", "s:northbound"].map(crate::lists::hash), now - 8 * hour).ok().flatten().map(list));
     out
 }
+/// What Nimbus stored, and what's in the chats: some of it is here already.
+fn chats() -> Vec<(i64, Option<i32>, Made)> {
+    let film = |folder: &str, name: &str, more: Value| {
+        let mut meta: Meta = nimbus_core::client::upload_details(name, folder, "").meta;
+        meta.extend(more.as_object().cloned().unwrap_or_default());
+        Made { name: name.into(), bytes: FILM.to_vec(), meta, picture: None, video: Some((1920, 1080, LONG)) }
+    };
+    let mut out: Vec<_> = ["S01E01 Salt Air", "S01E02 The Ferry", "S01E10 Home Water"].iter().map(|n| (NIMBUS, None, film("/Shows/Tide Lines", &format!("Tide Lines {n}.mp4"), json!({})))).collect();
+    out.extend([
+        (NIMBUS, None, film("/Films", "Winter.Harbor.2019.1080p.mp4", json!({}))), (NIMBUS, None, film("/Films", "Night.Shift.2024.1080p.WEB.H264.mp4", json!({}))),
+        (NIMBUS, None, film("/Films", "Thrown away.mp4", json!({ "x": 1 }))), (NIMBUS, None, Made { bytes: b"Milk".to_vec(), video: None, ..film("/", "Shopping.txt", json!({})) }),
+        (103, None, film("/", "The.Glass.Kite.2020.1080p.WEB.mp4", json!({}))), (103, None, film("/", "Sunday.Trains.2017.720p.mp4", json!({}))), (103, None, film("/", "N-4294968973.mp4", json!({}))),
+        (103, None, Made { bytes: b"Popcorn".to_vec(), video: None, ..film("/", "Club rules.txt", json!({})) }),
+    ]);
+    out.extend((1..4).map(|e| (104, Some(10), film("/", &format!("Rain.Walkers.S01E{e:02}.1080p.mp4"), json!({})))));
+    out
+}
 pub fn client(signed_in: bool, cache: &Path) -> Client {
-    made(App::Tv, signed_in, cache, library())
+    made(App::Tv, signed_in, cache, library(), chats())
 }
 /// A year of evenings, so that "Your year" has something to show.
 pub fn year(titles: &[crate::library::Title], mut log: crate::lists::WatchLog) -> crate::lists::WatchLog {

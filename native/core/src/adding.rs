@@ -97,7 +97,7 @@ pub fn look(cat: Cat, files: Vec<Picked>) -> Vec<Item> {
     all.sort_by_key(|i| (i.season.unwrap_or(0), i.episode.unwrap_or(0)));
     all
 }
-fn id() -> String {
+pub(crate) fn id() -> String {
     static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     crate::people::sha(&format!("{:?}{}{}", std::time::SystemTime::now(), std::process::id(), N.fetch_add(1, Relaxed)))
 }

@@ -57,7 +57,13 @@ for _ in $(seq 20); do xdotool click 5; done; shot 33-cast; key Escape; at "TV S
 if [ -n "${NIMBUSTV_PICK:-}" ]; then
   key ctrl+comma; at "Settings"; sleep 1; key Down Down Down Return; at "Add movies"; sleep 1; shot 33b-add; key Down Return; sleep 1; shot 33c-picked; key Return; sleep 2; shot 33d-adding 0
   sleep 12; key ctrl+3; at "TV Series"; sleep 1; key Return; at "Paper Lanterns"; shot 33e-added 2
+  # Its small pictures, over the bar.
+  key Return; sleep 4; xdotool mousemove 700 632; sleep 0.3; xdotool mousemove 640 634; sleep 1; xdotool mousemove 645 634; sleep 1; shot 33f-peek 0; key Escape; sleep 1
 fi
+# What's in Telegram already: from Nimbus, and from a chat.
+key ctrl+comma; at "Settings"; sleep 1; key Down Down Down Return; at "Add movies"; sleep 1; key Down Tab Return; at "Add from Telegram"; sleep 1; shot 33g-from; key Return; at "Nimbus Cloud"; sleep 1; shot 33h-nimbus
+key Down space; sleep 1; key Down space; sleep 1; shot 33i-taken
+key Escape; at "Add from"; key Escape; at "Add movies"; key Escape; at "Settings"
 key ctrl+3; at "TV Series"; click 1127 35; click 1040 86; sleep 1; shot 34-who; key Right Right Return; shot 35-kids 3; key ctrl+2; at "Movies"; shot 36-kids-movies 2
 fi
 if grep -iE "panicked|critical" "$OUT/log-$PART.txt"; then fail "it complained"; fi

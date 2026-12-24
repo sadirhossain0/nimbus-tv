@@ -340,7 +340,7 @@ impl Ui {
                 b.upcast()
             }
             "settings" => self.settings(a),
-            _ => self.more_part(id, a).unwrap_or_else(|| column(0).upcast()),
+            _ => self.more_part(id, a).or_else(|| self.plain_part(id, a)).unwrap_or_else(|| column(0).upcast()),
         }
     }
 
