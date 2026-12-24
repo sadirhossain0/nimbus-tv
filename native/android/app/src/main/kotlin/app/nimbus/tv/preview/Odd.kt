@@ -81,14 +81,27 @@ class Odd(app: Application, url: String, private val item: MediaItem, from: Doub
             // Told to wait before it had begun, it doesn't listen: it's told again.
             MediaPlayer.Event.Playing -> { state = STATE_READY; if (!wants) mp.pause(); heard() }
             MediaPlayer.Event.LengthChanged -> long = e.lengthChanged
-            MediaPlayer.Event.TimeChanged -> { pos = e.timeChanged; if (state == STATE_BUFFERING) state = STATE_READY }
-            MediaPlayer.Event.ESAdded, MediaPlayer.Event.ESSelected -> { heard(); return }
+            MediaPlayer.Event.TimeChanged -> { pos = e.timeChanged; if (state == STATE_BUFFERING) state = STATE_READY; listen() }
+            MediaPlayer.Event.ESAdded, MediaPlayer.Event.ESSelected, MediaPlayer.Event.ESDeleted -> { heard(); return }
             MediaPlayer.Event.Vout -> { android.util.Log.i("nimbus", "Pictures on the screen: ${e.voutCount}"); return }
             MediaPlayer.Event.EndReached -> { state = STATE_ENDED; if (long > 0) pos = long }
             MediaPlayer.Event.EncounteredError -> wrong = PlaybackException("The film can't be read", null, PlaybackException.ERROR_CODE_DECODING_FAILED)
             else -> return
         }
         invalidateState()
+    }
+    private var listened = 0L
+    private var known: List<Pair<String, Boolean>>? = null
+    /** Its list of sounds can come later than what says there's a new one: it's looked at again while the film plays. */
+    private fun listen() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - listened < 2000) return
+        listened = now
+        val all = tracks().map { it.name to it.on }
+        if (all == known) return
+        known = all
+        android.util.Log.i("nimbus", "Its sounds: $all")
+        heard()
     }
     override fun getState(): State = State.Builder().setAvailableCommands(can)
         .setPlayWhenReady(wants, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST).setPlaybackState(if (wrong != null) STATE_IDLE else state).setPlayerError(wrong)
