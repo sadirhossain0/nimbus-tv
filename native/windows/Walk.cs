@@ -239,6 +239,25 @@ public partial class MainWindow
             await On("Settings");
             Down(1e6);
             await Shot("57-more-settings");
+            // The intro is skipped, the next one is on offer and starts by itself, and the sleep timer stops it.
+            var trip = (await Engine.Ask("tvTitle", new { id = "series:s:northbound" }))!;
+            film.Open("series:s:northbound", trip.All("episodes").First().Str("key"), true);
+            await Until(() => At("film") && film.Deck is { Ready: true, Picture: not null }, $"the episode doesn't play: {film.Trouble}", 900);
+            film.Deck!.Jump(20);
+            await Until(() => film.Offered == "intro", "there's no Skip intro");
+            await Shot("61-skip-intro", 700);
+            film.Press(Key.Enter);
+            await Until(() => film.Deck!.At >= 59, "the intro isn't skipped");
+            var one = film.Deck;
+            film.Deck.Jump(425);
+            await Until(() => film.Offered == "next", "the next one isn't on offer");
+            await Shot("62-next", 700);
+            await Until(() => film.Deck is { Ready: true } d && d != one, "the next one doesn't start by itself", 900);
+            film.Hold(false);
+            Need(film.Held && film.Deck is { On: false }, "it doesn't stop");
+            await Shot("63-asleep", 700);
+            Close_();
+            await Until(() => At("app"), "the episode doesn't close");
             // The other looks of Home.
             await Engine.Ask("tvSettings", new { set = new { layout = "sidebar" } });
             await Press("Home");

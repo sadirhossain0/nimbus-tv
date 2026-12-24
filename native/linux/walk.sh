@@ -35,6 +35,9 @@ key Return; at "Harbor Lights"; shot 20-episode 4; key space; key Right Right Ri
 grep -rlE '"t":(2[5-9]|[3-5][0-9])' "$HOME_DIR" | grep -q nimbustv-watch || fail "the place wasn't kept"
 key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; shot 23-title 3; key Return; shot 24-subtitles 5
 key Escape; at "Glass Harbor"; shot 26-title-again
+# An intro is skipped, the next one is on offer and starts by itself, and closing keeps the place in that one.
+key ctrl+f; at "Search"; sleep 1; xdotool type "northbound"; sleep 2; key Down Return; at "Northbound"; sleep 1; key Return; sleep 4; key Right Right; shot 27-skip-intro 1; key Return; shot 28-skipped 1
+for _ in $(seq 37); do xdotool key Right; sleep 0.2; done; shot 29-next 2; sleep 10; key space; shot 29b-goes-on 1; key Escape; at "Northbound"; shot 29c-watched 2
 elif [ $PART = 4 ]; then
 # With only the keyboard: a download is sorted, a channel made and played, a profile changed, and the year looked at.
 key Down Return; at "Sort downloads"; sleep 2; shot 40-sort; key Down Down Left Return; shot 41-sorted 3
@@ -43,7 +46,7 @@ key Up Return; at "F(ern|ox)"; shot 44-on-air 5; key Escape; at "Channels"; key 
 sleep 1; key Down Return; at "Your 2"; shot 47-year 2
 # The other looks of Home.
 key ctrl+comma; at "Settings"; sleep 1; key Return Down Down Return; key ctrl+1; at "Home"; shot 48-sidebar 2; click 100 350; at "From"; shot 49-source
-key ctrl+comma; at "Settings"; sleep 1; key Return Down Down Down Return; key ctrl+1; at "Home"; sleep 2; key Down Right Return; shot 50-pills 2
+key ctrl+comma; at "Settings"; sleep 1; key Return Down End Return; key ctrl+1; at "Home"; sleep 2; click 380 477; shot 50-pills 2
 key ctrl+2; at "Movies"
 else
 # A show: another season, one watched by hand; then a person, and somebody else watching.

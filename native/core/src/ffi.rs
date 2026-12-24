@@ -41,7 +41,24 @@ enum Call {
     TvMatch { id: String, tmdb: Option<i64> },
 
     /// About a video that's going to play. `stream` has its address.
-    TvPlaying { id: Option<String>, key: String, channel: Option<String> },
+    /// `byItself`: nobody pressed anything, it came after the one before. `at`: from there.
+    TvPlaying { id: Option<String>, key: String, channel: Option<String>, #[serde(default)] by_itself: bool, at: Option<f64> },
+    /// Where its intro and credits are, and from when the next one is offered. `of`: how long it is.
+    TvSkips { id: Option<String>, key: String, of: f64 },
+    /// Marked by hand; without `from` and `to`, the mark goes.
+    TvMarkIntro { key: String, from: Option<f64>, to: Option<f64> },
+    /// `last`: how many seconds before the end they start.
+    TvMarkCredits { key: String, last: Option<f64> },
+    /// A button was pressed while this plays.
+    TvAwake { id: String, key: String, at: f64, channel: Option<String> },
+    /// Before the next one starts by itself: whether to ask if anyone's still there. `stopped`: the sleep timer ran out. Then
+    /// also where a button was last pressed, if that's a while ago.
+    TvStill { #[serde(default)] stopped: bool },
+    /// For trying it: the last button press was this many minutes earlier.
+    #[cfg(feature = "demo")]
+    TvSlept { minutes: i64 },
+    /// "Go back there" (then what played meanwhile is unwatched again), or not.
+    TvDozed { back: bool },
     /// Every few seconds while it plays; `done` when it's left.
     TvPosition { key: String, at: f64, of: f64, #[serde(default)] done: bool },
     /// Watched for this many seconds, for the year's summary.
@@ -141,7 +158,15 @@ fn run(c: Call) -> Res<Value> {
             tv.look_for(&t, query.as_deref().filter(|q| !q.trim().is_empty()).unwrap_or(&t.name))?
         }
         Call::TvMatch { id, tmdb } => tv.choose_match(&tv.title(&id)?, tmdb)?,
-        Call::TvPlaying { id, key, channel } => tv.playing(id.as_deref(), &key, channel.as_deref())?,
+        Call::TvPlaying { id, key, channel, by_itself, at } => tv.playing(id.as_deref(), &key, channel.as_deref(), by_itself, at)?,
+        Call::TvSkips { id, key, of } => tv.skips_of(id.as_deref(), &key, of)?,
+        Call::TvMarkIntro { key, from, to } => tv.mark_intro(&key, from.zip(to))?,
+        Call::TvMarkCredits { key, last } => tv.mark_credits(&key, last)?,
+        Call::TvAwake { id, key, at, channel } => done(tv.awake(&id, &key, at, channel)),
+        Call::TvStill { stopped } => tv.still(stopped)?,
+        #[cfg(feature = "demo")]
+        Call::TvSlept { minutes } => done(tv.slept(minutes)),
+        Call::TvDozed { back } => tv.dozed(back)?,
         Call::TvPosition { key, at, of, done } => {
             tv.playing.store(!done, std::sync::atomic::Ordering::Relaxed);
             if !lock(&tv.on_channel).contains(&key) {

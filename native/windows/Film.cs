@@ -13,8 +13,8 @@ namespace Nimbus;
 /// <summary>Playing: over everything, with the bars going away by themselves.</summary>
 public sealed class FilmPage : Grid
 {
-    /// <summary>How long before the end the next episode is offered.</summary>
-    private const double Soon = 20;
+    /// <summary>The next one starts by itself after this many seconds on offer.</summary>
+    private const double Wait = 10;
     private readonly MainWindow ui;
     private readonly FullScreen screen;
     private readonly Image picture = new() { Stretch = Stretch.Uniform };
@@ -22,10 +22,13 @@ public sealed class FilmPage : Grid
     private readonly DockPanel bar = new() { Height = 110, VerticalAlignment = VerticalAlignment.Top, Background = Slope("#C7000000", "#00000000", 90) };
     private readonly StackPanel tools = new() { VerticalAlignment = VerticalAlignment.Bottom, Background = Slope("#00000000", "#DB000000", 90) };
     private readonly TextBlock title = Text("", 20, FontWeights.ExtraBold), about = Text("", 13, color: Dim), atWords = Text("0:00", 13, FontWeights.SemiBold), leftWords = Text("", 13, FontWeights.SemiBold), said = Text("", 27, FontWeights.SemiBold, lines: 0), sorryWords = Text("", 16, FontWeights.SemiBold, lines: 0);
-    private readonly Border sorry, soon = new() { Background = Solid("#F517151F"), BorderBrush = Chip, BorderThickness = new(1), CornerRadius = new(18), Padding = new(12), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 28, 150), Visibility = Visibility.Collapsed };
+    private readonly Border sorry, soon = new() { CornerRadius = new(18), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 28, 150), Visibility = Visibility.Collapsed };
+    /// <summary>Over everything: nobody seems to be there.</summary>
+    private readonly Border hold = new() { Background = Solid("#EB000000"), Visibility = Visibility.Collapsed };
+    private readonly TextBlock moon = Text("", 14, FontWeights.Bold), count = Text("", 13, FontWeights.ExtraBold, Solid("#D9C7FF"));
     private readonly ProgressBar wait = new() { IsIndeterminate = true, Width = 180, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Slider where = new() { IsMoveToPointEnabled = true, Focusable = false }, loud = new() { Maximum = 1, Value = 1, Width = 100, Focusable = false, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button play, next, subs, fast, full, sound, tracks;
+    private readonly Button play, next, subs, fast, full, sound, tracks, more;
     private JsonNode? now;
     private List<(double From, double To, string Text)> lines = [];
     private List<(string Key, string Name)> known = [];
@@ -37,7 +40,21 @@ public sealed class FilmPage : Grid
     /// <summary>The channel it's on, which also says what comes next.</summary>
     private string? channel;
     private bool setting, stay, blind, converted;
+    /// <summary>What tvSkips says about it, once its length is known; and the settings that go with it.</summary>
+    private JsonNode? skips, likes;
+    /// <summary>They're watching the credits. It was left at credits that run to its end. The intro was skipped by itself.</summary>
+    private bool credits, done, skipped;
+    /// <summary>What's in the corner now, and how long the next one has been on offer.</summary>
+    private string offer = "";
+    private double waited;
+    /// <summary>When it stops by itself, or at the end of this one. Goes on from one video to the next.</summary>
+    private DateTime? sleep;
+    private bool sleepEnd;
+    /// <summary>Where the intro being marked starts.</summary>
+    private double? mark;
     public Deck? Deck { get; private set; }
+    public string Offered => offer;
+    public bool Held => hold.IsVisible;
     public string Said => said.Text;
     public string Trouble => sorry.IsVisible ? sorryWords.Text : "";
     public string About => $"{title.Text} {about.Text}";
@@ -45,14 +62,14 @@ public sealed class FilmPage : Grid
     public FilmPage(MainWindow ui)
     {
         (this.ui, screen) = (ui, new(ui));
-        Button Act(string icon, string tip, Action act, double size = 44) { var b = Round(icon, tip, () => { Used(); act(); Draw(); }, bare: true, size: size); b.Focusable = false; return b; }
+        Button Act(string icon, string tip, Action act, double size = 44) { var b = Round(icon, tip, () => { Here(); Used(); act(); Draw(); }, bare: true, size: size); b.Focusable = false; return b; }
         static void Side(DockPanel p, UIElement x, Dock d) { DockPanel.SetDock(x, d); p.Children.Add(x); }
         var back = Act("back", "Back (Esc)", Close);
         (back.Margin, back.VerticalAlignment) = (new(18, 14, 12, 0), VerticalAlignment.Top);
         Side(bar, back, Dock.Left);
         bar.Children.Add(Column(title, about).At(0, 14, 24));
         (play, next) = (Act("pause", "Pause (Space)", Toggle, 56), Act("next", "Next episode (N)", Next));
-        (sound, subs, tracks, full) = (Act("sound", "Mute (M)", Mute), Act("subs", "Subtitles", PickSubtitles), Act("tracks", "Sound", PickSound), Act("full", "Full screen (F)", Fill));
+        (more, sound, subs, tracks, full) = (Act("settings", "Sleep timer and skipping", PickMore), Act("sound", "Mute (M)", Mute), Act("subs", "Subtitles", PickSubtitles), Act("tracks", "Sound", PickSound), Act("full", "Full screen (F)", Fill));
         fast = Act("info", "Speed", () => Deck.PickSpeed(fast!, speed, r => { Fast(r); _ = ui.Guarded(() => Engine.Ask("settings", new { set = new { speed = r } })); }));
         AutomationProperties.SetName(where, "Position");
         AutomationProperties.SetName(loud, "Volume");
@@ -65,18 +82,20 @@ public sealed class FilmPage : Grid
         first.Children.Add(where);
         tools.Children.Add(first);
         StackPanel Part(HorizontalAlignment side, params UIElement[] all) { var p = Row(all); p.HorizontalAlignment = side; return p; }
-        tools.Children.Add(new Grid { Margin = new(20, 0, 20, 14), Children = { Part(HorizontalAlignment.Left, sound, loud), Part(HorizontalAlignment.Center, Act("less", "Back 10 seconds (Left)", () => Skip(-10), 48), play.At(8, 0, 8), Act("more", "On 10 seconds (Right)", () => Skip(10), 48), next), Part(HorizontalAlignment.Right, tracks, subs, fast, full) } });
+        tools.Children.Add(new Grid { Margin = new(20, 0, 20, 14), Children = { Part(HorizontalAlignment.Left, sound, loud), Part(HorizontalAlignment.Center, Act("less", "Back 10 seconds (Left)", () => Skip(-10), 48), play.At(8, 0, 8), Act("more", "On 10 seconds (Right)", () => Skip(10), 48), next), Part(HorizontalAlignment.Right, moon, tracks, subs, fast, more, full) } });
         (said.TextAlignment, said.VerticalAlignment, said.HorizontalAlignment, said.IsHitTestVisible) = (TextAlignment.Center, VerticalAlignment.Bottom, HorizontalAlignment.Center, false);
         said.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 1, Color = Colors.Black, Opacity = 1 };
         sorryWords.TextAlignment = TextAlignment.Center;
         sorry = new() { Child = sorryWords, MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+        moon.VerticalAlignment = VerticalAlignment.Center;
         space.Children.Add(picture);
-        foreach (var x in new UIElement[] { space, said, wait, sorry, bar, tools, soon }) Children.Add(x);
+        foreach (var x in new UIElement[] { space, said, wait, sorry, bar, tools, soon, hold }) Children.Add(x);
         var seen = new Point();
         MouseMove += (_, e) => { var p = e.GetPosition(this); if ((p - seen).Length > 2) Used(); seen = p; };
         space.MouseLeftButtonDown += (_, e) =>
         {
             space.Focus();
+            Here();
             Used();
             Toggle();
             // The first click of two paused it; this one goes on with it.
@@ -85,13 +104,18 @@ public sealed class FilmPage : Grid
     }
 
     /// <param name="start">From the beginning, also when they were further.</param>
-    public async void Open(string id, string key, bool start, string? channel = null)
+    /// <param name="itself">Nobody pressed anything.</param>
+    public async void Open(string id, string key, bool start, string? channel = null, double? at = null, bool itself = false)
     {
         Leave();
         var mine = turn;
         (this.id, this.key) = (id, key);
         this.channel = channel;
         (stay, blind, converted, sounds, heard, watched) = (false, false, false, [], 0, 0);
+        (credits, skipped, waited, offer, skips, mark) = (false, false, 0, "", null, null);
+        // Started by hand: a timer that already ran out, or was for the end of the last one, is forgotten.
+        if (!itself && (sleepEnd || sleep <= DateTime.UtcNow)) (sleep, sleepEnd) = (null, false);
+        hold.Visibility = Visibility.Collapsed;
         (title.Text, about.Text, atWords.Text, leftWords.Text, picture.Source) = ("", "", "0:00", "", null);
         sorry.Visibility = soon.Visibility = next.Visibility = subs.Visibility = tracks.Visibility = Visibility.Collapsed;
         wait.Visibility = Visibility.Visible;
@@ -101,7 +125,8 @@ public sealed class FilmPage : Grid
         JsonNode? n, s, made = null;
         try
         {
-            n = await Engine.Ask("tvPlaying", new { id = id == "" ? null : id, key });
+            n = await Engine.Ask("tvPlaying", new { id = id == "" ? null : id, key, channel, at, byItself = itself });
+            likes = await Engine.Ask("tvSettings");
             s = await Engine.Ask("stream", new { key });
             var set = await Engine.Ask("settings");
             if (mine != turn) return;
@@ -120,12 +145,11 @@ public sealed class FilmPage : Grid
         now = n;
         (title.Text, about.Text, ui.Title) = (n.Str("name"), n.Str("line"), n.Str("name"));
         next.Visibility = n!["next"] is JsonObject ? Visibility.Visible : Visibility.Collapsed;
-        Offer(n["next"]);
         known = [.. n.All("subtitles").Select(x => (x.Str("key"), x.Str("language") is { Length: > 0 } l ? l : "Subtitles"))];
         foreach (var x in s.All("subtitles")) if (x.Is("fits") && !known.Any(k => k.Key == x.Str("key"))) known.Add((x.Str("key"), x.Str("name")));
         subs.Visibility = known.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         counted = DateTime.UtcNow;
-        Put(made, s.Str("url"), start ? 0 : n.Num("from") ?? 0);
+        Put(made, s.Str("url"), start && at == null ? 0 : n.Num("from") ?? 0);
         if (known.Count > 0) await Read(known[0].Key);
     }
     private void Put(JsonNode? made, string url, double from)
@@ -181,7 +205,8 @@ public sealed class FilmPage : Grid
             var (at, of, ready) = (d.At, d.Long, d.Ready);
             Deck = null;
             d.Close();
-            if (ready && at > 0) Place(at, of, true);
+            if (ready && at > 0) Place(done ? of : at, of, true);
+            done = false;
             if (converted) _ = Engine.Ask("convertStop");
         }
         (now, lines, known, using_, picture.Source, said.Text) = (null, [], [], "", null, "");
@@ -197,20 +222,180 @@ public sealed class FilmPage : Grid
     {
         // At its very end, wherever the player says it is.
         if (Deck is { } d) { Place(d.Long, d.Long, true); d.Close(); Deck = null; }
-        if (now?["next"] is JsonObject && !stay) Next(); else Close();
+        if (sleepEnd) { sleepEnd = false; Hold(true); return; }
+        if (now?["next"] is JsonObject && !stay)
+        {
+            // Without playing on by itself, the next one stays on offer.
+            if (likes.Is("autoplay") || channel != null) NextByItself();
+            return;
+        }
+        Close();
     }
-    private void Next() { if (now?["next"] is JsonObject n) Open(n.Str("id"), n.Str("play"), channel != null, channel); }
-    private void Offer(JsonNode? n)
+    private void Next() => Next(false);
+    /// <summary>The next episode, or what's offered in its place.</summary>
+    private void Next(bool itself)
     {
+        var next = now?["next"] is JsonObject;
+        if ((next ? now!["next"] : now?["like"]) is not JsonObject n) return;
+        if (!itself) Quietly("tvDozed", new { back = false });
+        Open(n.Str("id"), n.Str("play"), next, channel, null, itself);
+    }
+    private void NextByItself()
+    {
+        var still = Quietly("tvStill", new { stopped = false });
+        if (still.Is("ask")) Held_(still, false); else Next(true);
+    }
+    private static JsonNode? Quietly(string call, object with) { try { return Engine.Now(call, with); } catch (Problem) { return null; } }
+    /// <summary>Someone's there.</summary>
+    private void Here() { if (now != null) Quietly("tvAwake", new { id = now["id"], key, at = Deck?.At ?? 0, channel }); }
+
+    /// <summary>Skip intro, Skip credits, the next one or something like it, or the way back for someone who dozed off: what goes with
+    /// this moment, in the corner.</summary>
+    private void Moment(Deck d, double since, bool waiting)
+    {
+        if (now == null || !d.Ready || d.Long <= 0 || Held || sorry.IsVisible) return;
+        if (sleep <= DateTime.UtcNow) { sleep = null; Hold(false); return; }
+        skips ??= Quietly("tvSkips", new { id = now["id"], key, of = d.Long }) ?? new JsonObject();
+        bool Is(string k) => skips[k] is JsonObject w && d.At >= w.Num("from") && d.At < w.Num("to") - 1;
+        var next = now["next"] is JsonObject;
+        var from = skips.Num(credits ? "last" : "offer") ?? d.Long;
+        var what = now["dozed"] is JsonObject ? "dozed" : d.Long > 60 && d.At >= from && !stay && (next || now["like"] is JsonObject) ? "next" : Is("intro") ? "intro" : Is("credits") && !credits ? "credits" : "";
+        if (what == "intro" && likes.Is("autoSkip") && !skipped && d.On && d.At - skips["intro"].Num("from") < 3)
+        {
+            skipped = true;
+            d.Jump(skips["intro"].Num("to") ?? d.At);
+            ui.Say("Skipped the intro");
+            return;
+        }
+        if (what != offer)
+        {
+            (offer, waited) = (what, 0);
+            Offer(Is("credits"));
+        }
+        if (what != "next") return;
+        if (next && !sleepEnd && (likes.Is("autoplay") || channel != null))
+        {
+            if (d.On && !waiting) waited += since;
+            count.Text = $"Next in {Math.Ceiling(Math.Max(0, Wait - waited))}";
+            if (waited >= Wait) NextByItself();
+        }
+        else count.Text = next ? "Up next" : "Watch next";
+    }
+    private void Offer(bool inCredits)
+    {
+        (count.Parent as Panel)?.Children.Remove(count);
         soon.Child = null;
-        if (n is not JsonObject) return;
-        var words = Text(n.Str("sub"), 15, FontWeights.SemiBold, lines: 2).At(0, 4, 0, 12);
+        soon.Visibility = offer != "" ? Visibility.Visible : Visibility.Collapsed;
+        if (offer == "") return;
+        Button B(string words, bool first, Action act) { var b = Worded(null, words, first, () => { Here(); act(); }); b.Focusable = false; return b; }
+        var card = offer is "next" or "dozed";
+        (soon.Background, soon.BorderBrush, soon.BorderThickness, soon.Padding) = (card ? Solid("#F517151F") : null, Chip, new(card ? 1 : 0), new(card ? 12 : 0));
+        if (!card) { soon.Child = B(offer == "intro" ? "Skip intro" : "Skip credits", true, SkipThis); return; }
+        if (offer == "dozed")
+        {
+            soon.Child = Column(Text("Did you doze off?", 18, FontWeights.ExtraBold), Text($"You last pressed a button at {now!["dozed"].Str("text")}.", 13, color: Dim).At(0, 4, 0, 12), Row(B("Go back there", true, Undoze), B("Not now", false, Awake).At(8)));
+            return;
+        }
+        var next = now!["next"] is JsonObject;
+        var n = now[next ? "next" : "like"];
+        var words = Text(n.Str(next ? "sub" : "name"), 15, FontWeights.SemiBold, lines: 2).At(0, 4, 0, 12);
         words.MaxWidth = 230;
-        var act = Row(Worded(null, "Play now", true, Next), Worded(null, "Not now", false, () => { stay = true; Draw(); }).At(8));
-        foreach (Button b in act.Children) b.Focusable = false;
-        var side = Column(Text("Up next", 13, FontWeights.ExtraBold, Solid("#D9C7FF")), words, act).At(16, 0, 6);
+        var act = Row(B("Play now", true, Next), (inCredits ? B("Watch credits", false, () => { credits = true; Draw(); }) : B("Not now", false, () => { stay = true; Draw(); })).At(8));
+        var side = Column(count, words, act).At(16, 0, 6);
         side.VerticalAlignment = VerticalAlignment.Center;
-        soon.Child = Row(Parts.Face(n, 256), side);
+        soon.Child = Row(Parts.Face(n!, 256), side);
+    }
+    private void SkipThis()
+    {
+        if (Deck is not { } d || skips == null) return;
+        if (offer != "credits" || !skips["credits"].Is("end")) { if (skips[offer].Num("to") is { } to) d.Jump(to); return; }
+        // Nothing after them: it's watched.
+        done = true;
+        if (now?["next"] is JsonObject) Next(); else Close();
+    }
+    private void Undoze()
+    {
+        if (now?["dozed"] is not JsonObject to) return;
+        // Its own place first, then what played meanwhile is unwatched again.
+        Leave();
+        Quietly("tvDozed", new { back = true });
+        Open(to.Str("id"), to.Str("key"), false, to.Str("channel") is { Length: > 0 } c ? c : null, to.Num("at"));
+    }
+    private void Awake()
+    {
+        Quietly("tvDozed", new { back = false });
+        if (now is JsonObject o) o["dozed"] = null;
+        if (Held) { hold.Visibility = Visibility.Collapsed; space.Focus(); Deck?.Play(true); Used(); }
+        Draw();
+    }
+    /// <summary>It stopped by itself: the sleep timer ran out, or was for the end of this one.</summary>
+    public void Hold(bool end) => Held_(Quietly("tvStill", new { stopped = true }), end);
+    private void Held_(JsonNode? still, bool end)
+    {
+        if (now == null) return;
+        if (Deck is { } d) { d.Play(false); Place(d.At, d.Long, true); }
+        now["dozed"] = still?["dozed"]?.DeepClone();
+        var (ask, next, dozed) = (still.Is("ask"), now["next"] is JsonObject, still?["dozed"] is JsonObject);
+        TextBlock Line(string words, double size, FontWeight weight, Brush? color = null) { var t = Text(words, size, weight, color, lines: 0).At(0, 0, 0, 12); (t.TextAlignment, t.HorizontalAlignment) = (TextAlignment.Center, HorizontalAlignment.Center); return t; }
+        var all = Column(Line(ask ? $"Are you still watching {(channel != null ? now.Str("channel") : now.Str("name"))}?" : !end ? "Paused by the sleep timer" : now.Is("show") ? "Stopped at the end of the episode" : "Stopped at the end", 28, FontWeights.ExtraBold));
+        all.Children.Add(Line(ask ? "Next: " + now["next"].Str("sub") : channel != null ? "Good night." : "Good night. Your place is saved.", 16, FontWeights.Normal, Dim));
+        if (dozed) all.Children.Add(Line($"Dozed off? You last pressed a button at {still!["dozed"].Str("text")}.", 16, FontWeights.Normal, Dim));
+        var act = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new(0, 12, 0, 0) };
+        void Add(string words, bool first, Action a) => act.Children.Add(Worded(null, words, first, () => { Here(); a(); }).At(6, 0, 6, 8));
+        if (ask) Add("Continue watching", true, Next);
+        else if (!end) Add("Keep watching", true, Awake);
+        else if (next) Add("Play next episode", true, Next);
+        if (dozed) Add("Go back there", false, Undoze);
+        Add(ask ? "I'm done" : "Close", false, Close);
+        all.Children.Add(act);
+        (all.VerticalAlignment, all.HorizontalAlignment, all.Margin) = (VerticalAlignment.Center, HorizontalAlignment.Center, new(32));
+        (hold.Child, hold.Visibility, soon.Visibility, offer) = (all, Visibility.Visible, Visibility.Collapsed, "");
+        Bars(false);
+        Cursor = null;
+        act.Children[0].Focus();
+    }
+    /// <summary>The sleep timer, and marking what can be skipped.</summary>
+    private void PickMore()
+    {
+        var menu = new ContextMenu { PlacementTarget = more, Placement = PlacementMode.Top };
+        void Add(ItemsControl to, string words, Action? act, bool on = false)
+        {
+            var m = new MenuItem { Header = words.Replace("_", "__"), IsChecked = on, IsEnabled = act != null };
+            m.Click += (_, _) => { act!(); Draw(); };
+            to.Items.Add(m);
+        }
+        var s = new MenuItem { Header = "Sleep timer" };
+        Add(s, "Off", () => (sleep, sleepEnd) = (null, false), sleep == null && !sleepEnd);
+        foreach (var n in new[] { 15, 30, 45, 60, 90 }) Add(s, n < 60 ? $"{n} minutes" : n == 60 ? "1 hour" : $"1 hour {n - 60} minutes", () => (sleep, sleepEnd) = (DateTime.UtcNow.AddMinutes(n), false));
+        Add(s, now.Is("show") ? "End of episode" : "End of movie", () => (sleep, sleepEnd) = (null, true), sleepEnd);
+        menu.Items.Add(s);
+        menu.Items.Add(new Separator());
+        string Now(string k, string name) => skips?[k] is JsonObject w ? $"{name}: {Deck.Clock(w.Num("from") ?? 0)}–{Deck.Clock(w.Num("to") ?? 0)} · {w.Str("how")}" : $"{name}: not found yet";
+        var can = skips.Is("canMark");
+        if (now.Is("show"))
+        {
+            Add(menu, Now("intro", "Intro"), null);
+            if (can)
+            {
+                Add(menu, "Intro starts here", () => { mark = Math.Floor(Deck?.At ?? 0); ui.Say("Now go to its end, and choose “Intro ends here”"); });
+                Add(menu, mark is { } m ? $"Intro ends here (from {Deck.Clock(m)})" : "Intro ends here", mark is { } from && Deck?.At > from ? () => Marked("tvMarkIntro", new { key, from, to = Deck!.At }, "Intro marked. “Skip intro” now shows in every episode") : null);
+                if (skips.Is("myIntro")) Add(menu, "Remove this intro mark", () => Marked("tvMarkIntro", new { key }, "Intro mark removed"));
+            }
+        }
+        Add(menu, Now("credits", "Credits"), null);
+        if (can)
+        {
+            Add(menu, "Credits start here", Deck is { } d && d.Long > d.At + 5 ? () => Marked("tvMarkCredits", new { key, last = Deck!.Long - Deck.At }, "Credits marked") : null);
+            if (skips.Is("myCredits")) Add(menu, "Remove this credits mark", () => Marked("tvMarkCredits", new { key }, "Credits mark removed"));
+        }
+        menu.IsOpen = true;
+    }
+    /// <summary>Marked by hand: kept with the video, for every device.</summary>
+    private async void Marked(string call, object with, string words)
+    {
+        if (!await ui.Did(call, with)) return;
+        (mark, skips) = (null, null);
+        ui.Say(words);
     }
     private void Sorry(string why)
     {
@@ -237,8 +422,9 @@ public sealed class FilmPage : Grid
         wait.Visibility = waiting && !sorry.IsVisible ? Visibility.Visible : Visibility.Collapsed;
         said.Text = string.Join("\n", lines.Where(l => l.From <= d.At && d.At < l.To).Select(l => l.Text));
         said.Margin = new(40, 0, 40, tools.IsVisible ? 150 : 48);
-        soon.Visibility = soon.Child != null && d.Long > 60 && d.Long - d.At < Soon && !stay ? Visibility.Visible : Visibility.Collapsed;
+        moon.Text = sleepEnd ? "☾ At the end" : sleep is { } t ? $"☾ {Math.Ceiling(Math.Max(0, (t - DateTime.UtcNow).TotalMinutes))} min" : "";
         if (d.On && !waiting && DateTime.UtcNow - used > TimeSpan.FromSeconds(3) && Mouse.Captured == null) Bars(false);
+        Moment(d, since, waiting);
     }
     private void Used() { used = DateTime.UtcNow; Bars(true); }
     private void Bars(bool on)
@@ -299,6 +485,19 @@ public sealed class FilmPage : Grid
     /// <summary>Whether this key meant something here.</summary>
     public bool Press(Key k)
     {
+        Here();
+        // On the screen that asks, the arrows and Enter are for its buttons.
+        if (Held)
+        {
+            if (k is not (Key.Escape or Key.Back or Key.BrowserBack)) return false;
+            Close();
+            return true;
+        }
+        if (k == Key.Enter && offer != "")
+        {
+            if (offer == "dozed") Undoze(); else if (offer == "next") Next(); else SkipThis();
+            return true;
+        }
         Used();
         switch (k)
         {

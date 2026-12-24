@@ -548,7 +548,7 @@ impl Tv {
 
     /// What plays: its names, where to start, the one after it, and the pictures along its length.
     /// On a channel, that's what comes next instead, and it starts at its beginning.
-    pub fn playing(&self, id: Option<&str>, key: &str, channel: Option<&str>) -> Res<Value> {
+    pub fn playing(&self, id: Option<&str>, key: &str, channel: Option<&str>, by_itself: bool, at: Option<f64>) -> Res<Value> {
         let titles = self.titles()?;
         let (t, v, main) = titles.iter().filter(|t| id.is_none_or(|i| t.ids().any(|x| x == i))).find_map(|t| t.find(key).map(|(v, m)| (t, v, m))).ok_or_else(gone)?;
         let mut channels = self.channels();
@@ -566,8 +566,11 @@ impl Tv {
         let named = |v: &Video| i.filter(|i| i.kind == Some(Sort::Tv)).and_then(|i| known.season(i.id, v.season.unwrap_or(1))?.iter().find(|e| Some(e.e) == v.episode)).map(|e| e.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| v.name.clone());
         let line = |v: &Video| if t.kind == Kind::Show { format!("{}{}", if v.episode.is_some() { format!("{} · ", v.label()) } else { String::new() }, named(v)) } else { t.year.map(|y| y.to_string()).unwrap_or_default() };
         let from = self.place_of(&v.file.key).into_iter().chain(main.progress).max_by_key(|p| p.at).filter(|p| p.started() && on.is_none()).map(|p| p.t);
+        let dozed = self.opened(&titles, t, v, channel, by_itself, at, from.unwrap_or(0.0));
+        // Nothing comes after it: something like it, then.
+        let like = if on.is_none() && after.is_none() { let a = Alike::new(&titles, |t| known.info(t)); a.like(t, 1, true, |_| false).first().map(|t| lib.plays(t, next_up(t).0, info_line(t, known.info(t)))) } else { None };
         Ok(json!({
-            "channel": on, "id": t.id, "key": v.file.key, "name": t.name, "line": line(v), "show": t.kind == Kind::Show, "from": from, "length": v.runtime(), "pictures": pictures(t, None, i, true), "poster": poster(i, "w500"),
+            "channel": on, "id": t.id, "key": v.file.key, "name": t.name, "line": line(v), "show": t.kind == Kind::Show, "from": at.or(from), "dozed": dozed, "like": like, "length": v.runtime(), "pictures": pictures(t, None, i, true), "poster": poster(i, "w500"),
             "subtitles": v.sidecars.iter().map(|s| json!({ "key": s.file.key, "language": s.language })).collect::<Vec<_>>(),
             "sheets": v.art.trick.iter().map(|f| &f.key).collect::<Vec<_>>(),
             "next": if on.is_some() { json!(random_one.map(|(t, n)| { let mut c = lib.plays(t, n, format!("{}{}", if n.episode.is_some() { format!("{} · ", n.label()) } else { String::new() }, n.name)); c["name"] = json!(t.name); c["progress"] = Value::Null; c })) }

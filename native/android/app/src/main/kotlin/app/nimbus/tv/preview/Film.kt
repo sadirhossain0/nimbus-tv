@@ -126,8 +126,31 @@ class Film(private val app: Application, private val m: Model) {
     var known by mutableStateOf<List<Pair<String, String>>>(emptyList()); private set
     var using by mutableStateOf(""); private set
     var lines by mutableStateOf<List<Said>>(emptyList()); private set
-    /** "Not now" for the next episode. */
+    /** "Not now" for the next episode; and "Watch credits". */
     var stay by mutableStateOf(false)
+    var credits by mutableStateOf(false)
+    /** What goes with this moment, in the corner: "intro", "credits", "next", "dozed" or nothing. */
+    var offer by mutableStateOf(""); private set
+    var count by mutableStateOf(""); private set
+    /** What tvSkips says about it, once its length is known. */
+    var skips by mutableStateOf<JSONObject?>(null); private set
+    /** For someone who dozed off: where they last pressed a button. */
+    var dozed by mutableStateOf<JSONObject?>(null); private set
+    /** It stopped by itself, and asks. */
+    var held by mutableStateOf<Held?>(null); private set
+    /** When it stops by itself, or at the end of this one. Goes on from one video to the next. */
+    var sleep by mutableStateOf<Long?>(null); private set
+    var sleepEnd by mutableStateOf(false); private set
+    /** Where the intro being marked starts. */
+    var mark by mutableStateOf<Double?>(null)
+    /** It's over, and only the offer of the next one is left. */
+    var over by mutableStateOf(false); private set
+    var words by m::said
+    private var likes: JSONObject? = null
+    private var looking = false
+    private var skipped = false
+    private var waited = 0.0
+    private var saved: Job? = null
     /** The channel it's on, which also says what comes next. */
     private var channel: String? = null
     private var key = ""
@@ -136,21 +159,26 @@ class Film(private val app: Application, private val m: Model) {
     private var watched = 0.0
 
     /** [start]: from the beginning, also when they were further. */
-    fun open(id: String, key: String, start: Boolean, channel: String? = null) {
+    fun open(id: String, key: String, start: Boolean, channel: String? = null, at: Double? = null, itself: Boolean = false) {
         leave()
         val mine = turn
         this.key = key; this.channel = channel
         on = true; stay = false; trouble = null
+        credits = false; skipped = false; waited = 0.0; offer = ""; skips = null; looking = false; mark = null; held = null; over = false; dozed = null
+        // Started by hand: a timer that already ran out, or was for the end of the last one, is forgotten.
+        if (!itself && (sleepEnd || (sleep ?: Long.MAX_VALUE) <= System.currentTimeMillis())) sleepFor(null)
         m.later {
             try {
-                val n = Engine.ask("tvPlaying", "id" to id.ifEmpty { null }, "key" to key, "channel" to channel) as JSONObject
+                val n = Engine.ask("tvPlaying", "id" to id.ifEmpty { null }, "key" to key, "channel" to channel, "at" to at, "byItself" to itself) as JSONObject
+                likes = Engine.ask("tvSettings") as JSONObject
                 val s = Engine.ask("stream", "key" to key) as JSONObject
                 val set = Engine.ask("settings") as JSONObject
                 if (mine != turn) return@later
                 speed = set.num("speed")?.toFloat() ?: 1f
                 now = n
+                dozed = n.obj("dozed")
                 known = n.all("subtitles").map { it.str("key") to it.str("language").ifEmpty { "Subtitles" } } + s.all("subtitles").filter { x -> x.yes("fits") && n.all("subtitles").none { it.str("key") == x.str("key") } }.map { it.str("key") to it.str("name") }
-                deck = Deck(app, s.str("url"), n.str("name"), listOf(n.str("line"), n.str("channel")).filter { it != "" }.joinToString(" · "), if (start) 0.0 else n.num("from") ?: 0.0, speed, ::ended)
+                deck = Deck(app, s.str("url"), n.str("name"), listOf(n.str("line"), n.str("channel")).filter { it != "" }.joinToString(" · "), if (start && at == null) 0.0 else n.num("from") ?: 0.0, speed, ::ended)
                 tick(mine)
                 known.firstOrNull()?.let { read(it.first) }
             } catch (e: Engine.Problem) {
@@ -166,6 +194,7 @@ class Film(private val app: Application, private val m: Model) {
                 delay(250)
                 val d = deck ?: break
                 d.look()
+                moment(d)
                 if (d.on && !d.filling) { watched += .25; if (++n % 20 == 0) place(d.at, d.long, false) }
             }
         }
@@ -177,7 +206,7 @@ class Film(private val app: Application, private val m: Model) {
         val (key, seconds) = key to if (watched >= (if (done) 1 else 60)) watched.toLong() else 0L
         if (seconds > 0) watched = 0.0
         // Not of this screen, which may be on its way out.
-        CoroutineScope(Dispatchers.IO).launch {
+        saved = CoroutineScope(Dispatchers.IO).launch {
             runCatching { Engine.now("tvPosition", "key" to key, "at" to at, "of" to of, "done" to done) }
             if (seconds > 0) runCatching { Engine.now("tvWatched", "id" to id, "key" to key, "seconds" to seconds) }
         }
@@ -195,9 +224,123 @@ class Film(private val app: Application, private val m: Model) {
         // At its very end, wherever the player says it is.
         deck?.let { place(it.long, it.long, true); it.close() }
         deck = null
-        if (now.obj("next") != null && !stay) next() else close()
+        val next = now.obj("next") != null && !stay
+        when {
+            sleepEnd -> { sleepEnd = false; hold(true) }
+            next && (likes.yes("autoplay") || channel != null) -> nextByItself()
+            // Without playing on by itself, the next one stays on offer.
+            next -> over = true
+            else -> close()
+        }
     }
-    fun next() { now.obj("next")?.let { open(it.str("id"), it.str("play"), channel != null, channel) } }
+    /** The next episode, or what's offered in its place. */
+    fun next(itself: Boolean = false) {
+        val next = now.obj("next")
+        val n = next ?: now.obj("like") ?: return
+        m.later {
+            if (!itself) runCatching { Engine.ask("tvDozed", "back" to false) }
+            open(n.str("id"), n.str("play"), next != null, channel, null, itself)
+        }
+    }
+    private fun nextByItself() {
+        val mine = turn
+        waited = 0.0
+        m.later {
+            val still = runCatching { Engine.ask("tvStill", "stopped" to false) as JSONObject }.getOrNull()
+            if (mine != turn) return@later
+            if (still.yes("ask")) hold(false, still) else next(true)
+        }
+    }
+    /** Someone's there. */
+    fun here() {
+        val n = now ?: return
+        val at = deck?.at ?: 0.0
+        m.later { runCatching { Engine.ask("tvAwake", "id" to n.str("id"), "key" to key, "at" to at, "channel" to channel) } }
+    }
+    fun sleepFor(minutes: Int?) { sleep = minutes?.let { System.currentTimeMillis() + it * 60_000L }; sleepEnd = false }
+    fun sleepAtEnd() { sleep = null; sleepEnd = true }
+
+    /** Skip intro, Skip credits, the next one or something like it, or the way back: whatever goes with where it is. */
+    private fun moment(d: Deck) {
+        val n = now ?: return
+        if (d.long <= 0 || held != null || d.trouble != null) return
+        sleep?.let { if (it <= System.currentTimeMillis()) { sleep = null; return hold(false) } }
+        if (!looking) { looking = true; look(d.long) }
+        fun during(k: String) = skips.obj(k)?.let { d.at >= (it.num("from") ?: 0.0) && d.at < (it.num("to") ?: 0.0) - 1 } == true
+        val next = n.obj("next") != null
+        val from = skips?.num(if (credits) "last" else "offer") ?: d.long
+        val what = when {
+            dozed != null -> "dozed"
+            d.long > 60 && d.at >= from && !stay && (next || n.obj("like") != null) -> "next"
+            during("intro") -> "intro"
+            during("credits") && !credits -> "credits"
+            else -> ""
+        }
+        if (what == "intro" && likes.yes("autoSkip") && !skipped && d.on && d.at - (skips.obj("intro")?.num("from") ?: 0.0) < 3) {
+            skipped = true
+            d.jump(skips.obj("intro")?.num("to") ?: d.at)
+            m.said = "Skipped the intro"; return
+        }
+        if (what != offer) { offer = what; waited = 0.0 }
+        if (what != "next") return
+        if (next && !sleepEnd && (likes.yes("autoplay") || channel != null)) {
+            if (d.on && !d.filling) waited += .25
+            count = "Next in ${kotlin.math.ceil(maxOf(0.0, WAIT - waited)).toInt()}"
+            if (waited >= WAIT) nextByItself()
+        } else count = if (next) "Up next" else "Watch next"
+    }
+    val inCredits get() = skips.obj("credits")?.let { (deck?.at ?: 0.0) >= (it.num("from") ?: 0.0) } == true
+    private fun look(long: Double) {
+        val mine = turn
+        val n = now ?: return
+        m.later { val a = runCatching { Engine.ask("tvSkips", "id" to n.str("id"), "key" to key, "of" to long) as JSONObject }.getOrNull(); if (mine == turn) skips = a }
+    }
+    fun skip() {
+        val d = deck ?: return
+        val w = skips.obj(offer) ?: return
+        if (offer != "credits" || !w.yes("end")) { w.num("to")?.let(d::jump); return }
+        // Nothing after them: it's watched.
+        place(d.long, d.long, true)
+        d.close()
+        deck = null
+        if (now.obj("next") != null) next() else close()
+    }
+    fun undoze() {
+        val to = dozed ?: return
+        leave()
+        held = null
+        m.later {
+            // Its own place first, then what played meanwhile is unwatched again.
+            saved?.join()
+            runCatching { Engine.ask("tvDozed", "back" to true) }
+            open(to.str("id"), to.str("key"), false, to.str("channel").ifEmpty { null }, to.num("at"))
+        }
+    }
+    fun awake() {
+        dozed = null
+        if (held != null) { held = null; deck?.player?.play() }
+        m.later { runCatching { Engine.ask("tvDozed", "back" to false) } }
+    }
+    /** It stops: the sleep timer ran out, or was for the end of this one ([end]), or a few played in a row ([still]). */
+    fun hold(end: Boolean, still: JSONObject? = null) {
+        val n = now ?: return
+        pause()
+        offer = ""
+        val ask = still != null
+        val next = n.obj("next")
+        held = Held(
+            if (ask) "Are you still watching ${if (channel != null) n.str("channel") else n.str("name")}?" else if (!end) "Paused by the sleep timer" else if (n.yes("show")) "Stopped at the end of the episode" else "Stopped at the end",
+            if (ask) "Next: ${next.str("sub")}" else if (channel != null) "Good night." else "Good night. Your place is saved.",
+            if (ask) "Continue watching" else if (!end) "Keep watching" else if (next != null) "Play next episode" else "", ask,
+        ) { if (ask || end) next() else awake() }
+        val mine = turn
+        dozed = still.obj("dozed")
+        if (still == null) m.later { val a = runCatching { Engine.ask("tvStill", "stopped" to true) as JSONObject }.getOrNull(); if (mine == turn) dozed = a.obj("dozed") }
+    }
+    /** Marked by hand: kept with the video, for every device. */
+    fun marked(call: String, words: String, vararg fields: Pair<String, Any?>) = m.later {
+        if (m.guarded { Engine.ask(call, "key" to key, *fields) }) { mark = null; looking = false; m.said = words }
+    }
     fun fast(r: Float) { speed = r; deck?.player?.setPlaybackSpeed(r); m.later { runCatching { Engine.ask("settings", "set" to JSONObject().put("speed", r.toDouble())) } } }
     fun read(which: String) {
         using = which; lines = emptyList()
@@ -211,8 +354,11 @@ class Film(private val app: Application, private val m: Model) {
     }
 }
 
-/** How long before the end the next episode is offered. */
-private const val SOON = 20
+/** What it says when it stopped by itself, and what goes on from there. */
+class Held(val title: String, val about: String, val go: String, val asks: Boolean, val on: () -> Unit)
+
+/** The next one starts by itself after this many seconds on offer. */
+private const val WAIT = 10.0
 
 @Composable
 fun FilmView(f: Film, tiny: Boolean) {
@@ -226,7 +372,7 @@ fun FilmView(f: Film, tiny: Boolean) {
     var used by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf("") }
     val (space, line, upNext) = remember { listOf(FocusRequester(), FocusRequester(), FocusRequester()) }
-    BackHandler { if (bars && s.narrow.not() && d?.on == true && f.trouble == null && view.isInTouchMode.not()) bars = false else f.close() }
+    BackHandler { f.here(); if (f.held == null && bars && s.narrow.not() && d?.on == true && f.trouble == null && view.isInTouchMode.not()) bars = false else f.close() }
     DisposableEffect(Unit) {
         val bar = screen?.window?.let { WindowCompat.getInsetsController(it, view) }
         bar?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -236,12 +382,15 @@ fun FilmView(f: Film, tiny: Boolean) {
     }
     DisposableEffect(d?.on) { view.keepScreenOn = d?.on == true; onDispose { view.keepScreenOn = false } }
     LaunchedEffect(bars, used, d?.on, d?.filling, menu, trouble) { if (bars && d?.on == true && !d.filling && menu == "" && trouble == null) { delay(3500); bars = false } }
-    val soon = d != null && f.now.obj("next") != null && d.long > 60 && d.long - d.at < SOON && !f.stay && !tiny
+    val soon = f.offer != "" && !tiny && f.held == null
+    val card = soon && (f.offer == "next" || f.offer == "dozed")
     // The remote is at the line with the position, or at nothing while the bars are away.
-    LaunchedEffect(bars, soon, d != null) { delay(50); runCatching { (if (soon) upNext else if (bars && d != null) line else space).requestFocus() } }
+    LaunchedEffect(bars, f.offer, d != null, f.held) { if (f.held == null) delay(50); runCatching { (if (soon || f.held != null) upNext else if (bars && d != null) line else space).requestFocus() } }
 
     fun key(e: KeyEvent): Boolean {
         val down = e.action == KeyEvent.ACTION_DOWN
+        if (down && e.repeatCount == 0) f.here()
+        if (f.held != null) return false
         val does: (() -> Unit) = when (e.keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> ({ if (e.repeatCount == 0 && !(e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY && d?.on == true) && !(e.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE && d?.on == false)) d?.toggle() })
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> ({ d?.jump(d.at + 30) })
@@ -250,7 +399,9 @@ fun FilmView(f: Film, tiny: Boolean) {
             KeyEvent.KEYCODE_MEDIA_STOP -> ({ f.close() })
             else -> {
                 if (down) used++
-                if (bars || soon) return false
+                if (bars || card) return false
+                // OK is for the button that's offered; left and right still go through the film.
+                if (soon && (e.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || e.keyCode == KeyEvent.KEYCODE_ENTER)) return false
                 when (e.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> ({ d?.jump(d.at - 10) })
                     KeyEvent.KEYCODE_DPAD_RIGHT -> ({ d?.jump(d.at + 10) })
@@ -266,7 +417,8 @@ fun FilmView(f: Film, tiny: Boolean) {
 
     Box(
         Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent { key(it.nativeKeyEvent) }.focusRequester(space).focusable().pointerInput(d) {
-            detectTapGestures(onTap = { bars = !bars; used++ }, onDoubleTap = { p ->
+            detectTapGestures(onTap = { f.here(); bars = !bars; used++ }, onDoubleTap = { p ->
+                f.here()
                 val by = when { p.x < size.width * .4f -> -10; p.x > size.width * .6f -> 10; else -> 0 }
                 if (by == 0) { d?.toggle(); bars = true } else d?.jump(d.at + by)
                 used++
@@ -275,13 +427,13 @@ fun FilmView(f: Film, tiny: Boolean) {
         Alignment.Center,
     ) {
         if (d != null) key(d) { AndroidView(::SurfaceView, Modifier.aspectRatio(d.shape.coerceIn(.2f, 5f)), onRelease = { d.player.clearVideoSurfaceView(it) }) { d.player.setVideoSurfaceView(it) } }
-        val shown = bars && !tiny
+        val shown = bars && !tiny && f.held == null
         val said = if (d == null) "" else f.lines.filter { d.at >= it.from && d.at < it.to }.joinToString("\n") { it.text }
         if (said != "") Text(
             said, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp).padding(bottom = if (shown) 128.dp else if (tiny) 4.dp else 32.dp), Color.White, if (tiny) 10.sp else 24.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             lineHeight = if (tiny) 12.sp else 31.sp, style = TextStyle(shadow = Shadow(Color.Black, blurRadius = 8f)),
         )
-        if (trouble == null && (d == null || d.filling)) CircularProgressIndicator(color = Color.White)
+        if (trouble == null && !f.over && f.held == null && (d == null || d.filling)) CircularProgressIndicator(color = Color.White)
         trouble?.let { Text(it, Modifier.widthIn(max = 460.dp).padding(24.dp), Color.White, 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
         if (tiny) return@Box
 
@@ -302,6 +454,11 @@ fun FilmView(f: Film, tiny: Boolean) {
                             Text(if (d.silent) "This device can't play this video's sound." else "", Modifier.weight(1f), Dim, 12.sp, textAlign = TextAlign.Center)
                             Pick("sound", d.sounds.size > 1, menu, { menu = it }, "Sound", d.sounds)
                             Pick("subs", f.known.isNotEmpty(), menu, { menu = it }, "Subtitles", (listOf("" to "Off") + f.known).map { (k, w) -> Triple(w, k == f.using) { f.read(k) } })
+                            if (f.sleep != null || f.sleepEnd) Words(if (f.sleepEnd) "At the end" else "${((f.sleep!! - System.currentTimeMillis()).coerceAtLeast(0) + 59_999) / 60_000} min", 12.sp, FontWeight.Bold)
+                            Pick("moon", true, menu, { menu = it }, "Sleep timer", listOf(Triple("Off", f.sleep == null && !f.sleepEnd) { f.sleepFor(null) })
+                                + listOf(15, 30, 45, 60, 90).map { n -> Triple(if (n < 60) "$n minutes" else if (n == 60) "1 hour" else "1 hour ${n - 60} minutes", false) { f.sleepFor(n) } }
+                                + Triple(if (f.now.yes("show")) "End of episode" else "End of movie", f.sleepEnd) { f.sleepAtEnd() })
+                            Pick("skip", f.skips != null, menu, { menu = it }, "Intro and credits", marks(f, d))
                             Box {
                                 Chip("speed", speedWords(f.speed)) { menu = "speed" }
                                 Choices(menu == "speed", { menu = "" }, speeds.map { r -> Triple(speedWords(r), r == f.speed) { f.fast(r) } })
@@ -311,20 +468,72 @@ fun FilmView(f: Film, tiny: Boolean) {
                 }
             }
             AnimatedVisibility(soon, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = if (shown) 140.dp else 28.dp), enter = fadeIn() + slideInHorizontally { it / 3 }, exit = fadeOut()) {
-                val n = f.now.obj("next") ?: return@AnimatedVisibility
+                // It keeps saying what it said while it goes away.
+                val what = remember { mutableStateOf(f.offer) }.also { if (soon) it.value = f.offer }.value
+                val first = Modifier.focusRequester(upNext)
+                if (what == "intro" || what == "credits") { Box(first) { Worded("skip this", "skip", if (what == "intro") "Skip intro" else "Skip credits", true) { f.here(); f.skip() } }; return@AnimatedVisibility }
+                if (what == "dozed") {
+                    Column(Modifier.background(Paper.copy(alpha = .96f), RoundedCornerShape(18.dp)).padding(18.dp).widthIn(max = 380.dp), Arrangement.spacedBy(8.dp)) {
+                        Words("Did you doze off?", 18.sp, FontWeight.ExtraBold)
+                        Text("You last pressed a button at ${f.dozed.str("text")}.", color = Dim, fontSize = 13.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(first) { Worded("back there", null, "Go back there", true) { f.undoze() } }
+                            Worded("not", null, "Not now") { f.awake() }
+                        }
+                    }
+                    return@AnimatedVisibility
+                }
+                val next = f.now.obj("next")
+                val n = next ?: f.now.obj("like") ?: return@AnimatedVisibility
                 Row(Modifier.background(Paper.copy(alpha = .96f), RoundedCornerShape(18.dp)).padding(12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     Face(n, 190.dp, false, Modifier.width(190.dp).clip(RoundedCornerShape(14.dp)))
-                    Column(Modifier.widthIn(max = 230.dp)) {
-                        Words("Up next", 13.sp, FontWeight.ExtraBold, Color(0xFFD9C7FF))
-                        Words(n.str("sub"), 15.sp, FontWeight.SemiBold, lines = 2, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+                    Column(Modifier.widthIn(max = 260.dp)) {
+                        Words(f.count, 13.sp, FontWeight.ExtraBold, Color(0xFFD9C7FF))
+                        Words(n.str(if (next != null) "sub" else "name"), 15.sp, FontWeight.SemiBold, lines = 2, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.focusRequester(upNext)) { Worded("now", null, "Play now", true) { f.next() } }
-                            Worded("not", null, "Not now") { f.stay = true }
+                            Box(first) { Worded("now", null, "Play now", true) { f.here(); f.next() } }
+                            if (f.inCredits && !f.over) Worded("not", null, "Watch credits") { f.here(); f.credits = true } else Worded("not", null, if (f.over) "Close" else "Not now") { f.here(); if (f.over) f.close() else f.stay = true }
                         }
                     }
                 }
             }
+            f.words?.let {
+                LaunchedEffect(it) { delay(4000); f.words = null }
+                Snackbar(Modifier.align(Alignment.TopCenter).padding(16.dp).widthIn(max = 480.dp)) { Text(it) }
+            }
+            f.held?.let { h ->
+                Column(Modifier.matchParentSize().background(Color.Black.copy(alpha = .92f)).pointerInput(Unit) { detectTapGestures {} }.padding(32.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                    if (!h.asks) Icon(painterResource(R.drawable.ic_moon), null, Modifier.size(48.dp), Color.White)
+                    Text(h.title, color = Color.White, fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+                    Text(h.about, color = Dim, fontSize = 15.sp, textAlign = TextAlign.Center)
+                    f.dozed?.let { Text("Dozed off? You last pressed a button at ${it.str("text")}.", color = Dim, fontSize = 15.sp, textAlign = TextAlign.Center) }
+                    Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) {
+                        if (h.go != "") Box(Modifier.focusRequester(upNext)) { Worded("go on", null, h.go, true) { f.here(); h.on() } }
+                        if (f.dozed != null) Worded("back there", null, "Go back there") { f.undoze() }
+                        Box(if (h.go == "") Modifier.focusRequester(upNext) else Modifier) { Worded("done", null, if (h.asks) "I'm done" else "Close") { f.close() } }
+                    }
+                }
+            }
         }
+    }
+}
+/** What's known about its intro and credits, and marking them by hand. */
+private fun marks(f: Film, d: Deck): List<Triple<String, Boolean, () -> Unit>> = buildList {
+    val s = f.skips
+    fun line(words: String, act: () -> Unit = {}) = add(Triple(words, false, act))
+    fun said(k: String, name: String) = line(s.obj(k)?.let { "$name: ${clock(it.num("from") ?: 0.0)}–${clock(it.num("to") ?: 0.0)} · ${it.str("how")}" } ?: "$name: not found yet")
+    if (f.now.yes("show")) {
+        said("intro", "Intro")
+        if (s.yes("canMark")) {
+            line("Intro starts here") { f.mark = kotlin.math.floor(d.at) }
+            f.mark?.let { from -> line("Intro ends here (from ${clock(from)})") { f.marked("tvMarkIntro", "Intro marked. “Skip intro” now shows in every episode", "from" to from, "to" to d.at) } }
+            if (s.yes("myIntro")) line("Remove this intro mark") { f.marked("tvMarkIntro", "Intro mark removed") }
+        }
+    }
+    said("credits", "Credits")
+    if (s.yes("canMark")) {
+        if (d.long > d.at + 5) line("Credits start here") { f.marked("tvMarkCredits", "Credits marked", "last" to d.long - d.at) }
+        if (s.yes("myCredits")) line("Remove this credits mark") { f.marked("tvMarkCredits", "Credits mark removed") }
     }
 }
 @Composable

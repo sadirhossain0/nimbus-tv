@@ -82,6 +82,11 @@ pub struct Tv {
     pub playing: AtomicBool,
     /// What was last played on a channel: that leaves the person's own place in the show alone.
     pub on_channel: Mutex<std::collections::HashSet<String>>,
+    /// Where the credits that run to the end of a video start: leaving it there, it's watched.
+    pub ends: Mutex<Option<(String, f64)>>,
+    /// Videos whose intro was worked out, or couldn't be, and when.
+    pub tried: Mutex<HashMap<String, i64>>,
+    pub watching: Mutex<crate::watching::Watching>,
     closed: AtomicBool,
     /// Answers and pictures from elsewhere.
     told: [std::path::PathBuf; 2],
@@ -106,7 +111,7 @@ impl Tv {
         Arc::new(Tv {
             #[cfg(feature = "demo")]
             demo,
-            kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
+            kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), ends: Mutex::default(), tried: Mutex::default(), watching: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
     }
     /// What goes on by itself while the app is open.
     pub fn begin(self: &Arc<Self>) {
@@ -119,6 +124,7 @@ impl Tv {
             }
             if !me.playing.load(Relaxed) {
                 me.file_next();
+                me.find_skips();
             }
         });
     }
@@ -344,6 +350,7 @@ impl Tv {
     /// While a video plays, its place is only kept on the device; leaving it (`done`) puts it on the screens and on its way to
     /// Telegram.
     pub fn position(self: &Arc<Self>, key: &str, at: f64, of: f64, done: bool) {
+        let at = if lock(&self.ends).as_ref().is_some_and(|e| e.0 == key && at >= e.1) { of } else { at };
         let p = Progress { t: (at.max(0.0) * 10.0).round() / 10.0, d: (of.max(0.0) * 10.0).round() / 10.0, at: now() };
         self.keep([(key.to_string(), p)], done);
         if done {
@@ -502,12 +509,17 @@ impl Tv {
         json!({
             "layout": self.layout(), "autoSort": self.on("auto-sort", true), "tmdb": !self.on("tmdb-off", false), "tmdbKey": !self.text("tmdb-key").is_empty(), "tmdbBuiltIn": built_in().is_some(),
             "tmdbStatus": self.tmdb.known().status,
+            "autoplay": self.on("autoplay", true), "askStill": self.on("still-watching", true), "autoSkip": self.on("auto-skip", false), "findSkips": self.on("find-skips", true), "skipsFound": self.skips_found(),
         })
     }
     pub fn set(&self, what: &str, v: &Value) -> Res<()> {
         let name = match what {
             "layout" => "layout",
             "autoSort" => "auto-sort",
+            "autoplay" => "autoplay",
+            "askStill" => "still-watching",
+            "autoSkip" => "auto-skip",
+            "findSkips" => "find-skips",
             "tmdb" => "tmdb-off",
             "tmdbKey" => "tmdb-key",
             _ => return Err("There's no such setting.".into()),

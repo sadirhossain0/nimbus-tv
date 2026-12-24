@@ -472,6 +472,13 @@ public sealed partial class Parts(MainWindow ui)
             return new() { Background = Solid("#12FFFFFF"), CornerRadius = new(12), Padding = new(16, 12, 16, 12), Margin = new(0, 0, 0, 6), Child = new DockPanel { Children = { act, Column(Text(title, 15, FontWeights.SemiBold), Text(about, 13, color: Dim, lines: 0)) } } };
         }
         void Set(string k, JsonNode v) => ui.Act("tvSettings", new { set = new JsonObject { [k] = v } });
+        Border Switch(string k, string title, string about)
+        {
+            var c = new CheckBox { IsChecked = a.Is(k), MinWidth = 0 };
+            System.Windows.Automation.AutomationProperties.SetName(c, title);
+            c.Click += (_, _) => Set(k, c.IsChecked == true);
+            return Line(title, about, c);
+        }
         all.Children.Add(Text("Appearance", 14, FontWeights.Bold, Dim).At(0, 12, 0, 8));
         var pick = new ComboBox { MinWidth = 160, ItemsSource = Layouts.Select(l => l.Words).ToList(), SelectedIndex = Math.Max(0, Array.FindIndex(Layouts, l => l.Id == a.Str("layout"))) };
         System.Windows.Automation.AutomationProperties.SetName(pick, "Home");
@@ -479,18 +486,22 @@ public sealed partial class Parts(MainWindow ui)
         all.Children.Add(Line("Home", "How Home looks on this computer", pick));
         all.Children.Add(Text("Library", 14, FontWeights.Bold, Dim).At(0, 16, 0, 8));
         foreach (var (k, title, about) in new[] { ("autoSort", "Sort downloads by themselves", "Into Movies, TV Series and Anime, when the name says clearly what they are"), ("tmdb", "Movie and show info", "Posters, stories and ratings from TMDB") })
-        {
-            var c = new CheckBox { IsChecked = a.Is(k), MinWidth = 0 };
-            System.Windows.Automation.AutomationProperties.SetName(c, title);
-            c.Click += (_, _) => Set(k, c.IsChecked == true);
-            all.Children.Add(Line(title, about, c));
-        }
+            all.Children.Add(Switch(k, title, about));
         all.Children.Add(Leads("Sort downloads", "What's waiting, and what was sorted by itself", "tvSort"));
         all.Children.Add(Leads("Channels", "A few shows that play non-stop, in random order", "tvChannels"));
         all.Children.Add(Key(a));
         all.Children.Add(Text("Watching", 14, FontWeights.Bold, Dim).At(0, 16, 0, 8));
         all.Children.Add(Leads("Profiles", "Names, pictures, kids and PINs", "tvProfiles"));
         all.Children.Add(Leads("Your year", "How long you watched, month by month, and what you watched most", "tvTime"));
+        all.Children.Add(Text("Playing", 14, FontWeights.Bold, Dim).At(0, 16, 0, 4));
+        all.Children.Add(Text(a.Str("skipsFound"), 13, color: Dim, lines: 0).At(0, 0, 0, 8));
+        foreach (var (k, title, about) in new[]
+        {
+            ("autoplay", "Play the next episode by itself", "Ten seconds after the credits start, or near the end"),
+            ("askStill", "Ask “Are you still watching?”", "After three episodes in a row with no button pressed"),
+            ("autoSkip", "Skip intros without asking", "Once in every episode; go back to watch it"),
+            ("findSkips", "Look for intros and credits", "In the next few episodes of what you're watching, while nothing plays. Their start and end are read from Telegram once"),
+        }) all.Children.Add(Switch(k, title, about));
         return all;
     }
 }

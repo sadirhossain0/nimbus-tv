@@ -249,6 +249,12 @@ private struct SettingsView: View {
             Picker("Home", selection: Binding(get: { model.settings.str("layout") }, set: { model.set("layout", $0) })) { Text("Top 10").tag("top10"); Text("Billboard").tag("billboard"); Text("Sidebar").tag("sidebar"); Text("Category pills").tag("pills") }
             line("autoSort", "Sort downloads by themselves", "Into Movies, TV Series and Anime, when the name says clearly what they are")
             line("tmdb", "Movie and show info", "Posters, stories and ratings from TMDB")
+            Section {
+                line("autoplay", "Play the next episode by itself", "Ten seconds after the credits start, or near the end")
+                line("askStill", "Ask “Are you still watching?”", "After three episodes in a row with no button pressed")
+                line("autoSkip", "Skip intros without asking", "Once in every episode; go back to watch it")
+                line("findSkips", "Look for intros and credits", "In the next few episodes of what you're watching, while nothing plays. Their start and end are read from Telegram once")
+            } header: { Text("Playing") } footer: { Text(model.settings.str("skipsFound")) }
             KeyRow(model: model)
         }
         .formStyle(.grouped).frame(width: 480)

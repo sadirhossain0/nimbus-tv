@@ -445,4 +445,12 @@ private fun Settings(m: Model, a: JSONObject) = Column(Modifier.padding(LocalSiz
     Words("Watching", 14.sp, FontWeight.Bold, Dim, modifier = Modifier.padding(top = 12.dp))
     leads("tvProfiles", "Profiles", "Names, pictures, kids and PINs")
     leads("tvTime", "Your year", "How long you watched, month by month, and what you watched most")
+    Words("Playing", 14.sp, FontWeight.Bold, Dim, modifier = Modifier.padding(top = 12.dp))
+    if (a.str("skipsFound") != "") Text(a.str("skipsFound"), color = Dim, fontSize = 13.sp)
+    listOf(
+        Triple("autoplay", "Play the next episode by itself", "Ten seconds after the credits start, or near the end"),
+        Triple("askStill", "Ask “Are you still watching?”", "After three episodes in a row with no button pressed"),
+        Triple("autoSkip", "Skip intros without asking", "Once in every episode; go back to watch it"),
+        Triple("findSkips", "Look for intros and credits", "In the next few episodes of what you're watching, while nothing plays. Their start and end are read from Telegram once"),
+    ).forEach { (k, title, about) -> line(k, title, about, { set(k, !a.yes(k)) }) { Switch(a.yes(k), null) } }
 }

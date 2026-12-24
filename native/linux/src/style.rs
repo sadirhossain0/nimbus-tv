@@ -88,6 +88,7 @@ preferencesgroup .subtitle, preferencesgroup .description { font-size: 13px; }
 .film .round { background: none; } .film .round:hover { background: rgba(255,255,255,.16); }
 .film scale > trough { min-height: 5px; background: rgba(255,255,255,.28); } .film scale > trough > highlight { background: linear-gradient(90deg, #8b5cff, #ff4d7d); }
 .subtitles { font-size: 27px; font-weight: 600; text-shadow: 0 0 5px #000, 0 2px 3px #000; }
+.skip { background: rgba(20,18,28,.86); color: #fff; border: 2px solid rgba(255,255,255,.8); border-radius: 10px; padding: 10px 20px; font-size: 17px; font-weight: 800; } .skip:hover, .skip:focus-visible { background: #fff; color: #000; outline: none; } .film-hold { background: rgba(0,0,0,.92); padding: 32px; } .hold-title { font-size: 28px; font-weight: 800; }
 .upnext { background: rgba(23,21,31,.96); border-radius: 18px; padding: 12px; border: 1px solid rgba(255,255,255,.12); }
 "#;
 

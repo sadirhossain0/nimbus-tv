@@ -709,6 +709,19 @@ impl Ui {
         let you = adw::PreferencesGroup::builder().title("Watching").build();
         for (title, about, to) in [("Profiles", "Names, pictures, kids and PINs", "tvProfiles"), ("Your year", "How long you watched, month by month, and what you watched most", "tvTime")] { you.add(&self.leads(title, about, to)) }
         all.append(&you);
+        let play = adw::PreferencesGroup::builder().title("Playing").description(text(a, "skipsFound").as_str()).build();
+        for (k, title, about) in [
+            ("autoplay", "Play the next episode by itself", "Ten seconds after the credits start, or near the end"),
+            ("askStill", "Ask “Are you still watching?”", "After three episodes in a row with no button pressed"),
+            ("autoSkip", "Skip intros without asking", "Once in every episode; go back to watch it"),
+            ("findSkips", "Look for intros and credits", "In the next few episodes of what you're watching, while nothing plays. Their start and end are read from Telegram once"),
+        ] {
+            let r = adw::SwitchRow::builder().title(title).subtitle(about).active(a[k] == true).build();
+            let me = Rc::downgrade(self);
+            r.connect_active_notify(move |r| if let Some(ui) = me.upgrade() { ui.act(json!({ "call": "tvSettings", "set": { k: r.is_active() } }), |_| ()) });
+            play.add(&r);
+        }
+        all.append(&play);
         let key = adw::PreferencesGroup::builder().title("TMDB key").description(match (a["tmdbStatus"].as_str(), a["tmdbKey"] == true, a["tmdbBuiltIn"] == true) {
             (Some("badKey"), _, _) => "TMDB doesn't accept this key.",
             (_, true, _) => "Your own key is used.",

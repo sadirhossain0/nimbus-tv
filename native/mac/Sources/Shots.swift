@@ -139,6 +139,25 @@ enum Shots {
         await shot("44-on-air", after: 1.5)
         model.film.close()
         await until("the channel doesn't close") { !model.film.on }
+        // The intro is skipped, the next one is on offer and starts by itself, and the sleep timer stops it.
+        let trip = Told(try? await Engine.ask("tvTitle", ["id": "series:s:northbound"]))?.list("episodes").first?.str("key") ?? ""
+        model.film.open("series:s:northbound", trip, start: true)
+        await until("the episode doesn't play", 600) { model.film.deck?.ready == true && (model.film.deck?.long ?? 0) > 0 }
+        model.film.deck?.jump(20)
+        await until("there's no Skip Intro") { model.film.offer == "intro" }
+        await shot("44a-skip-intro", after: 0.5)
+        model.film.skip()
+        await until("the intro isn't skipped") { (model.film.deck?.at ?? 0) >= 59 }
+        let one = model.film.deck
+        one?.jump(425)
+        await until("the next one isn't on offer") { model.film.offer == "next" }
+        await shot("44b-next", after: 0.5)
+        await until("the next one doesn't start by itself", 900) { model.film.deck !== one && model.film.deck?.ready == true }
+        model.film.hold(end: false)
+        need(model.film.held != nil, "it doesn't stop")
+        await shot("44c-asleep", after: 0.5)
+        model.film.close()
+        await until("the episode doesn't close") { !model.film.on }
         model.visit("tvTime")
         await until("there's no year") { (model.here?.answer?.list("months").count ?? 0) == 12 }
         await shot("45-year", after: 1.5)

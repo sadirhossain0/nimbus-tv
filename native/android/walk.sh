@@ -73,8 +73,11 @@ else
   tap "Glass Harbor"; see "Add to My List"; shot 11-title 2
   tap "Add to My List"; see "Take off My List"; tap "Resume|"; see "Back 10 seconds"; shot 12-film 3
   sleep 6; key BACK; see "Start over"; shot 13-back
-  tap "Shows|"; see "TV Series"; tap "Harbor Lights"; see "Season"; shot 14-show 2
+  tap "Shows|"; see "TV Series"; tap "Harbor Lights"; see "Up next"; shot 14-show 2
   adb shell input swipe 150 500 150 150 500; shot 15-episodes 2
+  # An intro is skipped, and the sleep timer is on.
+  key BACK; see "TV Series"; tap "Northbound"; tap "Play|"; tap "On 10 seconds"; tap "On 10 seconds"; see "Skip intro"; shot 26-skip-intro; tap "Skip intro"; sleep 1; adb shell input tap 300 150
+  tap "Sleep timer"; see "End of episode"; shot 27-sleep; tap "End of episode"; see "At the end"; key BACK; see "Up next"
   tap "Settings|"; see "Appearance"; shot 16-settings
   # A download is sorted, a channel made and played, the year looked at, and a profile changed.
   down "Sort downloads|"; see "Waiting for a look"; shot 17-sort 2; down "File it in Movies"; adb shell input swipe 150 200 150 500 400; see "Filed 1 of 1"; shot 18-sorted; key BACK

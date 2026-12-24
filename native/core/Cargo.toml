@@ -16,6 +16,7 @@ demo = ["nimbus-core/demo"]
 jni = ["dep:jni"]
 
 [dependencies]
+base64 = "0.22"
 nimbus-core = { path = "../../nimbus/native/core" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 jni = { version = "0.21", default-features = false, optional = true }

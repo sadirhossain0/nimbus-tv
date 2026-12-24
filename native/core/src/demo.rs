@@ -178,7 +178,10 @@ fn library() -> Vec<Made> {
     ];
     let show = |out: &mut Vec<Made>, root: &str, name: &str, s: i64, eps: std::ops::RangeInclusive<i64>, seen: i64| {
         for e in eps {
-            out.push(file(&format!("{root}/{name}/Season {s}"), &format!("{} S{s:02}E{e:02} 1080p WEB-DL.mp4", name.replace(" & ", " and ")), if e <= seen { left(LONG, 100 - e) } else { json!({}) }));
+            let mut more = if e <= seen { left(LONG, 100 - e) } else { json!({}) };
+            // Its intro and credits were found.
+            if name == "Northbound" { more["md"] = json!({ "sk": { "v": 1, "n": 3, "i": [15, 60], "ib": "ep", "c": [420, 480], "cb": "ep" } }) }
+            out.push(file(&format!("{root}/{name}/Season {s}"), &format!("{} S{s:02}E{e:02} 1080p WEB-DL.mp4", name.replace(" & ", " and ")), more));
         }
     };
     show(&mut out, "/TV Series", "Northbound", 1, 1..=4, 0);

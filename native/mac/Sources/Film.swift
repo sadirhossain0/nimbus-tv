@@ -99,19 +99,44 @@ final class Film: ObservableObject {
     @Published private(set) var speed: Float = 1
     /// "Not now" for the next episode.
     @Published var stay = false
+    /// "Watch credits".
+    @Published var credits = false
+    /// What goes with this moment, in the corner: "intro", "credits", "next", "dozed" or nothing.
+    @Published private(set) var offer = ""
+    @Published private(set) var count = ""
+    /// What tvSkips says about it, once its length is known.
+    @Published private(set) var skips: Told?
+    /// For someone who dozed off: where they last pressed a button.
+    @Published private(set) var dozed: Told?
+    /// It stopped by itself, and asks.
+    @Published private(set) var held: Held?
+    /// When it stops by itself, or at the end of this one. Goes on from one video to the next.
+    @Published private(set) var sleep: Date?
+    @Published private(set) var sleepEnd = false
+    /// Where the intro being marked starts.
+    @Published var mark: Double?
+    /// It's over, and only the offer of the next one is left.
+    @Published private(set) var over = false
+    private var likes = Told(), done = false, skipped = false, waited = 0.0
+    /// The next one starts by itself after this many seconds on offer.
+    private let wait = 10.0
     weak var model: Model?
     /// The channel it's on, which also says what comes next.
     private var channel: String?
     private var key = "", turn = 0, converted = false, began = Date(), watched = 0.0
 
     /// - start: from the beginning, also when they were further.
-    func open(_ id: String, _ key: String, start: Bool, channel: String? = nil) {
+    func open(_ id: String, _ key: String, start: Bool, channel: String? = nil, at: Double? = nil, itself: Bool = false) {
         Task {
             await leave()
+            (credits, skipped, waited, offer, skips, mark, held, over, dozed) = (false, false, 0, "", nil, nil, nil, false, nil)
+            // Started by hand: a timer that already ran out, or was for the end of the last one, is forgotten.
+            if !itself, sleepEnd || (sleep ?? .distantFuture) <= Date() { sleep(for: nil) }
             let mine = turn
             (self.key, on, stay, trouble, self.channel) = (key, true, false, nil, channel)
             do {
-                var ask: [String: Any] = ["key": key]
+                var ask: [String: Any] = ["key": key, "byItself": itself]
+                if let at { ask["at"] = at }
                 if !id.isEmpty { ask["id"] = id }
                 if let channel { ask["channel"] = channel }
                 let n = Told(try await Engine.object("tvPlaying", ask)), s = Told(try await Engine.object("stream", ["key": key])), set = Told(try await Engine.object("settings"))
@@ -119,10 +144,12 @@ final class Film: ObservableObject {
                 var made: Told?
                 if !["mp4", "m4v", "mov"].contains((s.str("url") as NSString).pathExtension.lowercased()) { made = Told(try? await Engine.ask("convert", ["key": key])) }
                 guard mine == turn else { return }
-                (now, speed) = (n, Float(set.num("speed") ?? 1))
+                likes = Told(try await Engine.object("tvSettings"))
+                guard mine == turn else { return }
+                (now, dozed, speed) = (n, n.sub("dozed"), Float(set.num("speed") ?? 1))
                 known = n.list("subtitles").map { ($0.str("key"), $0.str("language").isEmpty ? "Subtitles" : $0.str("language")) }
                 for x in s.list("subtitles") where x.yes("fits") && !known.contains(where: { $0.key == x.str("key") }) { known.append((x.str("key"), x.str("name"))) }
-                put(made, s.str("url"), start ? 0 : n.num("from") ?? 0)
+                put(made, s.str("url"), start && at == nil ? 0 : n.num("from") ?? 0)
                 if let first = known.first { await read(first.key) }
             } catch {
                 guard mine == turn, let p = error as? Engine.Problem else { return }
@@ -162,7 +189,8 @@ final class Film: ObservableObject {
         turn += 1
         if let d = deck {
             d.close()
-            if d.ready, d.at > 0 { place(d.at, d.long, true) }
+            if d.ready, d.at > 0 { place(done ? d.long : d.at, d.long, true) }
+            done = false
         }
         let made = converted
         (deck, now, known, using, lines, sounds, sound, converted, watched) = (nil, Told(), [], "", [], [], 0, false, 0)
@@ -173,9 +201,100 @@ final class Film: ObservableObject {
         // At its very end, wherever the player says it is.
         if let d = deck { place(d.long, d.long, true); d.close() }
         deck = nil
-        if now.sub("next") != nil, !stay { next() } else { close() }
+        if sleepEnd { sleepEnd = false; hold(end: true); return }
+        guard now.sub("next") != nil, !stay else { close(); return }
+        // Without playing on by itself, the next one stays on offer.
+        if likes.yes("autoplay") || channel != nil { nextByItself() } else { over = true }
     }
-    func next() { if let n = now.sub("next") { open(n.str("id"), n.str("play"), start: channel != nil, channel: channel) } }
+    /// The next episode, or what's offered in its place.
+    func next(itself: Bool = false) {
+        let more = now.sub("next")
+        guard let n = more ?? now.sub("like") else { return }
+        if !itself { _ = Engine.value("tvDozed", ["back": false]) }
+        open(n.str("id"), n.str("play"), start: more != nil, channel: channel, itself: itself)
+    }
+    private func nextByItself() {
+        waited = 0
+        let still = Told(Engine.value("tvStill", ["stopped": false]))
+        if let still, still.yes("ask") { hold(end: false, still) } else { next(itself: true) }
+    }
+    /// Someone's there.
+    func here() {
+        guard !now.all.isEmpty else { return }
+        var a: [String: Any] = ["id": now.str("id"), "key": key, "at": deck?.at ?? 0]
+        if let channel { a["channel"] = channel }
+        _ = Engine.value("tvAwake", a)
+    }
+    func sleep(for minutes: Int?) { (sleep, sleepEnd) = (minutes.map { Date().addingTimeInterval(Double($0) * 60) }, false) }
+    func sleepAtEnd() { (sleep, sleepEnd) = (nil, true) }
+    var sleeps: String { sleepEnd ? "At the end" : sleep.map { "\(Int(ceil(max(0, $0.timeIntervalSinceNow) / 60))) min" } ?? "" }
+
+    private func during(_ k: String, _ at: Double) -> Bool { skips?.sub(k).map { at >= ($0.num("from") ?? 0) && at < ($0.num("to") ?? 0) - 1 } ?? false }
+    var inCredits: Bool { during("credits", deck?.at ?? 0) }
+    /// Twice a second: Skip intro, Skip credits, the next one or something like it, or the way back.
+    func moment() {
+        guard let d = deck, d.ready, d.long > 0, held == nil, trouble == nil, !now.all.isEmpty else { return }
+        if let s = sleep, s <= Date() { sleep = nil; hold(end: false); return }
+        if skips == nil { skips = Told(Engine.value("tvSkips", ["id": now.str("id"), "key": key, "of": d.long])) ?? Told() }
+        let more = now.sub("next") != nil
+        let from = skips?.num(credits ? "last" : "offer") ?? d.long
+        let what = dozed != nil ? "dozed" : d.long > 60 && d.at >= from && !stay && (more || now.sub("like") != nil) ? "next" : during("intro", d.at) ? "intro" : during("credits", d.at) && !credits ? "credits" : ""
+        if what == "intro", likes.yes("autoSkip"), !skipped, d.on, let i = skips?.sub("intro"), d.at - (i.num("from") ?? 0) < 3 {
+            skipped = true
+            d.jump(i.num("to") ?? d.at)
+            model?.said = "Skipped the intro"
+            return
+        }
+        if what != offer { (offer, waited) = (what, 0) }
+        guard what == "next" else { return }
+        if more, !sleepEnd, likes.yes("autoplay") || channel != nil {
+            if d.on, !d.filling { waited += 0.5 }
+            count = "Next in \(Int(ceil(max(0, wait - waited))))"
+            if waited >= wait { nextByItself() }
+        } else { count = more ? "Up next" : "Watch next" }
+    }
+    func skip() {
+        guard let d = deck, let w = skips?.sub(offer) else { return }
+        if offer != "credits" || !w.yes("end") { if let to = w.num("to") { d.jump(to) }; return }
+        // Nothing after them: it's watched.
+        done = true
+        if now.sub("next") != nil { next() } else { close() }
+    }
+    func undoze() {
+        guard let to = dozed else { return }
+        Task {
+            // Its own place first, then what played meanwhile is unwatched again.
+            await leave()
+            _ = Engine.value("tvDozed", ["back": true])
+            open(to.str("id"), to.str("key"), start: false, channel: to.str("channel").isEmpty ? nil : to.str("channel"), at: to.num("at"))
+        }
+    }
+    func awake() {
+        dozed = nil
+        if held != nil { held = nil; deck?.player.play() }
+        _ = Engine.value("tvDozed", ["back": false])
+    }
+    /// It stops: the sleep timer ran out, or was for the end of this one (`end`), or a few played in a row (`asked`).
+    func hold(end: Bool, _ asked: Told? = nil) {
+        guard !now.all.isEmpty else { return }
+        if let d = deck { d.player.pause(); place(d.at, d.long, true) }
+        offer = ""
+        dozed = (asked ?? Told(Engine.value("tvStill", ["stopped": true])))?.sub("dozed")
+        let more = now.sub("next")
+        held = Held(
+            title: asked != nil ? "Are you still watching \(now.str(channel != nil ? "channel" : "name"))?" : !end ? "Paused by the sleep timer" : now.yes("show") ? "Stopped at the end of the episode" : "Stopped at the end",
+            about: asked != nil ? "Next: \(more?.str("sub") ?? "")" : channel != nil ? "Good night." : "Good night. Your place is saved.",
+            go: asked != nil ? "Continue Watching" : !end ? "Keep Watching" : more != nil ? "Play Next Episode" : "", asks: asked != nil, end: end)
+    }
+    func goOn() { if held?.asks == true || held?.end == true { next() } else { awake() } }
+    /// Marked by hand: kept with the video, for every device.
+    func marked(_ call: String, _ with: [String: Any], _ words: String) {
+        Task {
+            guard await model?.guarded({ try await Engine.ask(call, with.merging(["key": self.key]) { a, _ in a }) }) == true else { return }
+            (mark, skips) = (nil, nil)
+            model?.said = words
+        }
+    }
     func fast(_ r: Float) { speed = r; deck?.speed = r; Task { _ = try? await Engine.ask("settings", ["set": ["speed": Double(r)]]) } }
     func read(_ which: String) async {
         (using, lines) = (which, [])
@@ -201,6 +320,9 @@ final class Film: ObservableObject {
     }
     func saying(_ t: Double) -> String { lines.filter { $0.from <= t && t < $0.to }.map(\.text).joined(separator: "\n") }
 }
+
+/// What it says when it stopped by itself, and what goes on from there.
+struct Held { let title: String, about: String, go: String, asks: Bool, end: Bool }
 
 /// The Mac's own player, with its controls: volume, picture in picture, full screen.
 private struct Screen: NSViewRepresentable {
@@ -228,15 +350,60 @@ struct FilmPage: View {
         ZStack {
             Color.black
             if let d = film.deck { Watching(film: film, deck: d).id(ObjectIdentifier(d)) }
-            if let t = film.trouble { Text(t).font(.system(size: 16, weight: .semibold)).multilineTextAlignment(.center).frame(maxWidth: 460) } else if film.deck == nil { ProgressView() }
+            if let t = film.trouble { Text(t).font(.system(size: 16, weight: .semibold)).multilineTextAlignment(.center).frame(maxWidth: 460) } else if film.deck == nil, !film.over, film.held == nil { ProgressView() }
+            Offer(film: film)
             top.opacity(bar || film.trouble != nil ? 1 : 0).animation(.easeOut(duration: 0.2), value: bar).frame(maxHeight: .infinity, alignment: .top)
+            if let h = film.held { stopped(h) }
+            if let s = film.model?.said {
+                Text(s).padding(.horizontal, 18).padding(.vertical, 10).background(Color(0x2A2636), in: RoundedRectangle(cornerRadius: 12)).padding(.top, 70).frame(maxHeight: .infinity, alignment: .top).allowsHitTesting(false)
+            }
         }
         .foregroundStyle(.white)
         .onContinuousHover { _ in (used, bar) = (Date(), true) }
-        .onReceive(tick) { now in if bar, film.deck?.on == true, now.timeIntervalSince(used) > 3 { bar = false } }
+        .onReceive(tick) { now in film.moment(); if bar, film.deck?.on == true, now.timeIntervalSince(used) > 3 { bar = false } }
         .onAppear { keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { press($0) ? nil : $0 } }
         .onDisappear { if let k = keys { NSEvent.removeMonitor(k) } }
     }
+    private func stopped(_ h: Held) -> some View {
+        VStack(spacing: 12) {
+            if !h.asks { Image(systemName: "moon.fill").font(.system(size: 44)) }
+            Text(h.title).font(.system(size: 28, weight: .heavy))
+            Text(h.about).foregroundStyle(Color.dim)
+            if let d = film.dozed { Text("Dozed off? You last pressed a button at \(d.str("text")).").foregroundStyle(Color.dim) }
+            HStack(spacing: 10) {
+                if !h.go.isEmpty { Worded(nil, h.go, main: true) { film.here(); film.goOn() } }
+                if film.dozed != nil { Worded(nil, "Go Back There") { film.undoze() } }
+                Worded(nil, h.asks ? "I'm Done" : "Close") { film.close() }
+            }
+            .padding(.top, 10)
+        }
+        .font(.system(size: 16)).multilineTextAlignment(.center).padding(32).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.92))
+    }
+    /// The sleep timer, and marking what can be skipped.
+    @ViewBuilder private var more: some View {
+        Menu("Sleep Timer") {
+            Button("Off") { film.sleep(for: nil) }
+            ForEach([15, 30, 45, 60, 90], id: \.self) { n in Button(n < 60 ? "\(n) minutes" : n == 60 ? "1 hour" : "1 hour \(n - 60) minutes") { film.sleep(for: n) } }
+            Button(film.now.yes("show") ? "End of episode" : "End of movie") { film.sleepAtEnd() }
+        }
+        let s = film.skips ?? Told()
+        if film.now.yes("show") {
+            Section(known(s, "intro", "Intro")) {
+                if s.yes("canMark"), let d = film.deck {
+                    Button("Intro Starts Here") { film.mark = d.at.rounded(.down); film.model?.said = "Now go to its end, and choose “Intro Ends Here”" }
+                    if let m = film.mark { Button("Intro Ends Here (from \(clock(m)))") { film.marked("tvMarkIntro", ["from": m, "to": d.at], "Intro marked. “Skip Intro” now shows in every episode") } }
+                    if s.yes("myIntro") { Button("Remove This Intro Mark") { film.marked("tvMarkIntro", [:], "Intro mark removed") } }
+                }
+            }
+        }
+        Section(known(s, "credits", "Credits")) {
+            if s.yes("canMark"), let d = film.deck {
+                Button("Credits Start Here") { if d.long > d.at + 5 { film.marked("tvMarkCredits", ["last": d.long - d.at], "Credits marked") } }
+                if s.yes("myCredits") { Button("Remove This Credits Mark") { film.marked("tvMarkCredits", [:], "Credits mark removed") } }
+            }
+        }
+    }
+    private func known(_ s: Told, _ k: String, _ name: String) -> String { s.sub(k).map { "\(name): \(clock($0.num("from") ?? 0))–\(clock($0.num("to") ?? 0)) · \($0.str("how"))" } ?? "\(name): not found yet" }
     private var top: some View {
         HStack(spacing: 10) {
             Round("chevron.left", "Back (Esc)", bare: true) { film.close() }
@@ -245,6 +412,8 @@ struct FilmPage: View {
             if film.sounds.count > 1 { choose("waveform", "Sound") { Picker("Sound", selection: Binding(get: { film.sound }, set: { film.hear($0) })) { ForEach(Array(film.sounds.enumerated()), id: \.offset) { Text($0.element).tag($0.offset) } }.pickerStyle(.inline) } }
             if !film.known.isEmpty { choose("captions.bubble", "Subtitles") { Picker("Subtitles", selection: Binding(get: { film.using }, set: { w in Task { await film.read(w) } })) { Text("Off").tag(""); ForEach(film.known, id: \.key) { Text($0.name).tag($0.key) } }.pickerStyle(.inline) } }
             choose("speedometer", "Speed") { Picker("Speed", selection: Binding(get: { film.speed }, set: { film.fast($0) })) { ForEach(speeds, id: \.self) { Text(speedWords($0)).tag($0) } }.pickerStyle(.inline) }
+            if !film.sleeps.isEmpty { Label(film.sleeps, systemImage: "moon.fill").font(.system(size: 13, weight: .bold)) }
+            choose("slider.horizontal.3", "Sleep Timer and Skipping") { more }
             if film.now.sub("next") != nil { Round("forward.end.fill", "Next Episode (N)", bare: true) { film.next() } }
         }
         // Beside the window's own buttons.
@@ -255,12 +424,24 @@ struct FilmPage: View {
     private func press(_ e: NSEvent) -> Bool {
         guard let w = e.window, w.isKeyWindow, w.attachedSheet == nil, w.identifier?.rawValue.contains("Settings") != true, e.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return false }
         (used, bar) = (Date(), true)
+        if !e.isARepeat { film.here() }
         if e.keyCode == 53 {
             // Out of full screen first, as everywhere on a Mac.
             if w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) } else { film.close() }
             return true
         }
-        guard let d = film.deck else { return false }
+        // Return is for the button that's offered.
+        if e.keyCode == 36 || e.keyCode == 76 {
+            if let h = film.held { if h.go.isEmpty { film.close() } else { film.goOn() }; return true }
+            switch film.offer {
+            case "": return false
+            case "next": film.next()
+            case "dozed": film.undoze()
+            default: film.skip()
+            }
+            return true
+        }
+        guard film.held == nil, let d = film.deck else { return false }
         switch e.keyCode {
         case 49: d.toggle()
         case 123: d.jump(d.at - 10)
@@ -281,8 +462,6 @@ struct FilmPage: View {
 private struct Watching: View {
     @ObservedObject var film: Film
     @ObservedObject var deck: Deck
-    /// How long before the end the next episode is offered.
-    private let soon = 20.0
     var body: some View {
         ZStack {
             Screen(player: deck.player)
@@ -292,16 +471,48 @@ private struct Watching: View {
                 Text(words).font(.system(size: 27, weight: .semibold)).multilineTextAlignment(.center).shadow(color: .black, radius: 3, y: 1).shadow(color: .black, radius: 1)
                     .padding(.horizontal, 40).padding(.bottom, 96).frame(maxHeight: .infinity, alignment: .bottom).allowsHitTesting(false)
             }
-            if let n = film.now.sub("next"), deck.long > 60, deck.long - deck.at < soon, !film.stay {
-                HStack(spacing: 16) {
-                    Face(c: n, wide: 256)
+        }
+    }
+}
+/// What goes with this moment, in the corner.
+private struct Offer: View {
+    @ObservedObject var film: Film
+    var body: some View {
+        Group {
+            switch film.offer {
+            case "": EmptyView()
+            case "next": card { next }
+            case "dozed":
+                card {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Up next").font(.system(size: 13, weight: .heavy)).foregroundStyle(Color(0xD9C7FF))
-                        Text(n.str("sub")).font(.system(size: 15, weight: .semibold)).lineLimit(2).frame(maxWidth: 230, alignment: .leading)
-                        HStack { Worded(nil, "Play Now", main: true) { film.next() }; Worded(nil, "Not Now") { film.stay = true } }.padding(.top, 6)
+                        Text("Did you doze off?").font(.system(size: 18, weight: .heavy))
+                        Text("You last pressed a button at \(film.dozed?.str("text") ?? "").").font(.system(size: 13)).foregroundStyle(Color.dim)
+                        HStack { Worded(nil, "Go Back There", main: true) { film.undoze() }; Worded(nil, "Not Now") { film.awake() } }.padding(.top, 6)
                     }
+                    .padding(6)
                 }
-                .padding(12).background(Color.paper.opacity(0.96), in: RoundedRectangle(cornerRadius: 18)).padding(28).padding(.bottom, 90).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            default: Worded("forward.fill", film.offer == "intro" ? "Skip Intro" : "Skip Credits", main: true) { film.here(); film.skip() }
+            }
+        }
+        .padding(28).padding(.bottom, 90).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+    }
+    private func card<C: View>(@ViewBuilder _ all: () -> C) -> some View { all().padding(12).background(Color.paper.opacity(0.96), in: RoundedRectangle(cornerRadius: 18)) }
+    @ViewBuilder private var next: some View {
+        let more = film.now.sub("next")
+        if let n = more ?? film.now.sub("like") {
+            HStack(spacing: 16) {
+                Face(c: n, wide: 256)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(film.count).font(.system(size: 13, weight: .heavy)).foregroundStyle(Color(0xD9C7FF))
+                    Text(n.str(more != nil ? "sub" : "name")).font(.system(size: 15, weight: .semibold)).lineLimit(2).frame(maxWidth: 250, alignment: .leading)
+                    HStack {
+                        Worded(nil, "Play Now", main: true) { film.here(); film.next() }
+                        if film.over { Worded(nil, "Close") { film.close() } }
+                        else if film.inCredits { Worded(nil, "Watch Credits") { film.here(); film.credits = true } }
+                        else { Worded(nil, "Not Now") { film.here(); film.stay = true } }
+                    }
+                    .padding(.top, 6)
+                }
             }
         }
     }

@@ -325,7 +325,7 @@ impl Ui {
     pub fn play_channel(self: &Rc<Self>, id: &str) {
         let (ui, id) = (self.clone(), id.to_string());
         glib::spawn_future_local(async move {
-            match ask(json!({ "call": "tvChannelNext", "id": id })).await { Ok(a) => ui.play_on(a["id"].as_str(), &text(&a, "key"), true, Some(&id)), Err(p) => ui.trouble(p) }
+            match ask(json!({ "call": "tvChannelNext", "id": id })).await { Ok(a) => ui.play_on(a["id"].as_str(), &text(&a, "key"), true, Some(&id), None, false), Err(p) => ui.trouble(p) }
         });
     }
     fn edit_channel(self: &Rc<Self>, c: Option<&Value>, shows: &Value) {

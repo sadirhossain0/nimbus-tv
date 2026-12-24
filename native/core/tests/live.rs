@@ -199,6 +199,44 @@ fn an_evening() {
     assert_eq!(title("movies", "Night Shift")["findInfo"], "Find info");
     ask(json!({ "call": "tvMatch", "id": shift["id"], "tmdb": 105 }));
 
+    // Its intro and credits, and marking them by hand.
+    let n = title("series", "Northbound");
+    let eps: Vec<Value> = list(&n["episodes"]).iter().map(|e| e["key"].clone()).collect();
+    let play = |i: usize, itself: bool| ask(json!({ "call": "tvPlaying", "id": n["id"], "key": eps[i], "byItself": itself }));
+    let skips = |i: usize| ask(json!({ "call": "tvSkips", "key": eps[i], "of": 480.0 }));
+    let s = skips(0);
+    assert_eq!((&s["intro"], &s["credits"]["from"], &s["credits"]["end"], &s["offer"]), (&json!({ "from": 15.0, "to": 60.0, "how": "found by comparing episodes" }), &json!(420.0), &json!(true), &json!(420.0)), "{s}");
+    ask(json!({ "call": "tvMarkIntro", "key": eps[0], "from": 20.4, "to": 50.2 }));
+    ask(json!({ "call": "tvMarkCredits", "key": eps[0], "last": 30.0 }));
+    let s = skips(0);
+    assert_eq!((&s["intro"], &s["credits"]["from"], &s["myIntro"]), (&json!({ "from": 20.0, "to": 51.0, "how": "marked by you" }), &json!(450.0), &json!(true)), "{s}");
+    ask(json!({ "call": "tvMarkIntro", "key": eps[0] }));
+    ask(json!({ "call": "tvMarkCredits", "key": eps[0] }));
+    assert_eq!(skips(0)["intro"]["from"], 15.0);
+    assert_eq!(ask(json!({ "call": "tvSkips", "key": key, "of": 480.0 }))["offer"], 456.0, "nothing known: near the end");
+    // Someone there, then nobody: it asks before the third, and offers the way back.
+    play(0, false);
+    ask(json!({ "call": "tvAwake", "id": n["id"], "key": eps[0], "at": 100.0 }));
+    assert_eq!(ask(json!({ "call": "tvStill" })), json!({ "ask": false, "dozed": null }));
+    skips(0);
+    ask(json!({ "call": "tvPosition", "key": eps[0], "at": 430.0, "of": 480.0, "done": true }));
+    play(1, true);
+    ask(json!({ "call": "tvPosition", "key": eps[1], "at": 480.0, "of": 480.0, "done": true }));
+    play(2, true);
+    ask(json!({ "call": "tvPosition", "key": eps[2], "at": 80.0, "of": 480.0, "done": true }));
+    ask(json!({ "call": "tvSlept", "minutes": 20 }));
+    let still = ask(json!({ "call": "tvStill" }));
+    assert_eq!((&still["ask"], &still["dozed"]["text"], &still["dozed"]["at"]), (&json!(true), &json!("S1:E1 · 1:40"), &json!(100.0)), "{still}");
+    assert_eq!(play(3, false)["dozed"]["text"], "S1:E1 · 1:40", "once more when it's opened again");
+    let seen = || list(&title("series", "Northbound")["episodes"]).iter().map(|e| e["watched"] == true).collect::<Vec<_>>();
+    until("the first two are watched", || seen() == [true, true, false, false]);
+    ask(json!({ "call": "tvDozed", "back": true }));
+    until("what they slept through isn't", || seen() == [true, false, false, false]);
+    assert_eq!(play(2, false)["dozed"], Value::Null);
+    assert_eq!(ask(json!({ "call": "tvPlaying", "id": n["id"], "key": eps[0], "at": 100.0 }))["from"], 100.0);
+    assert!(ask(json!({ "call": "tvPlaying", "key": key }))["like"]["play"].is_string());
+    ask(json!({ "call": "tvMark", "id": n["id"], "keys": eps, "on": false }));
+
     // Channels.
     let page = ask(json!({ "call": "tvChannels" }));
     let two: Vec<Value> = list(&page["shows"]).iter().take(2).map(|s| s["show"].clone()).collect();
