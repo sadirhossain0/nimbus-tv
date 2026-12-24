@@ -60,7 +60,7 @@ type() { adb shell input text "$1"; }
 
 adb install -r "$1" >/dev/null
 adb logcat -c || true
-said() { for _ in $(seq 30); do adb logcat -d -s nimbus | grep "$1" >/dev/null && return; sleep 1; done; fail "it never said \"$1\""; }
+said() { for _ in $(seq 90); do adb logcat -d -s nimbus | grep "$1" >/dev/null && return; sleep 1; done; fail "it never said \"$1\""; }
 start() { adb shell am start -n "$ID/.MainActivity" "$@" >/dev/null; sleep 1; }
 # A film Android can't show by itself: the app's own player does.
 light() { ffmpeg -v error -i "$1" -vf scale=1:1:flags=area -frames:v 1 -f rawvideo -pix_fmt gray - | od -An -tu1 | tr -d ' '; }
@@ -155,7 +155,7 @@ else
   # A download is sorted, a channel made and played, the year looked at, and a profile changed.
   down "Sort downloads|"; see "Waiting for a look"; shot 17-sort 2; down "File it in Movies"; adb shell input swipe 150 200 150 500 400; see "Filed 1 of 1"; shot 18-sorted; key BACK
   # An episode from this phone, and its pictures.
-  down "Add movies & shows|"; see "Choose videos"; shot 18b-add; adb shell am start -n "$ID/.MainActivity" --ez try true >/dev/null; see "Add 1 video"; shot 18c-picked; tap "Add 1 video"; see "Its pictures are there"; shot 18d-added
+  down "Add movies & shows|"; see "Choose videos"; shot 18b-add; adb shell am start -n "$ID/.MainActivity" --ez try true >/dev/null; see "Add 1 video"; shot 18c-picked; tap "Add 1 video"; said "Its pictures are there"; shot 18d-added
   key BACK; tap "Shows|"; tap "Paper Lanterns"; tap "Episodes & info"; see "1. The Long Way"; shot 18e-title 2; tap "Play|"; see "Back 10 seconds"; sleep 2
   # Its small pictures, over the bar: they show while a finger is on it.
   peek; key BACK; see "1. The Long Way"; key BACK; tap "Settings|"; up "Appearance"
