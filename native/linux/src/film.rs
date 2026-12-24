@@ -850,7 +850,15 @@ impl Ui {
             // Others may have been chosen while these were on their way, or none.
             let on = f.acts.lookup_action("subtitles").and_then(|a| a.state()).and_then(|s| s.get::<String>());
             if f.turn.get() != turn || on.as_deref() != Some(&key) { return }
-            if let Ok(a) = r { *f.lines.borrow_mut() = a.as_array().into_iter().flatten().map(|l| (l["from"].as_f64().unwrap_or(0.0), l["to"].as_f64().unwrap_or(0.0), text(l, "text"))).collect() }
+            match r {
+                Ok(a) => *f.lines.borrow_mut() = a.as_array().into_iter().flatten().map(|l| (l["from"].as_f64().unwrap_or(0.0), l["to"].as_f64().unwrap_or(0.0), text(l, "text"))).collect(),
+                Err(p) => {
+                    // They aren't on, whatever was picked. The next film tries what was picked again.
+                    let all = f.names.borrow().clone();
+                    ui.subtitle_menu(&all, "");
+                    if p.code != "CANCELLED" { ui.say("These subtitles couldn't be read") }
+                }
+            }
         });
     }
     pub fn connect_film(self: &Rc<Self>) {

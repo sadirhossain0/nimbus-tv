@@ -4,7 +4,7 @@ import SwiftUI
 @MainActor
 final class Starting: NSObject, NSApplicationDelegate {
     static var model: Model?
-    func applicationWillFinishLaunching(_ notification: Notification) { NSApp.appearance = NSAppearance(named: .darkAqua) }
+    func applicationWillFinishLaunching(_ notification: Notification) { NSApp.appearance = NSAppearance(named: .darkAqua); Logo.follow() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     /// The place in a film is told before it's gone.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -123,7 +123,7 @@ struct SignIn: View {
     }
     var body: some View {
         VStack(spacing: 14) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96).accessibilityHidden(true)
+            Image(nsImage: Logo.picture(dark: true) ?? NSApp.applicationIconImage).resizable().frame(width: 96, height: 96).accessibilityHidden(true)
             Text(words.title).font(.system(size: 28, weight: .bold))
             Text(words.about).font(.system(size: 15)).foregroundStyle(Color.dim).multilineTextAlignment(.center)
             if model.step == .qr {

@@ -38,6 +38,7 @@ public partial class MainWindow : Window
         try { Engine.Now("settings", new { at = Path.Combine(Keep.Folder, "settings.json") }); }
         catch (Exception e) when (e is Problem or DllNotFoundException) { }
         InitializeComponent();
+        Logo.Follow(this);
         // What nobody thought of is said, and the app goes on. Over and over, it's better gone.
         var unexpected = 0;
         Application.Current.DispatcherUnhandledException += (_, e) =>

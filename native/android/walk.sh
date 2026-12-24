@@ -38,6 +38,8 @@ tap_last() { see "$1|"; P=$(adb exec-out cat /sdcard/ui.xml | grep -o "text=\"$1
 menu() { for _ in $(seq 8); do P=$(where "$1"); if [ -z "$P" ]; then adb shell input tap 300 150; else adb shell input tap $P; sleep 1; [ -n "$(where "$2")" ] && return; adb shell input swipe ${P% *} 200 ${P% *} 60 300; sleep 1; [ -n "$(where "$2")" ] && return; fi; done; fail "no \"$2\" in the menu \"$1\""; }
 # The same, further down a page.
 down() { for _ in $(seq 8); do P=$(where "$1"); [ -n "$P" ] && break; adb shell input swipe 150 480 150 280 400; sleep 1; done; tap "$1"; }
+# Further down until it's there, without touching it.
+seek() { for _ in $(seq 8); do [ -n "$(where "$1")" ] && return; adb shell input swipe 150 480 150 280 400; sleep 1; done; fail "no \"$1\" further down"; }
 # Back up to the start of a page that stays where it was scrolled to.
 up() { for _ in $(seq 14); do [ -n "$(where "$1")" ] && return; busy; adb shell input swipe 150 200 150 540 200; sleep 0.5; done; fail "no \"$1\" at the top of the page"; }
 # Further down with the remote, until it's at this.
@@ -58,7 +60,7 @@ start() { adb shell am start -n "$ID/.MainActivity" "$@" >/dev/null; sleep 1; }
 odd() {
   adb exec-in run-as "$ID" sh -c 'cat > odd.mkv' < "$(dirname "$0")/odd.mkv"
   start --es film "file:///data/data/$ID/odd.mkv"; start --es open "play:series:s:northbound"; said "The app's own player: here"
-  start --es film ""; sleep 6; shot "$1" 0; [ -z "$(where "This device can")" ] || fail "its own player can't, either"
+  start --es film "''"; sleep 6; shot "$1" 0; [ -z "$(where "This device can")" ] || fail "its own player can't, either"
 }
 adb shell am start -W -n "$ID/.MainActivity" --ez demo true
 if [ -n "$TV" ]; then
@@ -130,7 +132,7 @@ else
   down "Shared with you|"; see "Nothing yet"; tap "Join with a link"; tap "https"; type "https://t.me/+samlibrary"; tap "Join|"; see "Shared by Sam"; shot 28j-with-you; tap "See its titles"; see "The Paper Lighthouse"; tap "The Paper Lighthouse"; tap "More info|"; see "From Sam"; shot 28k-from-sam 2
   key BACK; see "Cloud Ferry"; key BACK; see "Shared by Sam"; key BACK; up "Appearance"
   # Another phone as the remote for this one.
-  down "Phone remote|"; see "Steer Nimbus TV"; tap_last "Phone remote"; see "http://"; shot 16b-remote
+  down "Phone remote|"; see "Steer Nimbus TV"; tap_last "Phone remote"; see "Scan this with"; shot 16b-remote; seek "http://"
   phone; send '{"t":"home"}'; see "Continue watching"; send '{"t":"text","v":"glass harbor"}'; see "Movies & shows"; shot 16c-typed; tap "Settings|"; up "Appearance"
   # Friends send videos through a bot; how the library is; the settings kept in Telegram; this version, and a report.
   down "Upload links|"; see "Connect a bot"; tap "Connect a bot"; tap "Token"; type "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw8"; tap "Connect|"; see "@my_uploads_bot"; shot 28l-bot; tap "Make a link"; see "Where should"; shot 28m-new; down "Make link|"; see "Copy link"; shot 28n-link; key BACK; key BACK; up "Appearance"
@@ -156,7 +158,7 @@ else
   key BACK; odd 24b-odd; menu "Sound" "French"; shot 24c-odd-sound 0; tap "French"; sleep 1
   menu "Play on a TV" "Looking for Chrome"; shot 24d-on-a-tv 0; tap "Close|"; tap "Small window"; sleep 2; shot 24d-small; start; see "Position"; key BACK; up "Appearance"
   # A search from another app, and an account with nothing in Nimbus TV yet.
-  start -a android.intent.action.SEARCH --es query "glass harbor"; see "Movies & shows"; shot 24e-asked; key BACK; up "Appearance"
+  start -a android.intent.action.SEARCH --es query "'glass harbor'"; see "Movies & shows"; shot 24e-asked; key BACK; up "Appearance"
   start --ez empty true; tap "Home|"; see "We found"; shot 24f-empty; start --ez empty false; tap "Settings|"; up "Appearance"
   tap "How Home looks"; tap "Category pills"; up "Appearance"; key BACK; tap "Home|"; see "Unwatched"; shot 25-pills
   tap "Profile, "; tap "Switch profile"; see "Who's watching?"; shot 30-switch

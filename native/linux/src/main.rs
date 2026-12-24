@@ -12,6 +12,7 @@ mod remote;
 mod side;
 mod sign;
 mod style;
+mod logo;
 mod outside;
 mod window;
 
@@ -24,6 +25,7 @@ fn main() -> glib::ExitCode {
     app.connect_startup(|app| {
         let _ = deck::THROUGH.set(film::through);
         style::begin();
+        logo::begin();
         for (action, keys) in [("win.search", &["<Ctrl>f"][..]), ("win.settings", &["<Ctrl>comma"]), ("win.refresh", &["<Ctrl>r", "F5"]), ("win.back", &["<Alt>Left"]), ("window.close", &["<Ctrl>w", "<Ctrl>q"])] {
             app.set_accels_for_action(action, keys);
         }
@@ -33,6 +35,7 @@ fn main() -> glib::ExitCode {
             return w.present();
         }
         let ui = window::Ui::new(app, demo);
+        logo::follow(&ui.window);
         ui.window.present();
         // The window lives as long as the app; its screens go with it.
         let keep = ui.clone();

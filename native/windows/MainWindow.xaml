@@ -1,5 +1,5 @@
 <Window x:Class="Nimbus.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Nimbus TV Preview" Icon="nimbustv.ico" Width="1280" Height="760" MinWidth="480" MinHeight="420" WindowStartupLocation="CenterScreen" Background="#0B0A10" Foreground="#F4F2FB">
+        Title="Nimbus TV Preview" Width="1280" Height="760" MinWidth="480" MinHeight="420" WindowStartupLocation="CenterScreen" Background="#0B0A10" Foreground="#F4F2FB">
     <Grid x:Name="Stages" KeyboardNavigation.DirectionalNavigation="Contained">
         <ProgressBar x:Name="Loading" IsIndeterminate="True" Width="200" VerticalAlignment="Center" />
         <Grid x:Name="Welcome" Visibility="Collapsed">

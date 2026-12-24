@@ -41,7 +41,8 @@ partial class Parts
                 var dots = new Image { Source = MainWindow.Dots([.. a.All("dots").Select(d => (string)d!)]), Width = a.All("dots").Count() > 60 ? 320 : 166, Height = a.All("dots").Count() > 60 ? 320 : 166 };
                 RenderOptions.SetEdgeMode(dots, EdgeMode.Aliased);
                 AutomationProperties.SetName(dots, "QR code");
-                return Look.Row(new Border { Background = Brushes.White, CornerRadius = new(12), Padding = new(12), Child = dots }, letters.At(28)).At(48, 10);
+                // In a narrow place the letters go under the code.
+                return new WrapPanel { Children = { new Border { Background = Brushes.White, CornerRadius = new(12), Padding = new(12), Margin = new(0, 0, 28, 10), Child = dots }, letters } }.At(48, 10);
             case "plain-bad": return Text(a.Str("bad"), 14, color: Solid("#FF8A8A"), lines: 0).At(48, 6, 48);
             case "plain-acts":
                 var row = new WrapPanel { Margin = new(a.Is("chips") ? 48 : 40, 6, 40, 4) };

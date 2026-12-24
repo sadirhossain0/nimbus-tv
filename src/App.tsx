@@ -301,7 +301,7 @@ function onScreen(el: HTMLElement) {
 function Splash() {
   return (
     <Box sx={{ minHeight: "100dvh", display: "grid", placeItems: "center" }}>
-      <Box component="img" src="./icon.svg" alt="" sx={{ width: 96, height: 96, borderRadius: 4, animation: "pulse 1.6s ease-in-out infinite",
+      <Box component="img" src="./icon-dark.svg" alt="" sx={{ width: 96, height: 96, borderRadius: 4, animation: "pulse 1.6s ease-in-out infinite",
         "@keyframes pulse": { "0%,100%": { opacity: 0.6, transform: "scale(0.96)" }, "50%": { opacity: 1, transform: "scale(1)" } } }} />
     </Box>
   );
