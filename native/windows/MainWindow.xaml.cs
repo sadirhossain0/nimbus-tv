@@ -38,6 +38,7 @@ public partial class MainWindow : Window
         try { Engine.Now("settings", new { at = Path.Combine(Keep.Folder, "settings.json") }); }
         catch (Exception e) when (e is Problem or DllNotFoundException) { }
         InitializeComponent();
+        Title = Me.Name;
         Logo.Follow(this);
         // What nobody thought of is said, and the app goes on. Over and over, it's better gone.
         var unexpected = 0;
@@ -258,7 +259,7 @@ public partial class MainWindow : Window
         // Several things that fail for the same reason say so once.
         if (walking || telling == p.Message) return;
         var copy = new Button { Content = "Copy details" };
-        copy.Click += (_, _) => { try { Clipboard.SetText($"{p.Message}\nNimbus TV Preview (Windows {Environment.OSVersion.Version.Build}): {p.Code}"); } catch (System.Runtime.InteropServices.COMException) { } };
+        copy.Click += (_, _) => { try { Clipboard.SetText($"{p.Message}\n{Me.Name} (Windows {Environment.OSVersion.Version.Build}): {p.Code}"); } catch (System.Runtime.InteropServices.COMException) { } };
         telling = p.Message;
         Ask("Nimbus TV", p.Message, null, "OK", null, copy);
         telling = null;
@@ -625,7 +626,7 @@ public partial class MainWindow : Window
         Named(here);
         Cover(here);
     }
-    public void Named(Page p) { if (p.Beside) film.SideNamed(p.Title); else if (p == Here && !At("film")) Title = p.Title == "" ? "Nimbus TV Preview" : p.Title; }
+    public void Named(Page p) { if (p.Beside) film.SideNamed(p.Title); else if (p == Here && !At("film")) Title = p.Title == "" ? Me.Name : p.Title; }
     /// <summary>The bar is clear over a big picture, and solid once that's scrolled away.</summary>
     public void Cover(Page p) { if (p == Here) Bar.Background = p.Under && p.Scrolled < 24 ? Slope("#CC0B0A10", "#000B0A10", 90) : Night; }
 

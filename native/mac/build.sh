@@ -3,7 +3,9 @@
 # ARCHS=x86_64 builds for one kind only.
 set -euo pipefail
 cd "$(dirname "$0")"
-APP="build/Nimbus TV Preview.app"
+# With NIMBUS_RELEASE it's Nimbus TV itself, in the current app's place. VERSION is its number.
+NAME="Nimbus TV Preview"; [ -z "${NIMBUS_RELEASE:-}" ] || NAME="Nimbus TV"
+APP="build/$NAME.app"
 rm -rf build && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/icon.iconset
 export MACOSX_DEPLOYMENT_TARGET=13.0
 for arch in ${ARCHS:-arm64 x86_64}; do
@@ -15,6 +17,11 @@ for arch in ${ARCHS:-arm64 x86_64}; do
 done
 lipo -create build/NimbusTV-* -output "$APP/Contents/MacOS/NimbusTV"
 cp Info.plist "$APP/Contents/"
+if [ -n "${NIMBUS_RELEASE:-}" ]; then
+  plutil -replace CFBundleIdentifier -string app.nimbus.tv "$APP/Contents/Info.plist"
+  plutil -replace CFBundleName -string "$NAME" "$APP/Contents/Info.plist"
+  for k in CFBundleShortVersionString CFBundleVersion; do plutil -replace $k -string "${VERSION:?}" "$APP/Contents/Info.plist"; done
+fi
 for s in 16 32 128 256 512; do
   sips -z $s $s logo/logo-dark.png --out "build/icon.iconset/icon_${s}x${s}.png" >/dev/null
   sips -z $((s*2)) $((s*2)) logo/logo-dark.png --out "build/icon.iconset/icon_${s}x${s}@2x.png" >/dev/null
