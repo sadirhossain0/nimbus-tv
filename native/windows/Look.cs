@@ -155,9 +155,18 @@ public static class Pictures
     public static async void Put(Border on, JsonNode? from, string name, double wide)
     {
         var sharp = (int)Math.Ceiling(wide * (Application.Current.MainWindow is Window w ? VisualTreeHelper.GetDpi(w).DpiScaleX : 1));
-        on.Background = Field(name);
+        var plain = on.Background = Field(name);
         if (from is not JsonArray { Count: > 0 } all) return;
-        if (await Get(all, sharp) is { } p) on.Background = new ImageBrush(p) { Stretch = Stretch.UniformToFill };
+        // The internet may have been away for a moment: it's asked for again after 5, 20 and 80 seconds, if it's still there to be seen.
+        for (var wait = 5; ; wait *= 4)
+        {
+            var p = await Get(all, sharp);
+            if (!ReferenceEquals(on.Background, plain)) return;
+            if (p != null) { on.Background = new ImageBrush(p) { Stretch = Stretch.UniformToFill }; return; }
+            if (wait > 80) return;
+            await Task.Delay(TimeSpan.FromSeconds(wait));
+            if (!on.IsLoaded) return;
+        }
     }
     /// <summary>The first of the pictures there is, this wide (0: as it is); null when there's none.</summary>
     public static async Task<BitmapSource?> Get(JsonArray all, int sharp)

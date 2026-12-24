@@ -30,7 +30,9 @@ see() { for _ in $(seq 20); do P=$(where "$1"); [ -n "$P" ] && return; busy; sle
 # The remote is at this.
 on() { for _ in $(seq 10); do [ -n "$(where "$1" focused)" ] && return; sleep 1; done; fail "the remote isn't at \"$1\""; }
 # A picture with a finger on the middle of the player's bar.
-peek() { see "Position"; adb shell input motionevent DOWN $P; sleep 2; shot 18f-peek 0; adb shell input motionevent UP $P; sleep 1; }
+# The player's buttons go away by themselves: a tap brings them back.
+bar() { for _ in $(seq 8); do P=$(where "Position"); [ -n "$P" ] && return; adb shell input tap 300 150; sleep 1; done; fail "the player's bar doesn't come up"; }
+peek() { bar; adb shell input motionevent DOWN $P; sleep 2; shot 18f-peek 0; adb shell input motionevent UP $P; sleep 1; }
 tap() { see "$1"; adb shell input tap $P; sleep 1; }
 # The lowest one that says exactly this: a page's own name can be the same as a line on it.
 tap_last() { see "$1|"; P=$(adb exec-out cat /sdcard/ui.xml | grep -o "text=\"$1\"[^>]*bounds=\"[^\"]*\"" | tail -1 | grep -o 'bounds=.*' | grep -o '[0-9]*' | tr '\n' ' ' | awk '{ print int(($1 + $3) / 2), int(($2 + $4) / 2) }'); adb shell input tap $P; sleep 1; }
@@ -161,7 +163,7 @@ else
   down "Profiles|"; see "Add a profile"; shot 23-profiles; tap "Edit|"; see "PIN lock"; shot 24-profile; tap "Save|"; see "Add a profile"
   # A film this phone can't show by itself, its other language, and a TV to play it on.
   key BACK; odd 24b-odd; menu "Sound" "French"; shot 24c-odd-sound 0; tap "French"; sleep 1
-  menu "Play on a TV" "Looking for Chrome"; shot 24d-on-a-tv 0; tap "Close|"; tap "Small window"; sleep 2; shot 24d-small; start; see "Position"; key BACK; up "Appearance"
+  menu "Play on a TV" "Looking for Chrome"; shot 24d-on-a-tv 0; tap "Close|"; tap "Small window"; sleep 2; shot 24d-small; start; bar; key BACK; up "Appearance"
   # A search from another app, and an account with nothing in Nimbus TV yet.
   start -a android.intent.action.SEARCH --es query "'glass harbor'"; see "Movies & shows"; shot 24e-asked; key BACK; up "Appearance"
   start --ez empty true; tap "Home|"; see "We found"; shot 24f-empty; start --ez empty false; tap "Settings|"; up "Appearance"

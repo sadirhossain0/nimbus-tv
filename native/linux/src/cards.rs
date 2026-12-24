@@ -13,6 +13,8 @@ struct Waiting {
     picture: glib::WeakRef<gtk::Picture>,
     from: Value,
     wide: i32,
+    /// How often it was asked for in vain.
+    tries: u32,
 }
 /// Pictures seen lately, newest last.
 const KEPT: usize = 260;
@@ -46,7 +48,7 @@ pub fn put(picture: &gtk::Picture, from: &Value, name: &str, wide: i32) {
     }
     picture.set_paintable(field(name).as_ref());
     if from.as_array().is_some_and(|a| !a.is_empty()) {
-        WAITING.with_borrow_mut(|w| w.push(Waiting { picture: picture.downgrade(), from: from.clone(), wide }));
+        WAITING.with_borrow_mut(|w| w.push(Waiting { picture: picture.downgrade(), from: from.clone(), wide, tries: 0 }));
         look();
     }
 }
@@ -66,17 +68,26 @@ pub fn look() {
                 let Some(b) = p.compute_bounds(&root) else { return true };
                 let (w_, h_) = (root.width() as f32, root.height() as f32);
                 if b.x() > w_ + 300.0 || b.x() + b.width() < -300.0 || b.y() > h_ + 400.0 || b.y() + b.height() < -400.0 { return true }
-                near.push((p, w.from.clone(), w.wide));
+                near.push((p, w.from.clone(), w.wide, w.tries));
                 false
             });
             near
         });
-        for (p, from, wide) in near {
-            fetch(p, from, wide);
+        for (p, from, wide, tries) in near {
+            fetch(p, from, wide, tries);
         }
     });
 }
-fn fetch(p: gtk::Picture, from: Value, wide: i32) {
+/// The internet may have been away for a moment: it's asked for again after 5, 20 and 80 seconds, if it's still there to be seen.
+fn again(picture: glib::WeakRef<gtk::Picture>, from: Value, wide: i32, tries: u32) {
+    if tries < 3 {
+        glib::timeout_add_local_once(std::time::Duration::from_secs(5 << (2 * tries)), move || {
+            WAITING.with_borrow_mut(|w| w.push(Waiting { picture, from, wide, tries: tries + 1 }));
+            look();
+        });
+    }
+}
+fn fetch(p: gtk::Picture, from: Value, wide: i32, tries: u32) {
     let key = format!("{wide} {from}");
     let sharp = p.scale_factor().max(1) * wide;
     let p = p.downgrade();
@@ -84,7 +95,7 @@ fn fetch(p: gtk::Picture, from: Value, wide: i32) {
         let t = match seen(&key) {
             Some(t) => t,
             None => {
-                let Ok(Value::String(at)) = ask(json!({ "call": "tvPicture", "pictures": from })).await else { return };
+                let Ok(Value::String(at)) = ask(json!({ "call": "tvPicture", "pictures": from })).await else { return again(p, from, wide, tries) };
                 // Read as big as it's shown, away from the thread that draws.
                 let read = gio::spawn_blocking(move || gdk_pixbuf::Pixbuf::from_file_at_scale(&at, sharp, -1, true).ok().map(|b| gdk::Texture::for_pixbuf(&b))).await;
                 let Ok(Some(t)) = read else { return };
