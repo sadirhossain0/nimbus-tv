@@ -621,7 +621,7 @@ fun FilmView(f: Film, tiny: Boolean) {
         val said = if (d == null) "" else f.lines.filter { d.at - late >= it.from && d.at - late < it.to }.joinToString("\n") { it.text }
         val high = if (tiny) 10f else (LocalConfiguration.current.screenHeightDp * (look.num("part") ?: .042)).coerceIn(look.num("least") ?: 18.0, look.num("most") ?: 46.0).toFloat()
         if (said != "") Text(
-            said, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp).padding(bottom = if (shown) 128.dp else if (tiny) 4.dp else 32.dp)
+            said, Modifier.align(Alignment.BottomCenter).padding(end = if (f.side != null && !tiny && !LocalSizes.current.narrow) 440.dp else 0.dp).padding(horizontal = 32.dp).padding(bottom = if (shown) 128.dp else if (tiny) 4.dp else 32.dp)
                 .background(if (look.str("bg") == "box") Color.Black.copy(alpha = .6f) else Color.Transparent, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 2.dp),
             if (look.str("color") == "#ffe14d") Color(0xFFFFE14D) else Color.White, high.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             lineHeight = (high * 1.3f).sp, style = TextStyle(shadow = if (look.str("bg") == "box") null else Shadow(Color.Black.copy(alpha = if (look.str("bg") == "none") .55f else 1f), blurRadius = if (look.str("bg") == "none") 3f else 10f)),

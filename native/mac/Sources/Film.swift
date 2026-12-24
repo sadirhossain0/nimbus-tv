@@ -650,7 +650,7 @@ private struct Watching: View {
                     .foregroundColor(look.str("color") == "#ffe14d" ? Color(red: 1, green: 0.88, blue: 0.3) : .white).multilineTextAlignment(.center)
                     .shadow(color: .black.opacity(bg == "shadow" ? 1 : bg == "none" ? 0.55 : 0), radius: bg == "shadow" ? 4 : 2, y: 1)
                     .padding(.horizontal, 12).padding(.vertical, 2).background(Color.black.opacity(bg == "box" ? 0.6 : 0)).clipShape(RoundedRectangle(cornerRadius: 8))
-                    .padding(.horizontal, 40).padding(.bottom, 96).frame(maxHeight: .infinity, alignment: .bottom).allowsHitTesting(false)
+                    .padding(.horizontal, 40).padding(.bottom, 96).padding(.trailing, film.side == nil ? 0 : 440).frame(maxHeight: .infinity, alignment: .bottom).allowsHitTesting(false)
             }
         }
     }
