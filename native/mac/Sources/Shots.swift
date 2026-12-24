@@ -196,6 +196,7 @@ enum Shots {
         one?.jump(425)
         await until("the next one isn't on offer") { model.film.offer == "next" }
         await shot("44b-next", after: 0.5)
+        await until("the second of two quick jumps gets lost") { one?.jumping == false && (one?.player.currentTime().seconds ?? 0) >= 425 }
         await until("the next one doesn't start by itself", 900) { model.film.deck !== one && model.film.deck?.ready == true }
         model.film.hold(end: false)
         need(model.film.held != nil, "it doesn't stop")

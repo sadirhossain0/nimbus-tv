@@ -28,6 +28,9 @@ final class Deck: ObservableObject {
     private var watch: [NSObjectProtocol] = []
     private var seen: [NSKeyValueObservation] = []
     private var kept = Date(), closed = false, broken = false, toned = "normal"
+    /// Where a jump goes that isn't done.
+    private var aim: Double?
+    private(set) var jumping = false
 
     init(_ url: String, from: Double, speed: Float, ended: @escaping @MainActor () -> Void) {
         (at, self.speed) = (from, speed)
@@ -63,7 +66,7 @@ final class Deck: ObservableObject {
         if item.duration.isNumeric { set(\.long, item.duration.seconds) }
         if !filling { ready = true }
         let t = player.currentTime().seconds
-        if ready, t.isFinite { set(\.at, t) }
+        if ready, aim == nil, t.isFinite { set(\.at, t) }
         if ready, was && !on || on && Date().timeIntervalSince(kept) > 5 { kept = Date(); place?(at, long) }
     }
     /// Night mode or Clear voices, worked in by the engine on the sound's way out. Not for converted films: theirs has it already.
@@ -87,7 +90,20 @@ final class Deck: ObservableObject {
     func jump(_ to: Double) {
         guard long > 0 else { return }
         at = min(max(0, to), max(0, long - 0.1))
-        player.seek(to: Self.time(at), toleranceBefore: .zero, toleranceAfter: .zero)
+        aim = at
+        chase()
+    }
+    /// One jump at a time: a second one while the first is under way can get lost. When it's there, on to the last place asked for.
+    private func chase() {
+        guard !closed, !jumping, let to = aim else { return }
+        jumping = true
+        player.seek(to: Self.time(to), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.jumping = false
+                if self.aim == to { self.aim = nil; self.look() } else { self.chase() }
+            }
+        }
     }
     func close() {
         guard !closed else { return }
