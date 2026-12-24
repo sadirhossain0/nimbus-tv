@@ -1,7 +1,12 @@
 package app.nimbus.tv.preview
 
 import android.app.Instrumentation
+import android.os.Build
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
+import android.view.inspector.WindowInspector
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -51,11 +56,20 @@ fun Model.listenToPhones() = later {
                 else if (k == "Home") withContext(Dispatchers.Main) { if (film.on) film.close(); if (stage == Stage.App) section(want("tvHome")) }
                 // In a box that's typed in, OK is what the phone's own Enter would do.
                 else (if (k == "Enter") if (Typed.now != null) KeyEvent.KEYCODE_ENTER else KeyEvent.KEYCODE_DPAD_CENTER else keys[k])?.let { code ->
-                    if (k !in setOf("PlayPause", "MediaPlay", "MediaPause", "MediaRewind", "MediaFastForward") || film.on) runCatching { Instrumentation().sendKeyDownUpSync(code) }
+                    if (k !in setOf("PlayPause", "MediaPlay", "MediaPause", "MediaRewind", "MediaFastForward") || film.on) presses(code)
                 }
             }
             if ((a.num("phones") ?: 0.0) > 0) { val shown = withContext(Dispatchers.Main) { onScreen() }; runCatching { Engine.now("tvRemoteShown", *shown) } }
         }
+    }
+}
+/** Newer Androids don't let an app send keys, not even to itself: they're given to the window that has the keyboard, a question or a menu too. */
+private suspend fun presses(code: Int) {
+    if (Build.VERSION.SDK_INT < 33) { runCatching { Instrumentation().sendKeyDownUpSync(code) }; return }
+    withContext(Dispatchers.Main) {
+        val to = WindowInspector.getGlobalWindowViews().lastOrNull { it.hasWindowFocus() } ?: return@withContext
+        val at = SystemClock.uptimeMillis()
+        for (way in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) to.dispatchKeyEvent(KeyEvent(at, SystemClock.uptimeMillis(), way, code, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD))
     }
 }
 private fun Model.types(t: String) {

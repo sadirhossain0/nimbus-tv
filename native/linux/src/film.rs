@@ -377,6 +377,8 @@ impl Ui {
         f.deck.take();
         f.lines.take();
         f.now.take();
+        // The small pictures over the bar are of the one before.
+        f.sheets.take();
         for c in [&f.stay, &f.credits, &f.done, &f.skipped, &f.heard] { c.set(false) }
         f.waited.set(0.0);
         f.mark.set(None);
@@ -843,9 +845,11 @@ impl Ui {
     fn read_subtitles(self: &Rc<Self>, key: &str) {
         let (ui, turn, key) = (self.clone(), self.film.turn.get(), key.to_string());
         glib::spawn_future_local(async move {
-            let r = ask(json!({ "call": "subtitles", "key": key })).await;
+            let r = ask(json!({ "call": "subtitles", "key": key.clone() })).await;
             let f = &ui.film;
-            if f.turn.get() != turn { return }
+            // Others may have been chosen while these were on their way, or none.
+            let on = f.acts.lookup_action("subtitles").and_then(|a| a.state()).and_then(|s| s.get::<String>());
+            if f.turn.get() != turn || on.as_deref() != Some(&key) { return }
             if let Ok(a) = r { *f.lines.borrow_mut() = a.as_array().into_iter().flatten().map(|l| (l["from"].as_f64().unwrap_or(0.0), l["to"].as_f64().unwrap_or(0.0), text(l, "text"))).collect() }
         });
     }

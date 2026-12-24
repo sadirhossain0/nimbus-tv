@@ -36,7 +36,7 @@ class Page(call: JSONObject) {
     /** Its place among the pages, for what the system remembers about it (how far it's scrolled). */
     val id = ++made
     /** What the keyboard or remote was at last, and whether it should go back there. */
-    var at = if (kind == "tvHome" || kind == "tvTitle") "play" else "card 0"
+    var at = if (kind == "tvHome" || kind == "tvTitle") "play" else if (kind == "tvSearch" && call.str("query") != "") "titles 0" else "card 0"
     var wants by mutableStateOf(true)
     internal var turn = 0
     internal var words = ""
@@ -313,6 +313,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
                 // The same words are the same page: nothing to draw again.
                 // Without a large picture there's no Play to start at.
                 if (p.at == "play" && p.wants && p.kind == "tvHome" && a.first.obj("hero") == null) p.at = if (a.first.str("toSort") != "") "note" else "${a.first.all("rows").firstOrNull().str("id")} 0"
+                if (p.at == "titles 0" && p.wants && a.first.all("titles").isEmpty()) p.at = "episodes 0"
                 if (a.second != p.words) { p.words = a.second; p.answer = a.first }
             } catch (e: Engine.Problem) {
                 if (mine != p.turn) return@later
@@ -362,7 +363,11 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         here?.let { it.wants = true; fill(it) }
     }
     /** The same page, asked for differently. */
-    fun again(vararg change: Pair<String, Any?>) { here?.let { p -> p.call = JSONObject(p.call.toString()).apply { change.forEach { (k, v) -> put(k, v) } }; fill(p) } }
+    fun again(vararg change: Pair<String, Any?>) { here?.let { p ->
+        // Who types stays where they type.
+        if (change.any { it.first == "query" }) p.wants = false
+        p.call = JSONObject(p.call.toString()).apply { change.forEach { (k, v) -> put(k, v) } }; fill(p)
+    } }
     /** Asks the engine to do something, and shows the page as it is then. */
     fun act(call: String, vararg fields: Pair<String, Any?>) = later {
         guarded {

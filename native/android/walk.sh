@@ -32,6 +32,8 @@ on() { for _ in $(seq 10); do [ -n "$(where "$1" focused)" ] && return; sleep 1;
 # A picture with a finger on the middle of the player's bar.
 peek() { see "Position"; adb shell input motionevent DOWN $P; sleep 2; shot 18f-peek 0; adb shell input motionevent UP $P; sleep 1; }
 tap() { see "$1"; adb shell input tap $P; sleep 1; }
+# The lowest one that says exactly this: a page's own name can be the same as a line on it.
+tap_last() { see "$1|"; P=$(adb exec-out cat /sdcard/ui.xml | grep -o "text=\"$1\"[^>]*bounds=\"[^\"]*\"" | tail -1 | grep -o 'bounds=.*' | grep -o '[0-9]*' | tr '\n' ' ' | awk '{ print int(($1 + $3) / 2), int(($2 + $4) / 2) }'); adb shell input tap $P; sleep 1; }
 # Something in a menu of the player, whose buttons go away by themselves. On a low phone a long menu is scrolled.
 menu() { for _ in $(seq 8); do P=$(where "$1"); if [ -z "$P" ]; then adb shell input tap 300 150; else adb shell input tap $P; sleep 1; [ -n "$(where "$2")" ] && return; adb shell input swipe ${P% *} 200 ${P% *} 60 300; sleep 1; [ -n "$(where "$2")" ] && return; fi; done; fail "no \"$2\" in the menu \"$1\""; }
 # The same, further down a page.
@@ -85,7 +87,8 @@ if [ -n "$TV" ]; then
   # A phone as the remote, steering it from there.
   downto "Phone remote"; key DPAD_CENTER; see "Steer Nimbus TV"; downto "Phone remote"; key DPAD_CENTER; see "http://"; shot 17b-remote
   phone; send '{"t":"home"}'; see "Continue watching"; send '{"t":"text","v":"glass harbor"}'; see "Movies & shows"; shot 17c-typed
-  for _ in $(seq 6); do [ -z "$(where "Glass Harbor" focused)" ] || break; send '{"t":"key","k":"ArrowDown"}'; done; on "Glass Harbor"
+  # It starts at what was found; the phone's arrows go to the places beside it and back.
+  on "Glass Harbor"; send '{"t":"key","k":"ArrowLeft"}'; sleep 1; [ -z "$(where "Glass Harbor" focused)" ] || fail "the phone's arrows don't move anything"; send '{"t":"key","k":"ArrowRight"}'; on "Glass Harbor"
   send '{"t":"key","k":"Enter"}'; see "Add to My List"; shot 17d-steered; send '{"t":"key","k":"Escape"}'; see "Movies & shows"; send '{"t":"home"}'; see "Continue watching"
   see "Continue watching"; shot 18-sidebar-home 2
   # On the TV's own home screen, and what's chosen there; a film the TV can't show by itself; the remote's search key.
@@ -127,7 +130,7 @@ else
   down "Shared with you|"; see "Nothing yet"; tap "Join with a link"; tap "https"; type "https://t.me/+samlibrary"; tap "Join|"; see "Shared by Sam"; shot 28j-with-you; tap "See its titles"; see "The Paper Lighthouse"; tap "The Paper Lighthouse"; tap "More info|"; see "From Sam"; shot 28k-from-sam 2
   key BACK; see "Cloud Ferry"; key BACK; see "Shared by Sam"; key BACK; up "Appearance"
   # Another phone as the remote for this one.
-  down "Phone remote|"; see "Steer Nimbus TV"; tap "Phone remote|"; see "http://"; shot 16b-remote
+  down "Phone remote|"; see "Steer Nimbus TV"; tap_last "Phone remote"; see "http://"; shot 16b-remote
   phone; send '{"t":"home"}'; see "Continue watching"; send '{"t":"text","v":"glass harbor"}'; see "Movies & shows"; shot 16c-typed; tap "Settings|"; up "Appearance"
   # Friends send videos through a bot; how the library is; the settings kept in Telegram; this version, and a report.
   down "Upload links|"; see "Connect a bot"; tap "Connect a bot"; tap "Token"; type "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw8"; tap "Connect|"; see "@my_uploads_bot"; shot 28l-bot; tap "Make a link"; see "Where should"; shot 28m-new; down "Make link|"; see "Copy link"; shot 28n-link; key BACK; key BACK; up "Appearance"

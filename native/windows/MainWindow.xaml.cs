@@ -38,6 +38,14 @@ public partial class MainWindow : Window
         try { Engine.Now("settings", new { at = Path.Combine(Keep.Folder, "settings.json") }); }
         catch (Exception e) when (e is Problem or DllNotFoundException) { }
         InitializeComponent();
+        // What nobody thought of is said, and the app goes on. Over and over, it's better gone.
+        var unexpected = 0;
+        Application.Current.DispatcherUnhandledException += (_, e) =>
+        {
+            if (walking || !IsVisible || ++unexpected > 5) return;
+            e.Handled = true;
+            Tell(e.Exception as Problem ?? new Problem("Something went wrong inside Nimbus TV.", e.Exception.GetType().Name));
+        };
         Moves.Boxes();
         film = new(this) { Visibility = Visibility.Collapsed };
         Stages.Children.Add(film);
@@ -239,11 +247,15 @@ public partial class MainWindow : Window
     private void Tell(Problem p)
     {
         last = p;
-        if (walking) return;
+        // Several things that fail for the same reason say so once.
+        if (walking || telling == p.Message) return;
         var copy = new Button { Content = "Copy details" };
         copy.Click += (_, _) => { try { Clipboard.SetText($"{p.Message}\nNimbus TV Preview (Windows {Environment.OSVersion.Version.Build}): {p.Code}"); } catch (System.Runtime.InteropServices.COMException) { } };
+        telling = p.Message;
         Ask("Nimbus TV", p.Message, null, "OK", null, copy);
+        telling = null;
     }
+    private string? telling;
     /// <summary>Asks before something that can't be taken back.</summary>
     public bool Sure(string title, string about, string yes) => walking || Ask(title, about, null, yes, "Cancel");
     private bool Ask(string title, string about, FrameworkElement? field, string yes, string? no, Button? extra = null)

@@ -258,7 +258,7 @@ private fun Shell(m: Model) {
                         words(Modifier.weight(1f))
                         if (!s.narrow) acts()
                     }
-                    if (s.narrow) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { acts() }
+                    if (s.narrow) Flow { acts() }
                 }
             }
         }

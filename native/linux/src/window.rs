@@ -42,6 +42,8 @@ pub struct Ui {
     refreshing: Cell<bool>,
     listening: Cell<bool>,
     told_keyring: Cell<bool>,
+    /// The problem that's being shown: the same one again isn't put over it.
+    telling: RefCell<String>,
     made: Cell<u32>,
 }
 
@@ -147,7 +149,7 @@ impl Ui {
         narrow.add_setter(&all, "reveal-bottom-bars", Some(&true.to_value()));
         window.add_breakpoint(narrow.clone());
 
-        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, outside: Default::default(), places, party, going, party_was: RefCell::default(), pages: RefCell::default(), bar, links, wide, split, from, sources: RefCell::default(), kid: Cell::new(false), beside: Cell::new(false), narrow: Cell::new(false), me, set: settings.clone(), demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), made: Cell::new(0) });
+        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, outside: Default::default(), places, party, going, party_was: RefCell::default(), pages: RefCell::default(), bar, links, wide, split, from, sources: RefCell::default(), kid: Cell::new(false), beside: Cell::new(false), narrow: Cell::new(false), me, set: settings.clone(), demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), telling: RefCell::default(), made: Cell::new(0) });
         for (b, to) in &ui.links {
             let (me, to) = (Rc::downgrade(&ui), to.clone());
             b.connect_clicked(move |_| if let Some(ui) = me.upgrade() { ui.section(to.clone()) });
@@ -246,11 +248,14 @@ impl Ui {
     /// Shows a problem, with its code for whoever is asked about it.
     pub fn trouble(self: &Rc<Self>, p: Problem) {
         if p.signed_out { self.signed_out() }
-        if p.code == "CANCELLED" { return }
+        if p.code == "CANCELLED" || *self.telling.borrow() == p.text { return }
+        self.telling.replace(p.text.clone());
         let d = adw::AlertDialog::new(None, Some(&p.text));
         d.add_responses(&[("copy", "Copy details"), ("ok", "OK")]);
         d.set_default_response(Some("ok"));
         d.set_close_response("ok");
+        let me = Rc::downgrade(self);
+        d.connect_closed(move |_| if let Some(ui) = me.upgrade() { ui.telling.take(); });
         let clipboard = self.window.clipboard();
         d.connect_response(Some("copy"), move |_, _| clipboard.set_text(&format!("{}\nNimbus TV Preview (Linux): {}", p.text, p.code)));
         d.present(Some(&self.window));

@@ -160,12 +160,7 @@ public sealed partial class Parts
         return new Border();
     }
 
-    private static Button Small(string words, bool main, Action act)
-    {
-        var b = Worded(null, words, main, act).At(8, 3, 0, 3);
-        (b.Padding, ((TextBlock)((StackPanel)b.Content).Children[0]).FontSize) = (new(15, 6, 15, 7), 14);
-        return b;
-    }
+    private static Button Small(string words, bool main, Action act) => Worded(null, words, main, act, small: true).At(8, 3, 0, 3);
     /// <summary>A picture (or none), words, and what can be done with it.</summary>
     private static Border Box(FrameworkElement? picture, string title, string[] about, params FrameworkElement[] acts)
     {
@@ -303,7 +298,7 @@ public sealed partial class Parts
         ui.Form(c == null ? "New channel" : "Edit channel", "", field, "Save", async () =>
         {
             var on = picks.Where(p => p.Box.IsChecked == true).Select(p => p.Show).ToList();
-            if (on.Count == 0) return false;
+            if (on.Count == 0) { ui.Say("Pick at least one show"); return false; }
             // Named after its shows, until it's given a name of its own.
             var named = c.Is("made") && name.Text.Trim() == c.Str("name") ? "" : name.Text.Trim();
             return await ui.Did("tvChannelSave", new { id = Of(c, "id"), name = named, shows = on });

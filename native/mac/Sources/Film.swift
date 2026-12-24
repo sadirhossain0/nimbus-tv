@@ -195,11 +195,12 @@ final class Film: ObservableObject {
     /// - start: from the beginning, also when they were further.
     func open(_ id: String, _ key: String, start: Bool, channel: String? = nil, at: Double? = nil, itself: Bool = false) {
         Task {
-            await leave()
+            // Two asked for right after each other: only the last one.
+            let mine = await leave()
+            guard mine == turn else { return }
             (credits, skipped, waited, offer, skips, mark, held, over, dozed) = (false, false, 0, "", nil, nil, nil, false, nil)
             // Started by hand: a timer that already ran out, or was for the end of the last one, is forgotten.
             if !itself, sleepEnd || (sleep ?? .distantFuture) <= Date() { sleep(for: nil) }
-            let mine = turn
             (self.key, on, stay, trouble, self.channel) = (key, true, false, nil, channel)
             do {
                 var ask: [String: Any] = ["key": key, "byItself": itself]
@@ -274,8 +275,9 @@ final class Film: ObservableObject {
         if watched >= (done ? 1 : 60) { _ = Engine.value("tvWatched", ["id": now.str("id"), "key": key, "seconds": Int(watched)]); watched = 0 }
     }
     /// The place is kept, and nothing plays any more.
-    func leave() async {
+    @discardableResult func leave() async -> Int {
         turn += 1
+        let mine = turn
         side = nil
         (party, last) = ("", nil)
         if let d = deck {
@@ -286,9 +288,10 @@ final class Film: ObservableObject {
         let made = converted
         (deck, now, known, using, lines, sounds, sound, converted, watched) = (nil, Told(), [], "", [], [], 0, false, 0)
         if made { _ = try? await Engine.ask("convertStop") }
+        return mine
     }
     /// Whoever watched isn't signed in any more.
-    func gone() async { outside.stop(); await leave(); on = false }
+    func gone() async { outside.stop(); if await leave() == turn { on = false } }
     func close() { Task { await gone(); await model?.redraw() } }
     func keys() { beside(["call": "tvKeys", "film": true]) }
     private func ended() {

@@ -54,17 +54,18 @@ public static class Look
         b.Click += (_, _) => act();
         return b;
     }
-    public static Button Worded(string? icon, string words, bool main, Action act)
+    /// <param name="small">In a line with other things.</param>
+    public static Button Worded(string? icon, string words, bool main, Action act, bool small = false)
     {
         var ink = main ? Solid("#0B0A10") : Brushes.White;
-        var l = Text(words, main ? 16 : 15, FontWeights.Bold, ink);
+        var l = Text(words, small ? 14 : main ? 16 : 15, FontWeights.Bold, ink);
         var i = icon == null ? null : Icon(icon, 16).At(0, 1, 10);
         if (i != null) i.Foreground = ink;
-        var room = new Thickness(20, 9, 22, 10);
+        var room = small ? new Thickness(15, 6, 15, 7) : new(20, 9, 22, 10);
         Button b = null!;
         if (main)
         {
-            var (rolls, go) = Moves.Roll(words, c => Text(c, 16, FontWeights.Bold, ink));
+            var (rolls, go) = Moves.Roll(words, c => Text(c, small ? 14 : 16, FontWeights.Bold, ink));
             b = Make("Bare", Row(i, rolls), words, act);
             b.Pointed(go);
         }
