@@ -301,6 +301,32 @@ public partial class MainWindow
                 await Until(() => Here is { Kind: "tvSearch" }, "the phone can't go back");
             }
             await Engine.Ask("tvRemoteSet", new { on = false });
+            // Watching together: a made-up friend comes in, pauses and plays, and the film follows.
+            Open(new() { ["call"] = "tvBrowse", ["cat"] = "movies" });
+            await Press("Glass Harbor", true);
+            await On("Glass Harbor");
+            var glass = (string)Here!.Call["id"]!;
+            film.Open(glass, (string)(await Engine.Ask("tvTitle", new { id = glass }))!["play"]!["key"]!, true);
+            await Until(() => At("film") && film.Deck is { Ready: true, Long: > 0 }, $"the party's film doesn't play: {film.Trouble}", 900);
+            film.Together();
+            await Until(() => film.Side is { } p && p.Shown.Any(x => x.Kind == "plain-acts"), "no party can be started");
+            await Shot("59i-party", 700);
+            new Parts(this).Do(film.Side!.Shown.First(p => p.Kind == "plain-acts").Data!.All("acts").First());
+            await Until(() => film.Party == "Together · 2", "the friend doesn't come", 300);
+            await Shot("59j-together", 300);
+            await Until(() => film.Deck is { On: false }, "the friend's pause isn't followed", 300);
+            Need(Math.Abs(film.Deck!.At - 60) < 2, "it isn't where the friend paused");
+            await Until(() => film.Deck is { On: true }, "the friend's play isn't followed", 300);
+            film.CloseSide();
+            await Shot("59k-goes-on", 700);
+            film.Close();
+            await Until(() => party != null, "the party isn't under the pages");
+            await Shot("59l-bar", 700);
+            Open(new() { ["call"] = "tvPartyPage" });
+            await Until(() => Here!.Shown.Any(p => p.Kind == "plain-code"), "the party has no page");
+            await Shot("59m-page", 700);
+            await Engine.Ask("tvPartyLeave");
+            await Until(() => party == null, "the party goes on");
             // What's in Telegram already: from Nimbus, and what's ticked can be copied.
             Open(new() { ["call"] = "tvFrom", ["cat"] = "series" });
             await Until(() => Here!.Shown.Any(p => p.Id == "title Chats"), "the chats aren't there");

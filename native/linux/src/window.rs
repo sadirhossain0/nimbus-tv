@@ -19,6 +19,9 @@ pub struct Ui {
     pub who: gtk::Box,
     pub film: crate::film::Film,
     pub places: gtk::Stack,
+    /// The watch party, under the pages; and what it says now.
+    party: gtk::Box,
+    party_was: RefCell<Value>,
     pub pages: RefCell<Vec<Rc<Page>>>,
     bar: adw::HeaderBar,
     links: Vec<(gtk::Button, Value)>,
@@ -110,7 +113,11 @@ impl Ui {
         bar.pack_end(&search);
 
         let places = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(160).build();
-        let all = adw::ToolbarView::builder().content(&places).extend_content_to_top_edge(true).build();
+        let party = gtk::Box::builder().spacing(14).css_classes(["party"]).visible(false).build();
+        let over = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
+        over.append(&places);
+        over.append(&party);
+        let all = adw::ToolbarView::builder().content(&over).extend_content_to_top_edge(true).build();
         all.add_top_bar(&bar);
         all.add_bottom_bar(&low);
         all.set_reveal_bottom_bars(false);
@@ -134,7 +141,7 @@ impl Ui {
         narrow.add_setter(&all, "reveal-bottom-bars", Some(&true.to_value()));
         window.add_breakpoint(narrow.clone());
 
-        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, places, pages: RefCell::default(), bar, links, wide, split, from, sources: RefCell::default(), kid: Cell::new(false), beside: Cell::new(false), narrow: Cell::new(false), me, set: settings.clone(), demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), made: Cell::new(0) });
+        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, places, party, party_was: RefCell::default(), pages: RefCell::default(), bar, links, wide, split, from, sources: RefCell::default(), kid: Cell::new(false), beside: Cell::new(false), narrow: Cell::new(false), me, set: settings.clone(), demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), made: Cell::new(0) });
         for (b, to) in &ui.links {
             let (me, to) = (Rc::downgrade(&ui), to.clone());
             b.connect_clicked(move |_| if let Some(ui) = me.upgrade() { ui.section(to.clone()) });
@@ -181,6 +188,18 @@ impl Ui {
             glib::Propagation::Proceed
         });
         ui.window.add_controller(keys);
+        // A message that's shown takes Escape for itself, and people mean the page: so that's looked at first. Menus and dialogs keep theirs.
+        let out = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
+        let me = Rc::downgrade(&ui);
+        out.connect_key_pressed(move |c, key, _, _| {
+            let Some(ui) = me.upgrade().filter(|ui| key == gtk::gdk::Key::Escape && ui.window.visible_dialog().is_none()) else { return glib::Propagation::Proceed };
+            // (An open menu is a small window of its own.)
+            if c.current_event().and_then(|e| e.surface()) != ui.window.surface() || gtk::prelude::GtkWindowExt::focus(&ui.window).is_some_and(|f| f.ancestor(gtk::Popover::static_type()).is_some()) { return glib::Propagation::Proceed }
+            if ui.at("film") { return ui.film_key(key) }
+            if ui.at("app") { ui.back(); return glib::Propagation::Stop }
+            glib::Propagation::Proceed
+        });
+        ui.window.add_controller(out);
         let mouse = gtk::GestureClick::builder().button(8).build();
         let me = Rc::downgrade(&ui);
         mouse.connect_pressed(move |_, _, _, _| if let Some(ui) = me.upgrade() { ui.back() });
@@ -346,7 +365,35 @@ impl Ui {
             }
             let page = ui.pages.borrow().last().cloned();
             if let Some(page) = page { ui.fill(&page) }
+            ui.party_bar().await;
         });
+    }
+    /// The watch party this is in, or could be in; and its video, when that comes on.
+    async fn party_bar(self: &Rc<Self>) {
+        if !self.at("app") { return }
+        let Ok(a) = simple("tvParty").await else { return };
+        if let Some(w) = a["say"].as_str() { self.say(w) }
+        if let Some(key) = a["open"]["key"].as_str() { if !self.at("film") { self.play_on(a["open"]["id"].as_str(), key, false, None, None, false) } }
+        let b = &a["bar"];
+        if *self.party_was.borrow() == *b { return }
+        self.party_was.replace(b.clone());
+        while let Some(c) = self.party.first_child() { self.party.remove(&c) }
+        self.party.set_visible(b.is_object());
+        if !b.is_object() { return }
+        self.party.append(&image("together", 24));
+        let say = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).build();
+        for (what, class) in [("words", "facts"), ("bad", "error")] {
+            if let Some(w) = b[what].as_str() { let l = words(w, class); l.set_wrap(true); l.set_xalign(0.0); l.set_hexpand(true); say.append(&l) }
+        }
+        self.party.append(&say);
+        for x in b["acts"].as_array().into_iter().flatten() {
+            let w = crate::more::button(&text(x, "words"), if x["main"] == true { "play" } else { "other" });
+            w.set_valign(gtk::Align::Center);
+            w.set_widget_name(&format!("party {}", text(x, "id")));
+            let x = x.clone();
+            self.pressed(&w, move |ui| ui.does(&x));
+            self.party.append(&w);
+        }
     }
     fn show_me(self: &Rc<Self>, p: &Value) {
         let Some(who) = p["list"].as_array().and_then(|l| l.iter().find(|x| x["id"] == p["active"])) else { return };

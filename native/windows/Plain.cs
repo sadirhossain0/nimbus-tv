@@ -75,6 +75,11 @@ partial class Parts
         if (Of(act, "ask") is JsonObject ask) ui.Act(ask.Str("call"), ask.Copy()!);
         else if (Of(act, "open") is JsonObject open) ui.Open((JsonObject)open.Copy()!);
         else if (Of(act, "again") is JsonObject again) ui.Here?.Again(q => { foreach (var (k, v) in again) q[k] = v.Copy(); });
+        else if (act.Str("copy") is { Length: > 0 } words)
+        {
+            // Another app may be holding the clipboard.
+            try { Clipboard.SetText(words); ui.Say("Link copied"); } catch (System.Runtime.InteropServices.COMException) { ui.Say("The link couldn't be copied. Try again"); }
+        }
         else if (Of(act, "fill") is JsonObject f) Fill(f);
     }
     private void Fill(JsonObject f)

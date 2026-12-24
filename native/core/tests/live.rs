@@ -261,7 +261,7 @@ fn trakt() {
     let page = || ask(json!({ "call": "tvTrakt" }));
     let told = |what: &str| nimbus_tv_core::demo::TOLD.lock().unwrap().iter().filter(|t| t.starts_with(what)).cloned().collect::<Vec<_>>();
     assert!(list(&ask(json!({ "call": "tvSettings" }))["more"]).iter().any(|m| m["open"]["call"] == "tvTrakt"));
-    assert!(title("movies", "A Quiet Orbit")["extras"] == json!([]) && row(&home(""), "watchlist").is_null());
+    assert!(!title("movies", "A Quiet Orbit")["extras"].to_string().contains("watchlist") && row(&home(""), "watchlist").is_null());
     // Stopped before it was approved: nobody is connected.
     press(&page(), "connect");
     until("a code", || page().to_string().contains("7F3K92QA"));

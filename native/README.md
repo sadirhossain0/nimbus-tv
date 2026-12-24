@@ -29,4 +29,5 @@ cd native/core && cargo test
 - [x] In the apps: adding videos from the device, with previews and subtitles
 - [x] In the apps: adding what's in Telegram already (Nimbus, chats), small pictures while seeking, Trakt, subtitles from OpenSubtitles
 - [x] In the apps: downloads for watching without internet, a phone as the remote (scan the code, nothing to install)
-- [ ] In the apps: the rest of the settings, watching together
+- [x] Watching together: a small Telegram group keeps everyone's film in step, with people on the web app too
+- [ ] In the apps: the rest of the settings

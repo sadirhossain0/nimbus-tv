@@ -78,6 +78,8 @@ impl Tv {
         w.awake = Some(Doze { spot: Spot { title_id: id.into(), key: key.into(), at, channel }, slept: vec![], when: now() });
     }
     pub fn still(&self, stopped: bool) -> Res<Value> {
+        // Someone in the party is awake, and going back would take everyone along.
+        if self.in_party() { return Ok(json!({ "ask": false, "dozed": null })) }
         let titles = self.titles()?;
         let mut w = lock(&self.watching);
         let ask = !stopped && self.on("still-watching", true) && w.run + 1 >= ASK_AFTER;

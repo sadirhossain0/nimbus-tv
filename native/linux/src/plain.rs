@@ -105,6 +105,7 @@ impl Ui {
         if act["ask"].is_object() { self.act(act["ask"].clone(), |ui| ui.redraw()) }
         else if act["open"].is_object() { if self.film.side.there() { self.side_open(act["open"].clone()) } else { self.open(act["open"].clone()) } }
         else if let Some(o) = act["again"].as_object() { let o = o.clone(); self.again(|q| for (k, v) in o { q[k] = v }) }
+        else if let Some(t) = act["copy"].as_str() { self.window.clipboard().set_text(t); self.say("Link copied") }
         else if act["fill"].is_object() { self.fill_in(&act["fill"]) }
     }
     fn fill_in(self: &Rc<Self>, f: &Value) {

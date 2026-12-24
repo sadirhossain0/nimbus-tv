@@ -161,8 +161,23 @@ private struct Shell: View {
     var body: some View {
         HStack(spacing: 0) {
             if model.beside, let p = model.here { Aside(model: model, page: p) }
-            pages
+            VStack(spacing: 0) {
+                pages
+                if let b = model.party { together(b) }
+            }
         }
+    }
+    private func together(_ b: Told) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: "person.2.fill").font(.system(size: 18))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(b.str("words")).font(.system(size: 14, weight: .semibold))
+                if !b.str("bad").isEmpty { Text(b.str("bad")).font(.system(size: 13)).foregroundStyle(.red) }
+            }
+            Spacer()
+            ForEach(Array(b.list("acts").enumerated()), id: \.offset) { _, x in Worded(nil, x.str("words"), main: x.yes("main")) { model.does(x) } }
+        }
+        .padding(.horizontal, 24).padding(.vertical, 10).background(Color(0x17151F)).overlay(alignment: .top) { Color.white.opacity(0.1).frame(height: 1) }
     }
     private var pages: some View {
         ZStack(alignment: .top) {

@@ -91,7 +91,7 @@ else
   tap "Add to My List"; see "Take off My List"; tap "Resume|"; see "Back 10 seconds"; shot 12-film 3
   sleep 6; key BACK; see "Start over"; shot 13-back
   # Kept on this phone, and the page with what's here.
-  tap "Download|"; see "Downloaded"; shot 13b-kept; key BACK; see "Newest first"; tap "Downloads|"; see "How it downloads"; shot 13c-downloads 2; key BACK; see "Newest first"
+  tap "Download|"; see "Downloaded"; shot 13b-kept; key BACK; see "Movies & shows"; key BACK; see "Newest first"; tap "Downloads|"; see "How it downloads"; shot 13c-downloads 2; key BACK; see "Newest first"
   tap "Shows|"; see "TV Series"; tap "Harbor Lights"; see "Up next"; shot 14-show 2
   adb shell input swipe 150 500 150 150 500; shot 15-episodes 2
   # An intro is skipped, and the sleep timer is on.
@@ -99,6 +99,9 @@ else
   menu "Subtitles" "Find subtitles online"; tap "Find subtitles online"; see "Made for this file"; shot 26a-subtitles; tap "Use"; see "Found online"
   menu "Sound" "Clear voices"; shot 26b-night; tap "Night mode: loud scenes quieter"; sleep 1
   menu "Sleep timer" "End of episode"; shot 27-sleep; tap "End of episode"; see "At the end"; key BACK; see "Up next"
+  # Watching together: a made-up friend comes in, pauses and plays, and the film follows.
+  tap "Movies|"; see "Newest first"; down "Glass Harbor"; see "Download"; P=$(where "Resume"); [ -n "$P" ] || P=$(where "Play|"); adb shell input tap $P; see "Position"; menu "Watch together" "Start a watch party"; shot 28-party; tap "Start a watch party"; see "Copy link"; shot 28b-link 1
+  see "You and Sam"; sleep 7; shot 28c-paused 0; sleep 7; tap "Close"; shot 28d-goes-on 0; key BACK; see "Watch party: Glass Harbor"; shot 28e-bar; tap "End the party"; tap "End|"; sleep 2; shot 28f-ended; key BACK
   tap "Settings|"; see "Appearance"; shot 16-settings
   # Another phone as the remote for this one.
   down "Phone remote|"; see "Steer Nimbus TV"; tap "Phone remote|"; see "http://"; shot 16b-remote

@@ -122,9 +122,34 @@ public partial class MainWindow : Window
         var side = beside && !narrow;
         (Links.Visibility, Low.Visibility, Aside.Visibility, Brand.Visibility) = (On(!narrow && !side), On(narrow), On(side), On(!side));
         (settings.Visibility, AsideFoot.Visibility) = (On(!kid && !side), On(!kid));
-        Places.Margin = new(side ? Aside.Width : 0, 0, 0, narrow ? 58 : 0);
+        Places.Margin = new(side ? Aside.Width : 0, 0, 0, (narrow ? 58 : 0) + (party is JsonObject ? 64 : 0));
+        (Party.Visibility, Party.Margin) = (On(party is JsonObject), new(side ? Aside.Width : 0, 0, 0, narrow ? 58 : 0));
         Bar.Margin = new(side ? Aside.Width : 0, 0, 0, 0);
     }
+    /// <summary>The watch party this is in, or could be in, under the pages; and its video, when that comes on.</summary>
+    private async Task Together()
+    {
+        if (!At("app")) return;
+        JsonNode? a;
+        try { a = await Engine.Ask("tvParty"); } catch (Problem) { return; }
+        if (a.Str("say") is { Length: > 0 } say) Say(say);
+        if (a is JsonObject o && o["open"] is JsonObject to && !At("film")) film.Open(to.Str("id"), to.Str("key"), false);
+        var bar = a?["bar"];
+        if (JsonNode.DeepEquals(bar, party)) return;
+        party = bar.Copy();
+        PartyLine.Children.Clear();
+        if (party is JsonObject b)
+        {
+            void Put(UIElement x, Dock d) { DockPanel.SetDock(x, d); PartyLine.Children.Add(x); }
+            Put(Look.Icon("together", 22).At(0, 0, 14), Dock.Left);
+            foreach (var x in b.All("acts").Reverse()) Put(Worded(null, x.Str("words"), x.Is("main"), () => new Parts(this).Do(x)).At(8, 12, 0, 12), Dock.Right);
+            var words = Column(Text(b.Str("words"), 14, FontWeights.SemiBold), b.Str("bad") is { Length: > 0 } bad ? Text(bad, 13, color: Brushes.Salmon) : null);
+            words.VerticalAlignment = VerticalAlignment.Center;
+            PartyLine.Children.Add(words);
+        }
+        Frame();
+    }
+    private JsonNode? party;
     private void Around(JsonNode? p)
     {
         beside = p.Str("layout") == "sidebar";
@@ -339,6 +364,7 @@ public partial class MainWindow : Window
         }
         catch (Problem) { }
         Here?.Fill();
+        await Together();
     }
     private void ShowMe()
     {

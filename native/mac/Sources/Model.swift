@@ -167,6 +167,15 @@ final class Model: ObservableObject {
             if stage != to { stage = to }
         }
         if let p = here { await fill(p) }
+        await lookForParty()
+    }
+    /// The watch party this is in, or could be in: what's under the pages. And its video, when that comes on.
+    @Published private(set) var party: Told?
+    private func lookForParty() async {
+        guard stage == .app, !film.on, let a = Told(try? await Engine.ask("tvParty")) else { return }
+        if !a.str("say").isEmpty { said = a.str("say") }
+        if party != a.sub("bar") { party = a.sub("bar") }
+        if let to = a.sub("open"), !film.on { film.open(to.str("id"), to.str("key"), start: false) }
     }
     func signOut() async {
         stage = .loading

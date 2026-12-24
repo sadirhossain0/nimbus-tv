@@ -124,6 +124,9 @@ pub struct Film {
     /// Goes on from one video to the next.
     sleep: Cell<Sleep>,
     moon: gtk::Label,
+    /// "Together · 2", in a watch party.
+    party: gtk::Button,
+    stepped: Cell<Instant>,
     /// Where the intro being marked starts.
     mark: Cell<Option<f64>>,
     tools: gtk::MenuButton,
@@ -180,7 +183,8 @@ impl Film {
         let moon = words("", "time");
         moon.set_visible(false);
         let tools = gtk::MenuButton::builder().child(&image("settings", 24)).tooltip_text("Sleep timer and skipping").focusable(false).valign(gtk::Align::Center).css_classes(["flat"]).build();
-        for w in [moon.upcast_ref::<gtk::Widget>(), subs.upcast_ref(), fast.upcast_ref(), tools.upcast_ref(), full.upcast_ref()] { right.append(w) }
+        let party = gtk::Button::builder().css_classes(["film-party"]).tooltip_text("The watch party").action_name("film.party").focusable(false).valign(gtk::Align::Center).visible(false).build();
+        for w in [party.upcast_ref::<gtk::Widget>(), moon.upcast_ref(), subs.upcast_ref(), fast.upcast_ref(), tools.upcast_ref(), full.upcast_ref()] { right.append(w) }
         second.set_start_widget(Some(&loud));
         second.set_center_widget(Some(&middle));
         second.set_end_widget(Some(&right));
@@ -201,7 +205,7 @@ impl Film {
         let acts = gio::SimpleActionGroup::new();
         all.insert_action_group("film", Some(&acts));
         let t = Instant::now();
-        Film { all, side, picture, name, about, said, wait, sorry, sorry_words, top, low, play, next, place, peek, peek_picture, peek_time, sheets: RefCell::default(), at_words, left_words, loud, subs, fast, full, soon, soon_inside, acts, deck: RefCell::default(), now: RefCell::default(), names: RefCell::default(), look: RefCell::default(), lines: RefCell::default(), turn: Cell::new(0), used: Cell::new(t), kept: Cell::new(t), watched: Cell::new(0.0), counted: Cell::new(t), stay: Cell::new(false), credits: Cell::new(false), skips: RefCell::default(), likes: RefCell::default(), offer: RefCell::default(), waited: Cell::new(0.0), count: words("", "kicker"), done: Cell::new(false), skipped: Cell::new(false), heard: Cell::new(false), sleep: Cell::new(Sleep::Off), moon, mark: Cell::new(None), tools, hold, channel: RefCell::default(), awake: Cell::new(0) }
+        Film { all, side, picture, name, about, said, wait, sorry, sorry_words, top, low, play, next, place, peek, peek_picture, peek_time, sheets: RefCell::default(), at_words, left_words, loud, subs, fast, full, soon, soon_inside, acts, deck: RefCell::default(), now: RefCell::default(), names: RefCell::default(), look: RefCell::default(), lines: RefCell::default(), turn: Cell::new(0), used: Cell::new(t), kept: Cell::new(t), watched: Cell::new(0.0), counted: Cell::new(t), stay: Cell::new(false), credits: Cell::new(false), skips: RefCell::default(), likes: RefCell::default(), offer: RefCell::default(), waited: Cell::new(0.0), count: words("", "kicker"), done: Cell::new(false), skipped: Cell::new(false), heard: Cell::new(false), sleep: Cell::new(Sleep::Off), moon, party, stepped: Cell::new(t), mark: Cell::new(None), tools, hold, channel: RefCell::default(), awake: Cell::new(0) }
     }
     pub fn focus(&self) {
         self.picture.grab_focus();
@@ -391,10 +395,43 @@ impl Ui {
             glib::timeout_add_local(Duration::from_millis(200), move || {
                 if ui.film.turn.get() != turn { return glib::ControlFlow::Break }
                 ui.film.draw();
+                ui.in_step();
                 ui.moment();
                 glib::ControlFlow::Continue
             });
         });
+    }
+    /// Watching together: says where it is, and does what the others did.
+    fn in_step(self: &Rc<Self>) {
+        let f = &self.film;
+        if f.stepped.get().elapsed() < Duration::from_millis(380) { return }
+        f.stepped.set(Instant::now());
+        let (Some(d), n) = (f.deck(), f.now.borrow().clone()) else { return };
+        let ready = d.ready.get() && d.long() > 0.0 && !f.hold.is_visible() && !f.sorry.is_visible();
+        let Ok(a) = now(json!({ "call": "tvPartyHere", "id": n["id"], "key": n["key"], "at": d.at(), "playing": d.on.get(), "loading": d.waiting(), "ready": ready })) else { return };
+        let on = a["words"].is_string();
+        if on != f.party.is_visible() { f.party.set_visible(on); self.tools_menu() }
+        if on { f.party.set_label(&text(&a, "words")) }
+        if let Some(w) = a["say"].as_str() { self.say(w) }
+        self.steps(&d, &a);
+        if let Some(key) = a["open"]["key"].as_str() { self.play_on(a["open"]["id"].as_str(), key, false, None, None, false) }
+    }
+    fn steps(&self, d: &Rc<Deck>, a: &Value) {
+        if let Some(to) = a["seek"].as_f64() { d.jump(to) }
+        if let Some(on) = a["play"].as_bool() { d.play(on); self.awake(on) }
+    }
+    /// The person played, paused or jumped: the party does, too.
+    fn did(&self, at: f64, played: bool) {
+        let f = &self.film;
+        if !f.party.is_visible() { return }
+        let (Some(d), n) = (f.deck(), f.now.borrow()) else { return };
+        if let Ok(a) = now(json!({ "call": "tvPartyDid", "id": n["id"], "key": n["key"], "at": at.clamp(0.0, d.long().max(0.0)), "playing": d.on.get(), "ready": d.ready.get(), "played": played })) { self.steps(&d, &a) }
+    }
+    /// The person goes to another place in it.
+    fn go(&self, to: f64) {
+        let Some(d) = self.film.deck() else { return };
+        d.jump(to);
+        self.did(to, false);
     }
     /// Skip intro, Skip credits, the next one or something like it, or the way back for someone who dozed off: what goes with this
     /// moment, in the corner.
@@ -421,7 +458,7 @@ impl Ui {
         let from = s[if f.credits.get() { "last" } else { "offer" }].as_f64().unwrap_or(long);
         let what = if n["dozed"].is_object() { "dozed" } else if long > 60.0 && at >= from && !f.stay.get() && (n["next"].is_object() || n["like"].is_object()) { "next" }
             else if is("intro") { "intro" } else if is("credits") && !f.credits.get() { "credits" } else { "" };
-        if what == "intro" && f.likes.borrow()["autoSkip"] == true && !f.skipped.get() && d.on.get() && at - s["intro"]["from"].as_f64().unwrap_or(0.0) < 3.0 {
+        if what == "intro" && !f.party.is_visible() && f.likes.borrow()["autoSkip"] == true && !f.skipped.get() && d.on.get() && at - s["intro"]["from"].as_f64().unwrap_or(0.0) < 3.0 {
             f.skipped.set(true);
             d.jump(s["intro"]["to"].as_f64().unwrap_or(at));
             return self.say("Skipped the intro");
@@ -560,6 +597,11 @@ impl Ui {
             if s["myCredits"] == true { marks.append(Some("Remove this credits mark"), Some("film.credits-none")) }
         }
         menu.append_section(Some("Skipping"), &marks);
+        if let Some(w) = n["together"].as_str() {
+            let more = gio::Menu::new();
+            more.append(Some(if f.party.is_visible() { "Watch party…" } else { w }), Some("film.party"));
+            menu.append_section(None, &more);
+        }
         f.tools.set_menu_model(Some(&menu));
         if let Some(a) = f.acts.lookup_action("sleep").and_downcast::<gio::SimpleAction>() { if f.sleep.get() == Sleep::Off { a.set_state(&"off".to_variant()) } }
         if let Some(a) = f.acts.lookup_action("intro-to").and_downcast::<gio::SimpleAction>() { a.set_enabled(f.mark.get().is_some()) }
@@ -711,17 +753,16 @@ impl Ui {
             f.acts.add_action(&a);
         };
         add("close", |ui| ui.close_film());
-        add("play", |ui| if let Some(d) = ui.film.deck() { d.play(!d.on.get()); if !d.on.get() { ui.film.keep(false) } });
-        add("less", |ui| if let Some(d) = ui.film.deck() { d.jump(d.at() - 10.0) });
-        add("more", |ui| if let Some(d) = ui.film.deck() { d.jump(d.at() + 10.0) });
+        add("play", |ui| if let Some(d) = ui.film.deck() { d.play(!d.on.get()); if !d.on.get() { ui.film.keep(false) } ui.did(d.at(), d.on.get()) });
+        add("less", |ui| if let Some(d) = ui.film.deck() { ui.go(d.at() - 10.0) });
+        add("more", |ui| if let Some(d) = ui.film.deck() { ui.go(d.at() + 10.0) });
         add("next", |ui| ui.next_episode(false));
         add("credits", |ui| { ui.film.credits.set(true); ui.film.picture.grab_focus(); });
         add("skip", |ui| {
             let f = &ui.film;
             let (what, s) = (f.offer.borrow().clone(), f.skips.borrow().clone());
-            let Some(d) = f.deck() else { return };
             f.picture.grab_focus();
-            if what != "credits" || s["credits"]["end"] != true { return if let Some(to) = s[what.as_str()]["to"].as_f64() { d.jump(to) } }
+            if what != "credits" || s["credits"]["end"] != true { return if let Some(to) = s[what.as_str()]["to"].as_f64() { ui.go(to) } }
             // Nothing after them: it's watched.
             f.done.set(true);
             if f.now.borrow()["next"].is_object() { ui.next_episode(false) } else { ui.close_film() }
@@ -739,7 +780,7 @@ impl Ui {
             let f = &ui.film;
             let _ = now(json!({ "call": "tvDozed", "back": false }));
             if let Some(o) = f.now.borrow_mut().as_object_mut() { o.insert("dozed".into(), Value::Null); }
-            if f.hold.is_visible() { f.hold.set_visible(false); f.used(); ui.awake(true); if let Some(d) = f.deck() { d.play(true) } }
+            if f.hold.is_visible() { f.hold.set_visible(false); f.used(); ui.awake(true); if let Some(d) = f.deck() { d.play(true); ui.did(d.at(), true) } }
             f.picture.grab_focus();
         });
         add("intro-from", |ui| if let Some(d) = ui.film.deck() { ui.film.mark.set(Some(d.at().floor())); ui.tools_menu(); ui.say("Now go to its end, and choose “Intro ends here”") });
@@ -805,6 +846,10 @@ impl Ui {
             ui.subtitle_menu(&all, &key);
             ui.film.draw();
         };
+        let a = gio::SimpleAction::new("party", None);
+        let me = Rc::downgrade(self);
+        a.connect_activate(move |_, _| if let Some(ui) = me.upgrade() { let n = ui.film.now.borrow().clone(); ui.side_open(json!({ "call": "tvPartyPage", "id": n["id"], "key": n["key"] })) });
+        f.acts.add_action(&a);
         let a = gio::SimpleAction::new("find-subs", None);
         let me = Rc::downgrade(self);
         a.connect_activate(move |_, _| if let Some(ui) = me.upgrade() { let key = ui.film.now.borrow()["key"].clone(); ui.side_open(json!({ "call": "tvSubs", "key": key })) });
@@ -834,7 +879,7 @@ impl Ui {
         });
         f.acts.add_action(&a);
         let me = Rc::downgrade(self);
-        f.place.connect_change_value(move |_, _, to| { if let Some(ui) = me.upgrade() { ui.film.used(); if let Some(d) = ui.film.deck() { d.jump(to) } } glib::Propagation::Proceed });
+        f.place.connect_change_value(move |_, _, to| { if let Some(ui) = me.upgrade() { ui.film.used(); ui.go(to) } glib::Propagation::Proceed });
         let over = gtk::EventControllerMotion::new();
         let me = Rc::downgrade(self);
         over.connect_motion(move |_, x, _| if let Some(ui) = me.upgrade() { ui.peek(Some(x)) });

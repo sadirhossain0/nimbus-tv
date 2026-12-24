@@ -170,7 +170,23 @@ class Model(private val app: Application) : AndroidViewModel(app) {
                 stage = if (p.yes("ask")) Stage.Who else Stage.App
             }
             here?.let(::fill)
+            lookForParty()
         }
+    }
+    /** The watch party this is in, or could be in: what's under the pages. */
+    var party by mutableStateOf<JSONObject?>(null); private set
+    private suspend fun lookForParty() {
+        if (stage != Stage.App || film.on) return
+        val a = runCatching { Engine.ask("tvParty") as JSONObject }.getOrNull() ?: return
+        if (a.str("say") != "") said = a.str("say")
+        val bar = a.obj("bar")
+        if (bar.toString() != party.toString()) party = bar
+        a.obj("open")?.let { if (!film.on) film.open(it.str("id"), it.str("key"), false) }
+    }
+    /** Something to hand to another app. */
+    fun copy(words: String) {
+        (getApplication<Application>().getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("", words))
+        said = "Link copied"
     }
     fun signOut() {
         stage = Stage.Loading
@@ -310,7 +326,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** The same, and whether it worked. */
-    suspend fun did(call: String, vararg fields: Pair<String, Any?>): Boolean = guarded { Engine.ask(call, *fields) }.also { if (it) redraw() }
+    suspend fun did(call: String, vararg fields: Pair<String, Any?>): Boolean = guarded { (Engine.ask(call, *fields) as? JSONObject).str("say").let { if (it != "") said = it } }.also { if (it) redraw() }
     fun channel(id: String) = later { guarded { val a = Engine.ask("tvChannelNext", "id" to id) as JSONObject; film.open(a.str("id"), a.str("key"), true, id) } }
     /** A card was pressed: it plays, or its page opens. */
     fun chosen(c: JSONObject) = when {

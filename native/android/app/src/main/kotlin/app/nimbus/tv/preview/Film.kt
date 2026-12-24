@@ -255,12 +255,13 @@ class Film(private val app: Application, internal val m: Model) {
     }
     private fun tick(mine: Int) {
         clock = m.later {
-            var n = 0
+            var n = 0; var n0 = 0
             while (mine == turn) {
                 delay(250)
                 val d = deck ?: break
                 d.look()
                 moment(d)
+                if (n0++ % 2 == 0) inStep(d, mine)
                 if (d.on && !d.filling) { watched += .25; if (++n % 20 == 0) place(d.at, d.long, false) }
             }
         }
@@ -284,7 +285,7 @@ class Film(private val app: Application, internal val m: Model) {
         side = null
         clock?.cancel()
         deck?.let { d -> d.look(); if (d.at > 0) place(d.at, d.long, true); d.close() }
-        deck = null; now = null; known = emptyList(); using = ""; lines = emptyList(); watched = 0.0
+        deck = null; now = null; party = ""; known = emptyList(); using = ""; lines = emptyList(); watched = 0.0
     }
     fun close() { leave(); on = false; m.played() }
     private fun ended() {
@@ -318,6 +319,34 @@ class Film(private val app: Application, internal val m: Model) {
             if (still.yes("ask")) hold(false, still) else next(true)
         }
     }
+    /** "Together · 2", in a watch party. */
+    var party by mutableStateOf(""); private set
+    fun together() = beside(want("tvPartyPage", "id" to now.str("id"), "key" to key))
+    /** Says where it is, and does what the others did. */
+    private suspend fun inStep(d: Deck, mine: Int) {
+        val ready = d.long > 0 && held == null && !over && d.trouble == null
+        val a = runCatching { Engine.ask("tvPartyHere", "id" to now.str("id"), "key" to key, "at" to d.at, "playing" to d.on, "loading" to d.filling, "ready" to ready) as JSONObject }.getOrNull() ?: return
+        if (mine != turn) return
+        party = a.str("words")
+        if (a.str("say") != "") m.said = a.str("say")
+        steps(d, a)
+        a.obj("open")?.let { open(it.str("id"), it.str("key"), false) }
+    }
+    private fun steps(d: Deck, a: JSONObject?) {
+        a.num("seek")?.let(d::jump)
+        if (a != null && !a.isNull("play") && a.has("play")) { if (a.yes("play")) d.player.play() else d.player.pause() }
+    }
+    /** The person played, paused or jumped: the party does, too. */
+    private fun did(d: Deck, at: Double, playing: Boolean, played: Boolean) {
+        if (party == "") return
+        val mine = turn
+        m.later {
+            val a = runCatching { Engine.ask("tvPartyDid", "id" to now.str("id"), "key" to key, "at" to at.coerceIn(0.0, maxOf(0.0, d.long)), "playing" to playing, "ready" to (d.long > 0), "played" to played) as? JSONObject }.getOrNull()
+            if (mine == turn) steps(d, a)
+        }
+    }
+    fun toggle() { val d = deck ?: return; val on = !d.on; d.toggle(); d.look(); did(d, d.at, on, on) }
+    fun go(to: Double) { val d = deck ?: return; d.jump(to); did(d, to, d.on, false) }
     /** Someone's there. */
     fun here() {
         val n = now ?: return
@@ -343,7 +372,7 @@ class Film(private val app: Application, internal val m: Model) {
             during("credits") && !credits -> "credits"
             else -> ""
         }
-        if (what == "intro" && likes.yes("autoSkip") && !skipped && d.on && d.at - (skips.obj("intro")?.num("from") ?: 0.0) < 3) {
+        if (what == "intro" && party == "" && likes.yes("autoSkip") && !skipped && d.on && d.at - (skips.obj("intro")?.num("from") ?: 0.0) < 3) {
             skipped = true
             d.jump(skips.obj("intro")?.num("to") ?: d.at)
             m.said = "Skipped the intro"; return
@@ -365,7 +394,7 @@ class Film(private val app: Application, internal val m: Model) {
     fun skip() {
         val d = deck ?: return
         val w = skips.obj(offer) ?: return
-        if (offer != "credits" || !w.yes("end")) { w.num("to")?.let(d::jump); return }
+        if (offer != "credits" || !w.yes("end")) { w.num("to")?.let(::go); return }
         // Nothing after them: it's watched.
         place(d.long, d.long, true)
         d.close()
@@ -385,7 +414,7 @@ class Film(private val app: Application, internal val m: Model) {
     }
     fun awake() {
         dozed = null
-        if (held != null) { held = null; deck?.player?.play() }
+        if (held != null) { held = null; deck?.let { it.player.play(); did(it, it.at, true, true) } }
         m.later { runCatching { Engine.ask("tvDozed", "back" to false) } }
     }
     /** It stops: the sleep timer ran out, or was for the end of this one ([end]), or a few played in a row ([still]). */
@@ -464,9 +493,9 @@ fun FilmView(f: Film, tiny: Boolean) {
         if (down && e.repeatCount == 0) f.here()
         if (f.held != null || f.side != null) return false
         val does: (() -> Unit) = when (e.keyCode) {
-            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> ({ if (e.repeatCount == 0 && !(e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY && d?.on == true) && !(e.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE && d?.on == false)) d?.toggle() })
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> ({ d?.jump(d.at + 30) })
-            KeyEvent.KEYCODE_MEDIA_REWIND -> ({ d?.jump(d.at - 10) })
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> ({ if (e.repeatCount == 0 && !(e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY && d?.on == true) && !(e.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE && d?.on == false)) f.toggle() })
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> ({ d?.let { f.go(it.at + 30) } })
+            KeyEvent.KEYCODE_MEDIA_REWIND -> ({ d?.let { f.go(it.at - 10) } })
             KeyEvent.KEYCODE_MEDIA_NEXT -> ({ if (e.repeatCount == 0) f.next() })
             KeyEvent.KEYCODE_MEDIA_STOP -> ({ f.close() })
             else -> {
@@ -475,9 +504,9 @@ fun FilmView(f: Film, tiny: Boolean) {
                 // OK is for the button that's offered; left and right still go through the film.
                 if (soon && (e.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || e.keyCode == KeyEvent.KEYCODE_ENTER)) return false
                 when (e.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> ({ d?.jump(d.at - 10) })
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> ({ d?.jump(d.at + 10) })
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> ({ if (e.repeatCount == 0) d?.toggle() })
+                    KeyEvent.KEYCODE_DPAD_LEFT -> ({ d?.let { f.go(it.at - 10) } })
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> ({ d?.let { f.go(it.at + 10) } })
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> ({ if (e.repeatCount == 0) f.toggle() })
                     KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> ({})
                     else -> return false
                 }
@@ -492,7 +521,7 @@ fun FilmView(f: Film, tiny: Boolean) {
             detectTapGestures(onTap = { f.here(); bars = !bars; used++ }, onDoubleTap = { p ->
                 f.here()
                 val by = when { p.x < size.width * .4f -> -10; p.x > size.width * .6f -> 10; else -> 0 }
-                if (by == 0) { d?.toggle(); bars = true } else d?.jump(d.at + by)
+                if (by == 0) { f.toggle(); bars = true } else d?.let { f.go(it.at + by) }
                 used++
             })
         },
@@ -523,9 +552,9 @@ fun FilmView(f: Film, tiny: Boolean) {
                     if (d != null) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .86f)))).displayCutoutPadding().padding(24.dp, 40.dp, 24.dp, 12.dp)) {
                         Position(f, d, Modifier.focusRequester(line)) { used++ }
                         Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                            Round("less", "less", "Back 10 seconds", bare = true) { d.jump(d.at - 10) }
-                            Round("playing", if (d.on) "pause" else "play", if (d.on) "Pause" else "Play", size = 52.dp) { d.toggle() }
-                            Round("more", "more", "On 10 seconds", bare = true) { d.jump(d.at + 10) }
+                            Round("less", "less", "Back 10 seconds", bare = true) { f.go(d.at - 10) }
+                            Round("playing", if (d.on) "pause" else "play", if (d.on) "Pause" else "Play", size = 52.dp) { f.toggle() }
+                            Round("more", "more", "On 10 seconds", bare = true) { f.go(d.at + 10) }
                             if (f.now.obj("next") != null) Round("next", "next", "Next episode", bare = true) { f.next() }
                             Text(if (d.silent) "This device can't play this video's sound." else "", Modifier.weight(1f), Dim, 12.sp, textAlign = TextAlign.Center)
                             Pick("sound", d.sounds.size > 1 || Build.VERSION.SDK_INT >= 28, menu, { menu = it }, "Sound", (if (d.sounds.size > 1) d.sounds else emptyList())
@@ -537,6 +566,8 @@ fun FilmView(f: Film, tiny: Boolean) {
                                     val all = c.all("all"); val n = all.indexOfFirst { it.str("is") == c.str("on") }
                                     Triple("${c.str("name")}: ${all.getOrNull(n).str("name")}", false) { f.looks("look" to JSONObject().put(c.str("what"), all[(n + 1) % all.size].str("is"))); menu = "subs" }
                                 } + (if (f.now.yes("findSubs")) listOf(Triple("Find subtitles online…", false) { f.beside(want("tvSubs", "key" to f.now.str("key"))) }) else emptyList()))
+                            if (f.party != "") Chip("party", f.party, true) { f.together() }
+                            else if (f.now.str("together") != "") Round("together", "together", "Watch together", bare = true) { f.together() }
                             if (f.sleep != null || f.sleepEnd) Words(if (f.sleepEnd) "At the end" else "${((f.sleep!! - System.currentTimeMillis()).coerceAtLeast(0) + 59_999) / 60_000} min", 12.sp, FontWeight.Bold)
                             Pick("moon", true, menu, { menu = it }, "Sleep timer", listOf(Triple("Off", f.sleep == null && !f.sleepEnd) { f.sleepFor(null) })
                                 + listOf(15, 30, 45, 60, 90).map { n -> Triple(if (n < 60) "$n minutes" else if (n == 60) "1 hour" else "1 hour ${n - 60} minutes", false) { f.sleepFor(n) } }
@@ -647,7 +678,7 @@ private fun Position(f: Film, d: Deck, modifier: Modifier, used: () -> Unit) {
     var pulled by remember(d) { mutableStateOf<Float?>(null) }
     var on by remember { mutableStateOf(false) }
     var byKeys by remember(d) { mutableIntStateOf(0) }
-    if (byKeys > 0) LaunchedEffect(byKeys) { delay(500); pulled?.let { d.jump(it.toDouble()) }; pulled = null; byKeys = 0 }
+    if (byKeys > 0) LaunchedEffect(byKeys) { delay(500); pulled?.let { f.go(it.toDouble()) }; pulled = null; byKeys = 0 }
     var room by remember { mutableIntStateOf(0) }
     val long = d.long.toFloat().coerceAtLeast(1f)
     val at = pulled ?: d.at.toFloat()
@@ -659,7 +690,7 @@ private fun Position(f: Film, d: Deck, modifier: Modifier, used: () -> Unit) {
                 val does: () -> Unit = when (k.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> ({ pulled = ((pulled ?: d.at.toFloat()) - 10).coerceAtLeast(0f); byKeys++ })
                     KeyEvent.KEYCODE_DPAD_RIGHT -> ({ pulled = ((pulled ?: d.at.toFloat()) + 10).coerceAtMost(d.long.toFloat()); byKeys++ })
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> ({ if (k.repeatCount == 0) { pulled?.let { d.jump(it.toDouble()) }; pulled = null; byKeys = 0; d.toggle() } })
+                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> ({ if (k.repeatCount == 0) { pulled?.let { f.go(it.toDouble()) }; pulled = null; byKeys = 0; f.toggle() } })
                     else -> return@onPreviewKeyEvent false
                 }
                 if (k.action == KeyEvent.ACTION_DOWN) { does(); used() }
@@ -669,7 +700,7 @@ private fun Position(f: Film, d: Deck, modifier: Modifier, used: () -> Unit) {
                     while (true) {
                         val c = awaitPointerEvent().changes.first()
                         val to = (c.position.x / size.width).coerceIn(0f, 1f) * d.long.toFloat()
-                        if (c.pressed) { pulled = to; used() } else if (pulled != null) { d.jump(to.toDouble()); pulled = null }
+                        if (c.pressed) { pulled = to; used() } else if (pulled != null) { f.go(to.toDouble()); pulled = null }
                         c.consume()
                     }
                 }

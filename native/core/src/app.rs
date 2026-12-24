@@ -95,6 +95,7 @@ pub struct Tv {
     pub draft: Mutex<Option<crate::adding::Draft>>,
     pub from: Mutex<crate::from::Elsewhere>,
     pub watching: Mutex<crate::watching::Watching>,
+    pub party: Mutex<crate::party::Together>,
     closed: AtomicBool,
     /// Answers and pictures from elsewhere.
     told: [std::path::PathBuf; 2],
@@ -133,7 +134,7 @@ impl Tv {
         Arc::new(Tv {
             #[cfg(feature = "demo")]
             demo,
-            trakt, subs, downloads: Default::default(), kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), ends: Mutex::default(), tried: Mutex::default(), adding: Mutex::default(), draft: Mutex::default(), from: Mutex::default(), watching: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
+            trakt, subs, downloads: Default::default(), kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), ends: Mutex::default(), tried: Mutex::default(), adding: Mutex::default(), draft: Mutex::default(), from: Mutex::default(), watching: Mutex::default(), party: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
     }
     /// What goes on by itself while the app is open.
     pub fn begin(self: &Arc<Self>) {
@@ -579,6 +580,7 @@ impl Tv {
         let mut add = |title: &str, about: &str, call: &str| all.push(json!({ "title": title, "about": about, "open": { "call": call } }));
         add("Downloads", "Movies and episodes kept on this device, to watch without internet", "tvDownloads");
         if self.trakt_there() { add("Trakt", "What you watch, your watched marks and your watchlist, in step with trakt.tv", "tvTrakt") }
+        if self.party_there() { add("Watch together", "With friends, each on their own screen, in step", "tvPartyPage") }
         add("Phone remote", "Steer it from your phone and type with its keyboard, with nothing to install", "tvRemote");
         add("Subtitles online", "Find them while a video plays, from OpenSubtitles.com", "tvSubsOnline");
         all

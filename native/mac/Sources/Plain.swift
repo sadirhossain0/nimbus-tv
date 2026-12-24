@@ -57,6 +57,10 @@ extension Model {
         else if let ask = act.sub("ask") { self.act(ask.str("call"), ask.all) }
         else if let to = act.sub("open") { open(to.all) }
         else if let o = act.sub("again") { again(o.all) }
+        else if !act.str("copy").isEmpty {
+            NSPasteboard.general.clearContents()
+            said = NSPasteboard.general.setString(act.str("copy"), forType: .string) ? "Link copied" : "The link couldn't be copied. Try again"
+        }
         else if let f = act.sub("fill") { show(FillForm(model: self, f: f)) }
     }
 }
@@ -71,7 +75,10 @@ extension Model {
         Sheet(model: model, title: f.str("title"), yes: f.str("yes"), save: {
             let set = now.mapValues { $0.trimmingCharacters(in: .whitespaces) as Any }
             if f.yes("again") { model.again(set) }
-            else if let ask = f.sub("ask") { try await Engine.ask(ask.str("call"), ask.all.merging(set) { _, new in new }) }
+            else if let ask = f.sub("ask") {
+                let a = Told(try await Engine.ask(ask.str("call"), ask.all.merging(set) { _, new in new }))
+                if let words = a?.str("say"), !words.isEmpty { model.said = words }
+            }
         }) {
             if !f.str("say").isEmpty { Text(f.str("say")).foregroundStyle(Color.dim) }
             ForEach(Array(f.list("fields").enumerated()), id: \.offset) { _, x in

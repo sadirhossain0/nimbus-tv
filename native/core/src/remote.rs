@@ -329,6 +329,12 @@ pub struct Field { label: String, #[serde(default)] value: String, #[serde(defau
 #[derive(Deserialize)]
 pub struct Playing { title: String, #[serde(default)] sub: String, playing: bool }
 
+/// That many small letters and digits, for something's own name.
+pub fn random_word(n: usize) -> String {
+    let mut b = vec![0u8; n];
+    let _ = getrandom::getrandom(&mut b);
+    b.iter().map(|b| b"0123456789abcdefghijklmnopqrstuvwxyz"[usize::from(*b) % 36] as char).collect()
+}
 /// Its page in Settings.
 pub fn page(device: &Store) -> Value {
     let mut p = Plain::new("Phone remote");

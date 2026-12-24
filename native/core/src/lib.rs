@@ -21,6 +21,7 @@ pub mod mkv;
 pub mod names;
 pub mod opensubs;
 pub mod pages;
+pub mod party;
 pub mod plain;
 pub mod people;
 pub mod remote;

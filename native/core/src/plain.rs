@@ -16,6 +16,7 @@
 //! - `again`: changes this page's own call.
 //! - `fill`: `{title, say, yes, fields: [{key, label, was, digits, secret}], ask}`: asks for these first and puts them in the call; with
 //!   `again: true` in this page's own call.
+//! - `copy`: this text goes to the clipboard.
 //!
 //! With `sure` (`{title, say, yes}`) it asks whether that's right before it does it.
 use serde_json::{json, Value};

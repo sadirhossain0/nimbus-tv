@@ -91,6 +91,7 @@ internal fun Model.does(act: JSONObject) {
     act.obj("ask")?.let { act(it.str("call"), *it.pairs()) }
         ?: act.obj("open")?.let { open(it) }
         ?: act.obj("again")?.let { again(*it.fields()) }
+        ?: act.str("copy").takeIf { it != "" }?.let(::copy)
         ?: act.obj("fill")?.let { f -> form = { Filled(this, f) } }
 }
 @Composable

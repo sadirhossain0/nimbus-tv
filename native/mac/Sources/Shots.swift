@@ -241,6 +241,30 @@ enum Shots {
             await until("the phone can't go back") { model.here?.kind == "tvSearch" }
         }
         _ = try? await Engine.ask("tvRemoteSet", ["on": false])
+        // Watching together: a made-up friend comes in, pauses and plays, and the film follows.
+        let glass = Told(try? await Engine.ask("tvBrowse", ["cat": "movies"]))?.list("cards").first { $0.str("name") == "Glass Harbor" }?.str("id") ?? ""
+        model.film.open(glass, Told(try? await Engine.ask("tvTitle", ["id": glass]))?.sub("play")?.str("key") ?? "", start: true)
+        await until("the party's film doesn't play", 600) { model.film.deck?.ready == true && (model.film.deck?.long ?? 0) > 0 }
+        model.film.together()
+        func start() -> Told? { model.film.side?.answer?.list("plain").first { !$0.list("acts").isEmpty }?.list("acts").first }
+        await until("no party can be started") { start() != nil }
+        await shot("44i-party", after: 0.7)
+        if let x = start() { model.does(x) }
+        await until("the friend doesn't come", 300) { model.film.party == "Together · 2" }
+        await shot("44j-together", after: 0.3)
+        await until("the friend's pause isn't followed", 300) { model.film.deck?.on == false }
+        need(abs((model.film.deck?.at ?? 0) - 60) < 2, "it isn't where the friend paused")
+        await until("the friend's play isn't followed", 300) { model.film.deck?.on == true }
+        model.film.beside(nil)
+        await shot("44k-goes-on", after: 0.7)
+        model.film.close()
+        await until("the party isn't under the pages") { model.party != nil }
+        await shot("44l-bar", after: 0.7)
+        model.visit("tvPartyPage")
+        await until("the party has no page") { model.here?.answer?.list("plain").contains { !$0.str("code").isEmpty } == true }
+        await shot("44m-page")
+        _ = try? await Engine.ask("tvPartyLeave")
+        await until("the party goes on") { model.party == nil }
         model.visit("tvTime")
         await until("there's no year") { (model.here?.answer?.list("months").count ?? 0) == 12 }
         await shot("45-year", after: 1.5)

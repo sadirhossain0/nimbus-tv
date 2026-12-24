@@ -26,6 +26,9 @@ public sealed class FilmPage : Grid
     private readonly Border sorry, soon = new() { CornerRadius = new(18), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 28, 150), Visibility = Visibility.Collapsed };
     /// <summary>Over everything: nobody seems to be there.</summary>
     private readonly Border hold = new() { Background = Solid("#EB000000"), Visibility = Visibility.Collapsed };
+    /// <summary>"Together · 2", in a watch party.</summary>
+    private readonly Button party = Worded(null, "Together", true, () => { });
+    private DateTime stepped;
     private readonly TextBlock moon = Text("", 14, FontWeights.Bold), count = Text("", 13, FontWeights.ExtraBold, Solid("#D9C7FF"));
     private readonly ProgressBar wait = new() { IsIndeterminate = true, Width = 180, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Slider where = new() { IsMoveToPointEnabled = true, Focusable = false }, loud = new() { Maximum = 1, Value = 1, Width = 100, Focusable = false, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center };
@@ -85,7 +88,7 @@ public sealed class FilmPage : Grid
         fast = Act("info", "Speed", () => Deck.PickSpeed(fast!, speed, r => { Fast(r); _ = ui.Guarded(() => Engine.Ask("settings", new { set = new { speed = r } })); }));
         AutomationProperties.SetName(where, "Position");
         AutomationProperties.SetName(loud, "Volume");
-        where.ValueChanged += (_, _) => { if (!setting) { Used(); Deck?.Jump(where.Value); } };
+        where.ValueChanged += (_, _) => { if (!setting) { Used(); Go(where.Value); } };
         loud.ValueChanged += (_, _) => { if (Deck != null) Deck.Loud = loud.Value; ((TextBlock)sound.Content).Text = Glyph(loud.Value > 0 ? "sound" : "muted"); };
         peekTime.HorizontalAlignment = HorizontalAlignment.Center;
         peek = new() { Children = { peekPicture, peekTime.At(0, 4) }, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
@@ -98,12 +101,14 @@ public sealed class FilmPage : Grid
         first.Children.Add(where);
         tools.Children.Add(first);
         StackPanel Part(HorizontalAlignment side, params UIElement[] all) { var p = Row(all); p.HorizontalAlignment = side; return p; }
-        tools.Children.Add(new Grid { Margin = new(20, 0, 20, 14), Children = { Part(HorizontalAlignment.Left, sound, loud), Part(HorizontalAlignment.Center, Act("less", "Back 10 seconds (Left)", () => Skip(-10), 48), play.At(8, 0, 8), Act("more", "On 10 seconds (Right)", () => Skip(10), 48), next), Part(HorizontalAlignment.Right, moon, tracks, subs, fast, more, full) } });
+        tools.Children.Add(new Grid { Margin = new(20, 0, 20, 14), Children = { Part(HorizontalAlignment.Left, sound, loud), Part(HorizontalAlignment.Center, Act("less", "Back 10 seconds (Left)", () => Skip(-10), 48), play.At(8, 0, 8), Act("more", "On 10 seconds (Right)", () => Skip(10), 48), next), Part(HorizontalAlignment.Right, party.At(0, 0, 12), moon, tracks, subs, fast, more, full) } });
         (said.TextAlignment, said.VerticalAlignment, said.HorizontalAlignment, said.IsHitTestVisible) = (TextAlignment.Center, VerticalAlignment.Bottom, HorizontalAlignment.Center, false);
         said.Padding = new(12, 2, 12, 4);
         sorryWords.TextAlignment = TextAlignment.Center;
         sorry = new() { Child = sorryWords, MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
         moon.VerticalAlignment = VerticalAlignment.Center;
+        (party.Focusable, party.Visibility, party.VerticalAlignment) = (false, Visibility.Collapsed, VerticalAlignment.Center);
+        party.Click += (_, _) => { Here(); Together(); };
         space.Children.Add(picture);
         foreach (var x in new UIElement[] { space, said, wait, sorry, bar, tools, soon, peek, side, hold }) Children.Add(x);
         var seen = new Point();
@@ -267,6 +272,7 @@ public sealed class FilmPage : Grid
             done = false;
             if (converted) _ = Engine.Ask("convertStop");
         }
+        party.Visibility = Visibility.Collapsed;
         (now, lines, known, using_, picture.Source, said.Text) = (null, [], [], "", null, "");
     }
     public void Close()
@@ -318,7 +324,7 @@ public sealed class FilmPage : Grid
         var next = now["next"] is JsonObject;
         var from = skips.Num(credits ? "last" : "offer") ?? d.Long;
         var what = now["dozed"] is JsonObject ? "dozed" : d.Long > 60 && d.At >= from && !stay && (next || now["like"] is JsonObject) ? "next" : Is("intro") ? "intro" : Is("credits") && !credits ? "credits" : "";
-        if (what == "intro" && likes.Is("autoSkip") && !skipped && d.On && d.At - skips["intro"].Num("from") < 3)
+        if (what == "intro" && Party == "" && likes.Is("autoSkip") && !skipped && d.On && d.At - skips["intro"].Num("from") < 3)
         {
             skipped = true;
             d.Jump(skips["intro"].Num("to") ?? d.At);
@@ -366,7 +372,7 @@ public sealed class FilmPage : Grid
     private void SkipThis()
     {
         if (Deck is not { } d || skips == null) return;
-        if (offer != "credits" || !skips["credits"].Is("end")) { if (skips[offer].Num("to") is { } to) d.Jump(to); return; }
+        if (offer != "credits" || !skips["credits"].Is("end")) { if (skips[offer].Num("to") is { } to) Go(to); return; }
         // Nothing after them: it's watched.
         done = true;
         if (now?["next"] is JsonObject) Next(); else Close();
@@ -383,7 +389,7 @@ public sealed class FilmPage : Grid
     {
         Quietly("tvDozed", new { back = false });
         if (now is JsonObject o) o["dozed"] = null;
-        if (Held) { hold.Visibility = Visibility.Collapsed; space.Focus(); Deck?.Play(true); Used(); }
+        if (Held) { hold.Visibility = Visibility.Collapsed; space.Focus(); Deck?.Play(true); Did(Deck?.At ?? 0, true); Used(); }
         Draw();
     }
     /// <summary>It stopped by itself: the sleep timer ran out, or was for the end of this one.</summary>
@@ -473,6 +479,11 @@ public sealed class FilmPage : Grid
             Add(menu, "Credits start here", Deck is { } d && d.Long > d.At + 5 ? () => Marked("tvMarkCredits", new { key, last = Deck!.Long - Deck.At }, "Credits marked") : null);
             if (skips.Is("myCredits")) Add(menu, "Remove this credits mark", () => Marked("tvMarkCredits", new { key }, "Credits mark removed"));
         }
+        if (now.Str("together") is { Length: > 0 } with)
+        {
+            menu.Items.Add(new Separator());
+            Add(menu, Party != "" ? "Watch party…" : with, Together);
+        }
         menu.IsOpen = true;
     }
     /// <summary>Marked by hand: kept with the video, for every device.</summary>
@@ -512,7 +523,8 @@ public sealed class FilmPage : Grid
         said.Margin = new(40, 0, 40, tools.IsVisible ? 150 : 48);
         moon.Text = sleepEnd ? "☾ At the end" : sleep is { } t ? $"☾ {Math.Ceiling(Math.Max(0, (t - DateTime.UtcNow).TotalMinutes))} min" : "";
         if (d.On && !waiting && DateTime.UtcNow - used > TimeSpan.FromSeconds(3) && Mouse.Captured == null && Side == null) Bars(false);
-        Moment(d, since, waiting);
+        InStep(d, waiting);
+        if (Deck == d) Moment(d, since, waiting);
     }
     private void Used() { used = DateTime.UtcNow; Bars(true); }
     private void Bars(bool on)
@@ -523,8 +535,51 @@ public sealed class FilmPage : Grid
 
     // ---- buttons and keys ------------------------------------------------------------------------
 
-    public void Toggle() => Deck?.Play(!Deck.On);
-    public void Skip(double by) => Deck?.Jump(Deck.At + by);
+    public void Toggle()
+    {
+        if (Deck is not { } d) return;
+        d.Play(!d.On);
+        Did(d.At, d.On);
+    }
+    public void Skip(double by) { if (Deck is { } d) Go(d.At + by); }
+    /// <summary>The person goes to another place in it.</summary>
+    private void Go(double to)
+    {
+        if (Deck is not { } d) return;
+        d.Jump(to);
+        Did(to, false);
+    }
+
+    // ---- watching together
+
+    public void Together() { if (now != null) OpenSide(new() { ["call"] = "tvPartyPage", ["id"] = now["id"].Copy(), ["key"] = key }); }
+    /// <summary>What it says about the party it's in.</summary>
+    public string Party => party.IsVisible || party.Visibility == Visibility.Visible ? AutomationProperties.GetName(party) : "";
+    /// <summary>Says where it is, and does what the others did.</summary>
+    private void InStep(Deck d, bool waiting)
+    {
+        if (now == null || DateTime.UtcNow - stepped < TimeSpan.FromMilliseconds(380)) return;
+        stepped = DateTime.UtcNow;
+        var ready = d.Ready && d.Long > 0 && !Held && !sorry.IsVisible;
+        var a = Quietly("tvPartyHere", new { id = now["id"], key, at = d.At, playing = d.On, loading = waiting, ready });
+        var words = a.Str("words");
+        party.Visibility = words != "" ? Visibility.Visible : Visibility.Collapsed;
+        if (words != "" && words != AutomationProperties.GetName(party)) { party.Content = Text(words, 13, FontWeights.SemiBold, Brushes.Black); AutomationProperties.SetName(party, words); }
+        if (a.Str("say") is { Length: > 0 } say) ui.Say(say);
+        Steps(d, a);
+        if (a is JsonObject o && o["open"] is JsonObject to) Open(to.Str("id"), to.Str("key"), false);
+    }
+    private static void Steps(Deck d, JsonNode? a)
+    {
+        if (a.Num("seek") is { } to) d.Jump(to);
+        if (a is JsonObject o && o["play"] is JsonValue v && v.TryGetValue(out bool on)) d.Play(on);
+    }
+    /// <summary>The person played, paused or jumped: the party does, too.</summary>
+    private void Did(double at, bool played)
+    {
+        if (Deck is not { } d || now == null || Party == "") return;
+        Steps(d, Quietly("tvPartyDid", new { id = now["id"], key, at = Math.Clamp(at, 0, Math.Max(0, d.Long)), playing = d.On, ready = d.Ready, played }));
+    }
     private void Mute() => loud.Value = loud.Value > 0 ? 0 : 1;
     private void Fill() { screen.Set(!screen.On); ((TextBlock)full.Content).Text = Glyph(screen.On ? "unfull" : "full"); }
     private void Fast(double r)

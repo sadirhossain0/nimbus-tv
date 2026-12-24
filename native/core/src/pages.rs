@@ -358,6 +358,7 @@ impl Tv {
         let named: Vec<Episode> = i.filter(|i| i.kind == Some(Sort::Tv)).and_then(|i| self.tmdb.episodes(i.id, cur).ok()).unwrap_or_default();
         let collection = i.filter(|i| i.kind == Some(Sort::Movie)).and_then(|i| i.collection.as_ref()).and_then(|c| self.tmdb.collection(c.id).ok());
         let kids = self.kids_line(&t)?;
+        let party = self.party_there();
         let my = lists::on_list(std::slice::from_ref(&t), &self.my_list()?).len() == 1;
         let hidden = lists::is_hidden(&self.hidden(), &t);
         let on = self.asking_tmdb();
@@ -392,7 +393,7 @@ impl Tv {
             "next": (show && how != How::Done).then(|| format!("{}: {} · {}", if how == How::Resume { "Resume" } else { "Up next" }, up.label(), up.name)),
             "left": up.progress.filter(|_| how == How::Resume).map(|p| json!({ "progress": p.t / p.d, "text": format!("{} left", duration((p.d - p.t).max(60.0))) })),
             "play": { "label": play_label(&t), "key": up.file.key, "start": how == How::Done }, "startOver": (how == How::Resume).then_some(&up.file.key), "shuffle": show && t.videos.len() > 1,
-            "extras": self.extras(&t), "download": self.download_act(&t, &these, &if show { if t.seasons.len() > 1 { format!("season {cur}") } else { "all episodes".into() } } else { String::new() }), "myList": my, "watched": { "on": done, "label": format!("Mark {what}{}", if done { "unwatched" } else { "watched" }), "keys": these.iter().map(|v| &v.file.key).collect::<Vec<_>>() },
+            "extras": self.extras(&t, party), "download": self.download_act(&t, &these, &if show { if t.seasons.len() > 1 { format!("season {cur}") } else { "all episodes".into() } } else { String::new() }), "myList": my, "watched": { "on": done, "label": format!("Mark {what}{}", if done { "unwatched" } else { "watched" }), "keys": these.iter().map(|v| &v.file.key).collect::<Vec<_>>() },
             "trailer": i.and_then(|i| i.trailer.as_ref()).map(|t| json!({ "name": t.name, "url": format!("https://www.youtube.com/watch?v={}", t.key) })),
             "hidden": (t.last_watched != 0 && matches!(how, How::Resume | How::Next)).then_some(hidden),
             "unsorted": !kid && t.cat == Cat::Unsorted && mine > 0,
@@ -408,8 +409,9 @@ impl Tv {
         }))
     }
     /// More that can be done with it: acts like those of a plain page.
-    fn extras(&self, t: &Title) -> Vec<Value> {
-        self.trakt_wants(t).map(|on| act("watchlist", if on { "Remove from Trakt watchlist" } else { "Add to Trakt watchlist" }, json!({ "ask": { "call": "tvTraktWant", "id": t.id, "on": !on } }))).into_iter().collect()
+    fn extras(&self, t: &Title, party: bool) -> Vec<Value> {
+        self.trakt_wants(t).map(|on| act("watchlist", if on { "Remove from Trakt watchlist" } else { "Add to Trakt watchlist" }, json!({ "ask": { "call": "tvTraktWant", "id": t.id, "on": !on } }))).into_iter()
+            .chain(party.then(|| act("together", "Watch together", json!({ "open": { "call": "tvPartyPage", "id": t.id } })))).collect()
     }
     /// What the kids profiles there are may see of it. The oldest one speaks for all, unless they differ.
     fn kids_line(&self, t: &Title) -> Res<Value> {
@@ -570,6 +572,9 @@ impl Tv {
     /// What plays: its names, where to start, the one after it, and the pictures along its length.
     /// On a channel, that's what comes next instead, and it starts at its beginning.
     pub fn playing(&self, id: Option<&str>, key: &str, channel: Option<&str>, by_itself: bool, at: Option<f64>) -> Res<Value> {
+        let at = self.party_start_at(key).or(at);
+        // Asked before what's known is held: the party looks there too.
+        let together = self.party_there().then_some(if self.in_party() { "Watch party…" } else { "Watch together…" });
         let titles = self.titles()?;
         let (t, v, main) = titles.iter().filter(|t| id.is_none_or(|i| t.ids().any(|x| x == i))).find_map(|t| t.find(key).map(|(v, m)| (t, v, m))).ok_or_else(gone)?;
         let mut channels = self.channels();
@@ -592,7 +597,7 @@ impl Tv {
         let like = if on.is_none() && after.is_none() { let a = Alike::new(&titles, |t| known.info(t)); a.like(t, 1, true, |_| false).first().map(|t| lib.plays(t, next_up(t).0, info_line(t, known.info(t)))) } else { None };
         let subs = crate::watching::subtitles(v);
         Ok(json!({
-            "channel": on, "id": t.id, "key": v.file.key, "name": t.name, "line": line(v), "show": t.kind == Kind::Show, "from": at.or(from), "dozed": dozed, "like": like, "speaks": self.languages(&t.id, &subs), "findSubs": self.subs_there() && !v.file.src.starts_with("share:"), "length": v.runtime(), "pictures": pictures(t, None, i, true), "poster": poster(i, "w500"),
+            "channel": on, "id": t.id, "key": v.file.key, "name": t.name, "line": line(v), "show": t.kind == Kind::Show, "from": at.or(from), "dozed": dozed, "like": like, "speaks": self.languages(&t.id, &subs), "together": together.filter(|_| on.is_none()), "findSubs": self.subs_there() && !v.file.src.starts_with("share:"), "length": v.runtime(), "pictures": pictures(t, None, i, true), "poster": poster(i, "w500"),
             "subtitles": subs.iter().map(|s| json!({ "key": s.key, "language": s.label })).collect::<Vec<_>>(),
             "sheets": v.art.trick.iter().map(|f| &f.key).collect::<Vec<_>>(), "tile": tile(v),
             "next": if on.is_some() { json!(random_one.map(|(t, n)| { let mut c = lib.plays(t, n, format!("{}{}", if n.episode.is_some() { format!("{} · ", n.label()) } else { String::new() }, n.name)); c["name"] = json!(t.name); c["progress"] = Value::Null; c })) }

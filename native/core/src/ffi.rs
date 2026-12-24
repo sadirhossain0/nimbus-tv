@@ -135,6 +135,23 @@ enum Call {
     TvRemoteWait,
     TvRemoteShown { screen: String, field: Option<crate::remote::Field>, player: Option<crate::remote::Playing> },
     TvTraktWant { id: String, on: bool },
+    /// Watching together: its page, for a title, or beside the film for the video that plays.
+    TvPartyPage { id: Option<String>, key: Option<String> },
+    TvPartyStart { id: String, key: String },
+    TvPartyJoin { link: String },
+    TvPartyInvite { id: String, join: bool },
+    TvPartyLeave,
+    TvPartyBack,
+    /// Outside the player, whenever something changed: `bar` ({words, bad, acts} or null), `open` ({id, key}: play this now), `say`.
+    TvParty,
+    /// The player, a few times a second: `seek` and `play` are to be done, `words` is what its button for the party says (null
+    /// when there's none), `open` as above, `say` to show for a moment.
+    TvPartyHere { #[serde(flatten)] here: crate::party::Here },
+    /// The person played, paused or jumped, and how it is then. `played`: they pressed play. Answers with `seek` and `play`, or null.
+    TvPartyDid { #[serde(flatten)] here: crate::party::Here, #[serde(default)] played: bool },
+    /// For trying it: what a made-up friend does.
+    #[cfg(feature = "demo")]
+    TvPartyFriend { #[serde(rename = "does")] does: String, at: Option<f64>, name: Option<String> },
     TvRemove { id: String, op: Option<String> },
     TvMove { id: String, to: Cat, op: Option<String> },
     /// The copy this device plays; without `key`, the best one.
@@ -249,6 +266,7 @@ fn run(c: Call) -> Res<Value> {
                 tv.position(&key, at, of, done);
                 tv.trakt_at(&key, done);
             }
+            if done { tv.party_left_player(&key) }
             Value::Null
         }
         Call::TvWatched { id, key, seconds } => {
@@ -342,6 +360,17 @@ fn run(c: Call) -> Res<Value> {
         #[cfg(feature = "demo")]
         Call::TvAway { on } => { nimbus_core::demo::AWAY.store(on, std::sync::atomic::Ordering::Relaxed); Value::Null }
         Call::TvTraktWant { id, on } => done(tv.trakt_want(&tv.title(&id)?, on)?),
+        Call::TvPartyPage { id, key } => tv.party_page(id.as_deref(), key.as_deref())?,
+        Call::TvPartyStart { id, key } => tv.party_start(&id, &key)?,
+        Call::TvPartyJoin { link } => tv.party_join(&link)?,
+        Call::TvPartyInvite { id, join } => tv.party_invite(&id, join)?,
+        Call::TvPartyLeave => done(tv.party_leave()?),
+        Call::TvPartyBack => done(tv.party_back()),
+        Call::TvParty => tv.party_bar(),
+        Call::TvPartyHere { here } => tv.party_here(here),
+        Call::TvPartyDid { here, played } => tv.party_did(here, played),
+        #[cfg(feature = "demo")]
+        Call::TvPartyFriend { does, at, name } => tv.party_friend(&does, at, name)?,
         Call::TvTmdbCheck => json!(tv.tmdb.check()),
         Call::TvRemote | Call::TvRemoteSet { .. } | Call::TvRemoteCode | Call::TvRemoteWait | Call::TvRemoteShown { .. } => Value::Null,
     })
@@ -411,6 +440,8 @@ pub fn call(request: &str) -> String {
             if let Some(name) = r["account"]["name"].as_str() {
                 tv.named(name);
             }
+            if let Some(id) = r["account"]["id"].as_str() { tv.kept.set("account-id", &id) }
+            tv.party_ready();
             Ok(r)
         }),
         "refresh" => {

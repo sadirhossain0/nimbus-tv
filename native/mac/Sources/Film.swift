@@ -114,6 +114,36 @@ final class Film: ObservableObject {
         side = call.map { Page($0) }
         if let p = side { Task { await model?.fill(p) } }
     }
+    /// "Together · 2", in a watch party.
+    @Published private(set) var party = ""
+    func together() { beside(["call": "tvPartyPage", "id": now.str("id"), "key": key]) }
+    /// How it was when last looked at. Its own controls, the keys and a phone all play, pause and jump it: what differs from this
+    /// is what the person did.
+    private var last: (on: Bool, at: Double, when: Date)?
+    /// Until then a jump is one the party made.
+    private var quiet = Date.distantPast
+    /// Watching together: says where it is, and does what the others did.
+    private func inStep() {
+        guard let d = deck, !now.all.isEmpty else { return }
+        let ready = d.ready && d.long > 0 && held == nil && trouble == nil && !over
+        guard let a = Told(Engine.value("tvPartyHere", ["id": now.str("id"), "key": key, "at": d.at, "playing": d.on, "loading": d.filling, "ready": ready])) else { return }
+        if party != a.str("words") { party = a.str("words") }
+        if !a.str("say").isEmpty { model?.said = a.str("say") }
+        if ready, !party.isEmpty, let l = last, a.num("seek") == nil, a.all["play"] as? Bool == nil {
+            let want = l.at + (l.on ? Date().timeIntervalSince(l.when) * Double(speed) : 0)
+            if d.on != l.on { did(d, played: d.on) } else if Date() > quiet, abs(d.at - want) > 2.5 { did(d, played: false) }
+        }
+        steps(d, a)
+        last = ready ? (a.all["play"] as? Bool ?? d.on, d.at, Date()) : nil
+        if let to = a.sub("open") { open(to.str("id"), to.str("key"), start: false) }
+    }
+    private func steps(_ d: Deck, _ a: Told) {
+        if let to = a.num("seek") { d.jump(to); quiet = Date().addingTimeInterval(2) }
+        if let on = a.all["play"] as? Bool { if on { d.player.play() } else { d.player.pause() } }
+    }
+    private func did(_ d: Deck, played: Bool) {
+        if let a = Told(Engine.value("tvPartyDid", ["id": now.str("id"), "key": key, "at": d.at, "playing": d.on, "ready": true, "played": played])) { steps(d, a) }
+    }
     func findSubs() { beside(["call": "tvSubs", "key": key]) }
     /// Subtitles that are the film's from now on: shown at once.
     func found(_ key: String, _ name: String) {
@@ -243,6 +273,7 @@ final class Film: ObservableObject {
     func leave() async {
         turn += 1
         side = nil
+        (party, last) = ("", nil)
         if let d = deck {
             d.close()
             if d.ready, d.at > 0 { place(done ? d.long : d.at, d.long, true) }
@@ -289,13 +320,14 @@ final class Film: ObservableObject {
     var inCredits: Bool { during("credits", deck?.at ?? 0) }
     /// Twice a second: Skip intro, Skip credits, the next one or something like it, or the way back.
     func moment() {
+        inStep()
         guard let d = deck, d.ready, d.long > 0, held == nil, trouble == nil, !now.all.isEmpty else { return }
         if let s = sleep, s <= Date() { sleep = nil; hold(end: false); return }
         if skips == nil { skips = Told(Engine.value("tvSkips", ["id": now.str("id"), "key": key, "of": d.long])) ?? Told() }
         let more = now.sub("next") != nil
         let from = skips?.num(credits ? "last" : "offer") ?? d.long
         let what = dozed != nil ? "dozed" : d.long > 60 && d.at >= from && !stay && (more || now.sub("like") != nil) ? "next" : during("intro", d.at) ? "intro" : during("credits", d.at) && !credits ? "credits" : ""
-        if what == "intro", likes.yes("autoSkip"), !skipped, d.on, let i = skips?.sub("intro"), d.at - (i.num("from") ?? 0) < 3 {
+        if what == "intro", party.isEmpty, likes.yes("autoSkip"), !skipped, d.on, let i = skips?.sub("intro"), d.at - (i.num("from") ?? 0) < 3 {
             skipped = true
             d.jump(i.num("to") ?? d.at)
             model?.said = "Skipped the intro"
@@ -327,7 +359,10 @@ final class Film: ObservableObject {
     }
     func awake() {
         dozed = nil
-        if held != nil { held = nil; deck?.player.play() }
+        if held != nil {
+            held = nil
+            if let d = deck { d.player.play(); last = (false, d.at, Date()) }
+        }
         _ = Engine.value("tvDozed", ["back": false])
     }
     /// It stops: the sleep timer ran out, or was for the end of this one (`end`), or a few played in a row (`asked`).
@@ -487,6 +522,7 @@ struct FilmPage: View {
                 if s.yes("myCredits") { Button("Remove This Credits Mark") { film.marked("tvMarkCredits", [:], "Credits mark removed") } }
             }
         }
+        if !film.now.str("together").isEmpty { Divider(); Button(film.party.isEmpty ? film.now.str("together") : "Watch party…") { film.together() } }
     }
     private func known(_ s: Told, _ k: String, _ name: String) -> String { s.sub(k).map { "\(name): \(clock($0.num("from") ?? 0))–\(clock($0.num("to") ?? 0)) · \($0.str("how"))" } ?? "\(name): not found yet" }
     private var top: some View {
@@ -497,6 +533,7 @@ struct FilmPage: View {
             if film.sounds.count > 1 { choose("waveform", "Sound") { Picker("Sound", selection: Binding(get: { film.sound }, set: { film.pick(sound: $0) })) { ForEach(Array(film.sounds.enumerated()), id: \.offset) { Text($0.element).tag($0.offset) } }.pickerStyle(.inline) } }
             if !film.known.isEmpty || film.now.yes("findSubs") { choose("captions.bubble", "Subtitles") { Picker("Subtitles", selection: Binding(get: { film.using }, set: { film.pick(subtitles: $0) })) { Text("Off").tag(""); ForEach(film.known, id: \.key) { Text($0.name).tag($0.key) } }.pickerStyle(.inline); captions } }
             choose("speedometer", "Speed") { Picker("Speed", selection: Binding(get: { film.speed }, set: { film.fast($0) })) { ForEach(speeds, id: \.self) { Text(speedWords($0)).tag($0) } }.pickerStyle(.inline) }
+            if !film.party.isEmpty { Chip(film.party, on: true) { film.together() } }
             if !film.sleeps.isEmpty { Label(film.sleeps, systemImage: "moon.fill").font(.system(size: 13, weight: .bold)) }
             choose("slider.horizontal.3", "Sleep Timer and Skipping") { more }
             if film.now.sub("next") != nil { Round("forward.end.fill", "Next Episode (N)", bare: true) { film.next() } }

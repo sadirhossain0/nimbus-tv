@@ -216,6 +216,20 @@ private fun Shell(m: Model) {
                 Snackbar(Modifier.align(Alignment.BottomCenter).padding(16.dp)) { Text(it) }
             }
         }
+        m.party?.let { b ->
+            CompositionLocalProvider(LocalPage provides null) {
+                val words = @Composable { mod: Modifier -> Column(mod) { Text(b.str("words"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold); if (b.str("bad") != "") Text(b.str("bad"), color = MaterialTheme.colorScheme.error, fontSize = 13.sp) } }
+                val acts = @Composable { b.all("acts").forEach { a -> Worded("party ${a.str("id")}", null, a.str("words"), a.yes("main")) { m.does(a) } } }
+                Column(Modifier.fillMaxWidth().background(Paper).padding(16.dp, 10.dp), Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(icon("together")), null, Modifier.size(24.dp))
+                        words(Modifier.weight(1f))
+                        if (!s.narrow) acts()
+                    }
+                    if (s.narrow) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { acts() }
+                }
+            }
+        }
         if (s.narrow) NavigationBar(containerColor = Paper) { places.take(5).forEach { (icon, name, to) -> NavigationBarItem(on(to), { m.section(to) }, { Icon(painterResource(icon(icon)), null, Modifier.size(24.dp)) }, label = { Text(name, maxLines = 1) }) } }
     }
     }
