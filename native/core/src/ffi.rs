@@ -178,6 +178,12 @@ enum Call {
     /// How the library is doing.
     TvHealth,
     TvHealthClear,
+    /// Every movie and episode that's here more than once; and the exact copies of them go.
+    TvCopies,
+    TvCopiesSame,
+    /// A bot that puts its own downloads into the library.
+    TvBot,
+    TvBotAllow { username: String },
     /// The settings' backup: in Telegram (without `id`, the file that was read), or a file's `name` and `text`.
     TvBackup,
     TvBackupNow,
@@ -446,6 +452,10 @@ fn run(c: Call) -> Res<Value> {
         Call::TvUploadsSet { code, on } => done(tv.uploads_set(&code, on)?),
         Call::TvHealth => tv.health_page()?,
         Call::TvHealthClear => done(tv.health_clear()?),
+        Call::TvCopies => tv.copies_page()?,
+        Call::TvCopiesSame => done(tv.copies_same()?),
+        Call::TvBot => tv.bot_page()?,
+        Call::TvBotAllow { username } => done(tv.bot_allow(&username)?),
         Call::TvBackup => tv.backup_page()?,
         Call::TvBackupNow => done(tv.backup_now()?),
         Call::TvBackupFile => tv.backup_file()?,

@@ -125,6 +125,8 @@ else
   # Friends send videos through a bot; how the library is; the settings kept in Telegram; this version, and a report.
   down "Upload links|"; see "Connect a bot"; tap "Connect a bot"; tap "Token"; type "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw8"; tap "Connect|"; see "@my_uploads_bot"; shot 28l-bot; tap "Make a link"; see "Where should"; shot 28m-new; down "Make link|"; see "Copy link"; shot 28n-link; key BACK; key BACK; see "Appearance"
   down "Library health|"; see "Connected to Telegram"; shot 28o-health; key BACK; see "Appearance"
+  down "Versions|"; see "Plays on this device"; shot 28ob-versions; key BACK; see "Appearance"
+  down "Downloader bot|"; see "Let a bot post"; shot 28oc-downloader; key BACK; see "Appearance"
   down "Backup and restore|"; see "Back up to Telegram"; tap "Back up to Telegram"; see "Kept in Telegram"; shot 28p-backup; key BACK; see "Appearance"
   down "About|"; see "Check for a new version"; tap "Check for a new version"; see "Nimbus TV 99.1.0 is out"; shot 28q-about; tap "Report a problem"; see "Open on GitHub"; shot 28r-report; key BACK; key BACK; see "Appearance"
   # A download is sorted, a channel made and played, the year looked at, and a profile changed.

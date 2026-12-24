@@ -310,6 +310,12 @@ enum Shots {
         model.visit("tvHealth")
         await until("the library has no health") { act("check") != nil }
         await shot("44w-health", after: 0.7)
+        model.visit("tvCopies")
+        await until("there are no versions") { act("pick") != nil }
+        await shot("44wb-versions", after: 0.7)
+        model.visit("tvBot")
+        await until("there's no page for the bot") { act("allow") != nil }
+        await shot("44wc-downloader", after: 0.7)
         model.visit("tvBackup")
         await until("there's no backup page") { act("now") != nil }
         if let x = act("now") { model.does(x) }

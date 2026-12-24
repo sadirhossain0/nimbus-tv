@@ -18,6 +18,7 @@ pub mod info;
 #[cfg(feature = "jni")]
 mod jni_bridge;
 pub mod js;
+pub mod copies;
 pub mod keys;
 pub mod library;
 pub mod lists;

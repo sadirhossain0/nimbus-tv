@@ -79,8 +79,9 @@ row() { key ctrl+comma; at "Settings"; sleep 1; for _ in $(seq "$1"); do key Dow
 row 17 "Upload links"; shot 80-bot 0; key Return; sleep 1; xdotool type "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw8"; key Return; sleep 2; shot 81-connected 0; key Tab Tab Return; at "Make an upload link"; sleep 1; shot 82-new 0
 for _ in $(seq 8); do key Tab; done; key Return; shot 83-link 1; sleep 3; shot 84-arrived 0
 row 20 "Library health"; shot 85-health 0
-row 21 "Backup and restore"; shot 86-backup 0; key Return; sleep 2; shot 87-backed-up 0
-row 23 "About"; shot 88-about 0; key Return; sleep 3; shot 89-new-version 0; key Tab Return; at "Report a problem"; sleep 1; shot 90-report 0
+row 21 "Versions"; shot 85b-versions 0; row 22 "Downloader bot"; shot 85c-downloader 0
+row 23 "Backup and restore"; shot 86-backup 0; key Return; sleep 2; shot 87-backed-up 0
+row 25 "About"; shot 88-about 0; key Return; sleep 3; shot 89-new-version 0; key Tab Return; at "Report a problem"; sleep 1; shot 90-report 0
 elif [ $PART = 8 ]; then
 # It offers what's in Telegram already, and copies what stays ticked.
 shot 91-looking 0; sleep 3; shot 92-found 0; xdotool mousemove 640 500; for _ in 1 2 3 4 5 6; do xdotool click 5; done; shot 93-ticked

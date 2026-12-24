@@ -388,6 +388,12 @@ public partial class MainWindow
             Open(new() { ["call"] = "tvHealth" });
             await On("Library health");
             await Shot("59w-health", 700);
+            Open(new() { ["call"] = "tvCopies" });
+            await On("Versions");
+            await Shot("59wb-versions", 700);
+            Open(new() { ["call"] = "tvBot" });
+            await On("Downloader bot");
+            await Shot("59wc-downloader", 700);
             Open(new() { ["call"] = "tvBackup" });
             await On("Backup and restore");
             new Parts(this).Do(Offered("now"));

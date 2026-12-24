@@ -25,7 +25,7 @@ fn gone() -> Fail {
 fn counted(n: usize, one: &str, more: &str) -> String {
     if n == 1 { format!("1 {one}") } else { format!("{n} {more}") }
 }
-fn size(n: i64) -> String {
+pub(crate) fn size(n: i64) -> String {
     if n >= 1_000_000_000 { format!("{:.1} GB", n as f64 / 1e9) } else { format!("{} MB", (n as f64 / 1e6).round().max(1.0)) }
 }
 /// "S1:E5"
@@ -723,7 +723,7 @@ fn random() -> f64 {
     (n >> 11) as f64 / (1u64 << 53) as f64
 }
 /// Every copy of a movie or an episode.
-fn versions(t: &Title, main: &Video, chosen: &HashMap<String, String>) -> Value {
+pub(crate) fn versions(t: &Title, main: &Video, chosen: &HashMap<String, String>) -> Value {
     let slot = t.version_key(main);
     let picked = chosen.get(&slot);
     let n = main.versions.len();

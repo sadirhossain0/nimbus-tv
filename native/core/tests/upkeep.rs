@@ -123,6 +123,23 @@ fn looking_after_it() {
     let p = page("tvHealth");
     assert!(p.to_string().contains("Connected to Telegram") && p.to_string().contains("Library checked just now"), "{p}");
     ok(json!({ "call": "tvHealthClear" }));
+    // What's here more than once: which one plays is picked, and one goes.
+    let p = page("tvCopies");
+    assert!(p.to_string().contains("Glass Harbor (2021)") && !p.to_string().contains("exact cop"), "{p}");
+    ok(act(&p, "pick")["ask"].clone());
+    let p = page("tvCopies");
+    assert!(p.to_string().contains("Picked for this device"));
+    ok(act(&p, "best")["ask"].clone());
+    ok(json!({ "call": "tvCopiesSame" }));
+    let p = page("tvCopies");
+    let n = |p: &Value| p["plain"].as_array().unwrap().iter().filter(|x| x["id"].as_str().is_some_and(|i| i.starts_with("copy "))).count();
+    let before = n(&p);
+    ok(act(&p, "gone")["ask"].clone());
+    until("one version less", || n(&page("tvCopies")) == before - 2);
+    // The bot that downloads.
+    assert!(page("tvBot").to_string().contains("NIMBUS_FOLDER=Movies"));
+    ok(json!({ "call": "tvBotAllow", "username": "@my_downloader_bot" }));
+    assert!(ask(json!({ "call": "tvBotAllow", "username": "alexmorgan" }))["error"].as_str().unwrap().contains("isn't a bot"));
     let p = ok(json!({ "call": "tvKeys", "film": true }));
     assert_eq!(p["plain"][1]["head"], "Player");
     let p = page("tvAbout");

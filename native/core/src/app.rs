@@ -607,6 +607,8 @@ impl Tv {
         add("Subtitles online", "Find them while a video plays, from OpenSubtitles.com", "tvSubsOnline");
         if grown {
             add("Library health", "Telegram, missing parts, downloads to sort, and what this device caches", "tvHealth");
+            add("Versions", "Movies and episodes you have more than one copy of", "tvCopies");
+            add("Downloader bot", "Your Telegram downloader bot puts movies and episodes straight in here", "tvBot");
             add("Backup and restore", "Your settings and how long you watched, for a new device", "tvBackup");
         }
         if crate::keys::HERE { add("Keyboard shortcuts", "Every key that does something, also while a film plays", "tvKeys") }
