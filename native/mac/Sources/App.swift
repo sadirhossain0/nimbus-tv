@@ -1,0 +1,207 @@
+import AppKit
+import SwiftUI
+
+@MainActor
+final class Starting: NSObject, NSApplicationDelegate {
+    static var model: Model?
+    func applicationWillFinishLaunching(_ notification: Notification) { NSApp.appearance = NSAppearance(named: .darkAqua) }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// The place in a film is told before it's gone.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let film = Self.model?.film, film.on else { return .terminateNow }
+        Task { await film.leave(); sender.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
+}
+
+private let places: [(name: String, to: [String: Any])] = [("Home", ["call": "tvHome"]), ("Movies", ["call": "tvBrowse", "cat": "movies"]), ("Shows", ["call": "tvBrowse", "cat": "series"]), ("Anime", ["call": "tvBrowse", "cat": "anime"]), ("My List", ["call": "tvMyListPage"])]
+
+@main
+struct NimbusTVApp: App {
+    @NSApplicationDelegateAdaptor(Starting.self) private var starting
+    @StateObject private var model: Model
+    init() {
+        let model = Model(demo: ProcessInfo.processInfo.environment["NIMBUS_DEMO"] != nil)
+        Starting.model = model
+        _model = StateObject(wrappedValue: model)
+    }
+    private var free: Bool { model.stage == .app }
+    var body: some Scene {
+        Window("Nimbus TV", id: "main") {
+            Main(model: model, film: model.film).frame(minWidth: 760, minHeight: 460).background(Color.night).preferredColorScheme(.dark).tint(Color(0x9D6BFF))
+                .task { await model.start(); await Shots.takeIfAsked(model) }
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1280, height: 760)
+        .commands {
+            CommandGroup(replacing: .newItem) { Button("Look for New Videos") { Task { await model.refresh() } }.keyboardShortcut("r").disabled(!free) }
+            CommandGroup(after: .pasteboard) { Divider(); Button("Find") { model.search() }.keyboardShortcut("f").disabled(!free) }
+            CommandMenu("Go") {
+                Button("Back") { model.back() }.keyboardShortcut("[").disabled(!free || model.pages.count < 2)
+                Divider()
+                ForEach(Array(places.enumerated()), id: \.offset) { n, p in Button(p.name) { model.section(p.to) }.keyboardShortcut(KeyEquivalent(Character("\(n + 1)"))).disabled(!free) }
+            }
+        }
+        Settings { SettingsView(model: model) }
+    }
+}
+
+struct Main: View {
+    @ObservedObject var model: Model
+    @ObservedObject var film: Film
+    var body: some View {
+        Group {
+            switch model.stage {
+            case .loading: ProgressView()
+            case .signIn: SignIn(model: model).id(model.step)
+            case .who: Who(model: model)
+            case .app: ZStack { Shell(model: model).opacity(film.on ? 0 : 1).disabled(film.on).accessibilityHidden(film.on); if film.on { FilmPage(film: film) } }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(.white)
+        .ignoresSafeArea()
+        .navigationTitle(film.on ? film.now.str("name") : model.stage == .app ? model.here?.title ?? "Nimbus TV" : "Nimbus TV")
+        .alert(model.trouble?.text ?? "", isPresented: Binding(get: { model.trouble != nil }, set: { if !$0 { model.trouble = nil } }), presenting: model.trouble) { t in
+            Button("OK") {}.keyboardShortcut(.defaultAction)
+            Button("Copy Details") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString("\(t.text)\n\(t.details)", forType: .string) }
+        }
+        .confirmationDialog(model.sure?.title ?? "", isPresented: Binding(get: { model.sure != nil }, set: { if !$0 { model.sure = nil } }), presenting: model.sure) { q in Button(q.yes, role: .destructive) { q.act() } } message: { Text($0.about) }
+        .alert(model.about?.str("name") ?? "", isPresented: Binding(get: { model.about != nil }, set: { if !$0 { model.about = nil } }), presenting: model.about) { _ in Button("Close") {} } message: { c in Text([c.str("sub"), c.str("overview"), "It isn't in your library."].filter { !$0.isEmpty }.joined(separator: "\n\n")) }
+    }
+}
+
+private struct Glow: View {
+    var body: some View { ZStack { Color.night; RadialGradient(colors: [Color(0x8B5CFF, 0.24), .clear], center: UnitPoint(x: 0.2, y: 0.1), startRadius: 0, endRadius: 700); RadialGradient(colors: [Color(0xFF4D7D, 0.17), .clear], center: UnitPoint(x: 0.9, y: 0.9), startRadius: 0, endRadius: 700) } }
+}
+struct SignIn: View {
+    @ObservedObject var model: Model
+    @State private var value = ""
+    @FocusState private var focused: Bool
+    private var words: (title: String, about: String, field: String) {
+        switch model.step {
+        case .qr: return ("Sign in with your phone", "In Telegram on your phone, open Settings, Devices, Link Desktop Device, and point it at this code.", "")
+        case .code: return ("Enter the code", "Telegram sent a code to your Telegram app.", "Code")
+        case .password: return ("Enter your password", "Your account has two-step verification." + (model.hint.isEmpty ? "" : " Hint: \(model.hint)"), "Telegram password")
+        case .phone: return ("Sign in to Nimbus TV", "Your movies and shows, from your own Telegram. Use the phone number of your account.", "+1 555 0100")
+        }
+    }
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96).accessibilityHidden(true)
+            Text(words.title).font(.system(size: 28, weight: .bold))
+            Text(words.about).font(.system(size: 15)).foregroundStyle(Color.dim).multilineTextAlignment(.center)
+            if model.step == .qr {
+                Dots(rows: model.dots)
+                Button("Use a Phone Number") { model.show(.phone) }.controlSize(.large)
+            } else {
+                Group { if model.step == .password { SecureField(words.field, text: $value) } else { TextField(words.field, text: $value) } }.textFieldStyle(.roundedBorder).controlSize(.large).focused($focused).onSubmit(send)
+                HStack {
+                    if model.step == .phone { Button("Use a QR Code") { model.useQR() } } else { Button("Use Another Number") { model.show(.phone) } }
+                    Button(model.step == .phone ? "Next" : "Sign In", action: send).keyboardShortcut(.defaultAction).disabled(value.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                .controlSize(.large)
+                ProgressView().controlSize(.small).opacity(model.busy ? 1 : 0)
+            }
+        }
+        .disabled(model.busy).frame(width: 380).frame(maxWidth: .infinity, maxHeight: .infinity).background(Glow()).onAppear { focused = true }
+    }
+    private func send() { if !model.busy { Task { await model.submit(value) } } }
+}
+private struct Dots: View {
+    let rows: [String]
+    var body: some View {
+        Canvas { c, size in
+            guard !rows.isEmpty else { return }
+            // Whole dots, so there are no thin lines between them.
+            let one = floor(size.width / CGFloat(rows.count)), left = (size.width - one * CGFloat(rows.count)) / 2
+            for (y, r) in rows.enumerated() { for (x, d) in r.enumerated() where d == "1" { c.fill(Path(CGRect(x: left + CGFloat(x) * one, y: left + CGFloat(y) * one, width: one, height: one)), with: .color(.black)) } }
+        }
+        .frame(width: 210, height: 210).padding(16).background(.white, in: RoundedRectangle(cornerRadius: 16)).accessibilityElement().accessibilityLabel("QR code")
+    }
+}
+private struct Who: View {
+    @ObservedObject var model: Model
+    @State private var asks: Told?
+    @State private var pin = ""
+    var body: some View {
+        VStack(spacing: 36) {
+            Text("Who's watching?").font(.system(size: 36, weight: .black))
+            HStack(alignment: .top, spacing: 24) {
+                ForEach(model.people.list("list"), id: \.key) { x in
+                    Button { if x.yes("pin") { (asks, pin) = (x, "") } else { Task { await model.watch(x.str("id"), "") } } } label: {
+                        VStack(spacing: 12) {
+                            Avatar(who: x, size: 128).overlay(alignment: .bottom) { if x.yes("kid") { Text("KIDS").font(.system(size: 11, weight: .black)).foregroundStyle(.black).padding(.horizontal, 8).padding(.vertical, 2).background(Color.gold, in: Capsule()).padding(.bottom, 8) } }
+                            HStack(spacing: 5) { Text(x.str("name")).font(.system(size: 15, weight: .semibold)); if x.yes("pin") { Image(systemName: "lock.fill").font(.system(size: 11)).accessibilityLabel("Has a PIN") } }
+                        }
+                    }
+                    .buttonStyle(Lift())
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Glow())
+        .alert("\(asks?.str("name") ?? "")'s PIN", isPresented: Binding(get: { asks != nil }, set: { if !$0 { asks = nil } }), presenting: asks) { x in
+            SecureField("PIN", text: $pin)
+            Button("Watch") { let p = pin; Task { await model.watch(x.str("id"), p) } }.keyboardShortcut(.defaultAction)
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+}
+
+private struct Shell: View {
+    @ObservedObject var model: Model
+    var body: some View {
+        ZStack(alignment: .top) {
+            // The ones below stay as they are, scrolled to where they were.
+            ForEach(model.pages) { p in PageView(model: model, page: p).opacity(p === model.here ? 1 : 0).allowsHitTesting(p === model.here).accessibilityHidden(p !== model.here) }
+            if let p = model.here { Bar(model: model, page: p) }
+            if let s = model.said {
+                Text(s).padding(.horizontal, 18).padding(.vertical, 10).background(Color(0x2A2636), in: RoundedRectangle(cornerRadius: 12)).padding(.bottom, 28).frame(maxHeight: .infinity, alignment: .bottom)
+                    .task(id: s) { try? await Task.sleep(nanoseconds: 4_000_000_000); if !Task.isCancelled { model.said = nil } }
+            }
+        }
+    }
+}
+/// Clear over a big picture, and solid once that's scrolled away.
+private struct Bar: View {
+    @ObservedObject var model: Model
+    @ObservedObject var page: Page
+    var body: some View {
+        HStack(spacing: 4) {
+            if model.pages.count > 1 { Round("chevron.left", "Back", bare: true) { model.back() } }
+            ForEach(places, id: \.name) { p in
+                let on = model.isAt(p.to) && page.kind != "tvSearch"
+                Button { model.section(p.to) } label: {
+                    VStack(spacing: 3) { Text(p.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(on ? .white : Color.dim); Capsule().fill(warm).frame(height: 3).opacity(on ? 1 : 0) }.fixedSize().padding(.horizontal, 12).padding(.top, 4)
+                }
+                .buttonStyle(Lift(grow: 1)).accessibilityAddTraits(on ? .isSelected : [])
+            }
+            Spacer()
+            Round("magnifyingglass", "Search (⌘F)", bare: true) { model.search() }
+            if let me = model.me {
+                Menu {
+                    if model.people.list("list").count > 1 { Button("Switch Profile") { Task { await model.change() } } }
+                    Button("Look for New Videos") { Task { await model.refresh() } }
+                    // Kids can't sign out.
+                    if !me.yes("kid") { Divider(); Button("Sign Out…") { model.sure = Sure(title: "Sign out of this Mac?", about: "Your videos stay in Telegram.", yes: "Sign Out") { Task { await model.signOut() } } } }
+                } label: { Text(me.str("name")) }
+                    .menuStyle(.borderlessButton).fixedSize().padding(.leading, 6)
+            }
+        }
+        // Beside the window's own buttons.
+        .padding(.leading, 84).padding(.trailing, 18).frame(height: 58)
+        .background { if page.under && !page.down { LinearGradient(colors: [.night.opacity(0.8), .clear], startPoint: .top, endPoint: .bottom) } else { Color.night.opacity(0.98) } }
+    }
+}
+
+private struct SettingsView: View {
+    @ObservedObject var model: Model
+    var body: some View {
+        Form {
+            Picker("Home", selection: Binding(get: { model.settings.str("layout") }, set: { model.set("layout", $0) })) { Text("Top 10").tag("top10"); Text("Billboard").tag("billboard"); Text("Sidebar").tag("sidebar"); Text("Category pills").tag("pills") }
+            line("autoSort", "Sort downloads by themselves", "Into Movies, TV Series and Anime, when the name says clearly what they are")
+            line("tmdb", "Movie and show info", "Posters, stories and ratings from TMDB")
+        }
+        .formStyle(.grouped).frame(width: 480).disabled(model.stage != .app)
+    }
+    private func line(_ k: String, _ title: String, _ about: String) -> some View { Toggle(isOn: Binding(get: { model.settings.yes(k) }, set: { model.set(k, $0) })) { Text(title); Text(about) } }
+}

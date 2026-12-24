@@ -82,6 +82,37 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: Nimbus-TV-Preview-Windows, path: native/windows/out }
 
+  mac:
+    # Apple-chip ones are often not free. The test version is for both kinds.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - name: Run it on the demo library
+        working-directory: native/mac
+        run: |
+          ARCHS=x86_64 ./build.sh --features demo
+          mkdir -p ../../shots
+          NIMBUS_DEMO=1 NIMBUS_SHOTS="$PWD/../../shots" "build/Nimbus TV Preview.app/Contents/MacOS/NimbusTV" & APP=$!
+          for i in $(seq 240); do kill -0 $APP 2>/dev/null || break; sleep 1; done
+          if kill -0 $APP 2>/dev/null; then
+            screencapture -x ../../shots/stuck.png || true
+            sample $APP 2 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -60
+            kill $APP; echo "It didn't finish"; exit 1
+          fi
+          wait $APP
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens-mac, path: shots/*.png }
+      - name: Test version
+        working-directory: native/mac
+        run: |
+          ./build.sh
+          ditto -c -k --keepParent "build/Nimbus TV Preview.app" ../../Nimbus-TV-Preview-mac.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: Nimbus-TV-Preview-Mac, path: Nimbus-TV-Preview-mac.zip }
+
   android:
     # The same app on a phone and on Android TV.
     strategy:

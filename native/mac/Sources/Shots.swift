@@ -1,0 +1,123 @@
+import AppKit
+
+/// With NIMBUS_DEMO=1 and NIMBUS_SHOTS=FOLDER: goes through the app on the made-up library and saves a picture of each screen,
+/// for the check on GitHub. (Not arguments: macOS takes those for documents and then opens no window.)
+/// Without the demo engine it does nothing.
+@MainActor
+enum Shots {
+    static func takeIfAsked(_ model: Model) async {
+        guard model.demo, let path = ProcessInfo.processInfo.environment["NIMBUS_SHOTS"] else { return }
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        // Goes on after a problem, so that one run shows them all.
+        var missed = 0
+        func say(_ text: String) { FileHandle.standardError.write(Data((text + "\n").utf8)) }
+        func need(_ ok: Bool, _ what: String) {
+            if ok { return }
+            say("FAILED: \(what). \(model.trouble?.text ?? model.film.trouble ?? "")")
+            missed += 1
+            if missed == 6 { exit(1) }
+        }
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
+        func shot(_ name: String, after: Double = 0.9) async {
+            await wait(after)
+            let window: NSWindow? = NSApp.windows.first { (w: NSWindow) -> Bool in w.isVisible && w.contentView != nil && w.sheetParent == nil }
+            guard let view = window?.contentView?.superview, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return need(false, "no window for \(name)") }
+            view.cacheDisplay(in: view.bounds, to: image)
+            say(name)
+            need((try? image.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent(name + ".png"))) != nil, "couldn't save \(name)")
+        }
+        func until(_ words: String, _ tries: Int = 160, _ what: () -> Bool) async {
+            for _ in 0..<tries where !what() { await wait(0.05) }
+            need(what() && model.trouble == nil, words)
+        }
+        func at(_ title: String) async { await until("never got to \(title)") { model.stage == .app && model.here?.answer != nil && model.here?.title == title } }
+
+        say("Started")
+        need(model.stage == .signIn, "sign-in isn't shown")
+        await shot("1-sign-in")
+        model.useQR()
+        await until("there's no code to scan") { !model.dots.isEmpty }
+        await shot("1b-qr")
+        model.show(.phone)
+        await model.submit("+1 555 0100")
+        need(model.step == .code, "no code step")
+        await model.submit("9")
+        need(model.trouble != nil && model.step == .code, "a wrong code was taken")
+        model.trouble = nil
+        await shot("2-code")
+        await model.submit("12345")
+        await until("it never asked who's watching") { model.stage == .who }
+        await shot("3-who")
+        await model.watch("main", "")
+        await at("Home")
+        await until("Home has too few rows") { (model.here?.answer?.list("rows").count ?? 0) > 3 }
+        await shot("4-home", after: 2.5)
+        for (cat, title) in [("movies", "Movies"), ("series", "TV Series"), ("anime", "Anime")] {
+            model.section(["call": "tvBrowse", "cat": cat])
+            await at(title)
+            await shot("5-\(cat)")
+        }
+        model.section(["call": "tvMyListPage"])
+        await at("My List")
+        await shot("6-my-list")
+        model.section(["call": "tvBrowse", "cat": "movies"])
+        await at("Movies")
+        model.again("filters", ["watched": "unwatched"])
+        await until("the filter isn't on") { model.here?.answer?.num("filters") == 1 }
+        await shot("7-filtered")
+        model.search()
+        await until("search doesn't open") { model.here?.answer != nil }
+        await shot("8-search")
+        model.again("query", "harbor")
+        await until("nothing was found") { (model.here?.answer?.list("titles").count ?? 0) > 1 }
+        await shot("9-found", after: 1.5)
+        let found = model.here?.answer?.list("titles") ?? []
+        model.back()
+        await at("Movies")
+
+        // A film, its subtitles, and its place kept.
+        guard let film = found.first(where: { $0.str("name") == "Glass Harbor" }), let show = found.first(where: { $0.str("name") == "Harbor Lights" }) else { return need(false, "the demo titles aren't found") }
+        model.chosen(film)
+        await at("Glass Harbor")
+        await shot("10-title", after: 1.5)
+        let play = model.here?.answer?.sub("play")?.str("key") ?? ""
+        model.film.open(film.str("id"), play, start: false)
+        await until("the film doesn't play", 600) { model.film.deck?.ready == true }
+        let began = model.film.deck?.at ?? 0
+        await until("the film stands still", 300) { (model.film.deck?.at ?? 0) > began + 1 }
+        await shot("11-film", after: 0.3)
+        model.film.deck?.jump(began + 30)
+        await wait(2)
+        let left = model.film.deck?.at ?? 0
+        need(left >= began + 29, "it doesn't jump")
+        model.film.close()
+        await until("the film doesn't close") { !model.film.on }
+        let kept = Told(try? await Engine.ask("tvPlaying", ["id": film.str("id"), "key": play]))?.num("from") ?? 0
+        need(abs(kept - left) < 5, "the place wasn't kept: \(kept) instead of \(left)")
+        await at("Glass Harbor")
+        await shot("12-place-kept")
+
+        // A show, one episode watched by hand, and somebody in it.
+        model.open(["call": "tvTitle", "id": show.str("id")])
+        await at("Harbor Lights")
+        await shot("20-show", after: 1.5)
+        if let e = model.here?.answer?.list("episodes").first {
+            model.act("tvMark", ["id": show.str("id"), "keys": [e.str("key")], "on": !e.yes("watched")])
+            await until("it isn't marked") { model.here?.answer?.list("episodes").first?.yes("watched") == !e.yes("watched") }
+        } else { need(false, "the show has no episodes") }
+        if let who = model.here?.answer?.list("cast").first {
+            model.open(["call": "tvPerson", "id": who.all["id"] ?? ""])
+            await at(who.str("name"))
+            await shot("21-person", after: 1.5)
+        } else { need(false, "there's nobody in it") }
+        await model.change()
+        await until("it doesn't ask again") { model.stage == .who }
+        await model.watch("kids0001", "")
+        await at("Home")
+        await shot("30-kids", after: 1.5)
+        await model.signOut()
+        need(model.stage == .signIn && model.trouble == nil, "signing out doesn't end at sign-in")
+        say(missed == 0 ? "Every screen was shown." : "\(missed) missed")
+        exit(missed == 0 ? 0 : 1)
+    }
+}
