@@ -23,6 +23,7 @@ pub struct Ui {
     bar: adw::HeaderBar,
     links: Vec<(gtk::Button, Value)>,
     me: gtk::MenuButton,
+    set: gtk::Button,
     pub demo: bool,
     refreshing: Cell<bool>,
     listening: Cell<bool>,
@@ -95,7 +96,7 @@ impl Ui {
         narrow.add_setter(&all, "reveal-bottom-bars", Some(&true.to_value()));
         window.add_breakpoint(narrow);
 
-        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, places, pages: RefCell::default(), bar, links, me, demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), made: Cell::new(0) });
+        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, places, pages: RefCell::default(), bar, links, me, set: settings.clone(), demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), made: Cell::new(0) });
         for (b, to) in &ui.links {
             let (me, to) = (Rc::downgrade(&ui), to.clone());
             b.connect_clicked(move |_| if let Some(ui) = me.upgrade() { ui.section(to.clone()) });
@@ -106,6 +107,8 @@ impl Ui {
         ui.action("refresh", |ui| ui.refresh());
         ui.action("back", |ui| ui.back());
         ui.action("sign-out", |ui| ui.ask_sign_out());
+        ui.action("profiles", |ui| ui.open(json!({ "call": "tvProfiles" })));
+        ui.action("settings", |ui| if ui.at("app") && ui.set.is_visible() && !ui.pages.borrow().last().is_some_and(|p| p.call.borrow()["call"] == "tvSettings") { ui.open(json!({ "call": "tvSettings" })) });
         ui.action("switch", |ui| ui.act(json!({ "call": "tvSwitch" }), |ui| ui.who()));
         let act = gio::SimpleAction::new("do", Some(glib::VariantTy::STRING));
         let me = Rc::downgrade(&ui);
@@ -302,7 +305,9 @@ impl Ui {
         let menu = gio::Menu::new();
         if p["list"].as_array().is_some_and(|l| l.len() > 1) { menu.append(Some("Switch profile"), Some("win.switch")) }
         menu.append(Some("Look for new videos"), Some("win.refresh"));
-        // Kids can't sign out.
+        // Kids can't change profiles, settings or sign out.
+        self.set.set_visible(who["kid"] != true);
+        if who["kid"] != true { menu.append(Some("Profiles…"), Some("win.profiles")) }
         if who["kid"] != true { menu.append(Some("Sign out"), Some("win.sign-out")) }
         self.me.set_menu_model(Some(&menu));
     }
@@ -360,6 +365,8 @@ impl Ui {
         self.pages.borrow_mut().push(page.clone());
         self.arrived(&page);
         self.fill(&page);
+        // Worked out now, rather than one every few seconds.
+        if page.call.borrow()["call"] == "tvSort" { glib::spawn_future_local(async { let _ = simple("tvSortNow").await; }); }
     }
     pub fn back(self: &Rc<Self>) {
         if self.at("film") { return self.close_film() }

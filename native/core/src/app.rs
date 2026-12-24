@@ -63,7 +63,12 @@ struct State {
     refreshing: bool,
 }
 
+fn people_ages() -> Value {
+    json!([(6, "Up to 6", "US G, TV-Y, TV-G; UK U"), (10, "Up to 10", "US G, PG, TV-Y to TV-PG; UK U, PG"), (13, "Up to 13", "US up to PG-13 (not TV-14); UK up to 12A")].map(|(age, label, rated)| json!({ "age": age, "label": label, "rated": rated })))
+}
 pub struct Tv {
+    #[cfg(feature = "demo")]
+    pub demo: bool,
     /// This account's, gone when it signs out.
     pub kept: Store,
     /// This device's: how the app looks, the key for TMDB.
@@ -75,6 +80,8 @@ pub struct Tv {
     sending: Mutex<()>,
     /// A video is playing: nothing else edits or looks things up.
     pub playing: AtomicBool,
+    /// What's on a channel now: that leaves the person's own place in the show alone.
+    pub on_channel: Mutex<Option<String>>,
     closed: AtomicBool,
     /// Answers and pictures from elsewhere.
     told: [std::path::PathBuf; 2],
@@ -96,7 +103,10 @@ impl Tv {
             account: kept.get("account").unwrap_or_default(), active, shown: Arc::new(latest.clone()), latest, waiting: kept.get("nimbustv-watch-pending").unwrap_or_default(),
             profiles: Profiles { list: vec![Profile { id: MAIN.into(), n: "Me".into(), ..Default::default() }], ..Default::default() }, ..Default::default()
         };
-        Arc::new(Tv { kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
+        Arc::new(Tv {
+            #[cfg(feature = "demo")]
+            demo,
+            kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
     }
     /// What goes on by itself while the app is open.
     pub fn begin(self: &Arc<Self>) {
@@ -264,7 +274,12 @@ impl Tv {
         self.with(|s, _| json!({
             "list": s.profiles.list.iter().map(|p| json!({ "id": p.id, "name": p.n, "picture": p.a, "kid": p.is_kid(), "age": if p.is_kid() { json!(p.up_to()) } else { Value::Null }, "pin": p.pin.as_ref().is_some_and(|p| !p.is_empty()), "first": p.id == MAIN })).collect::<Vec<_>>(),
             "active": s.active, "ask": s.settled && s.profiles.list.len() > 1 && !s.chosen, "most": people::MOST,
+            "ages": people_ages(),
         }))
+    }
+    /// Whether this is the profile's PIN, before it's changed.
+    pub fn check_pin(&self, id: &str, pin: &str) -> Res<Value> {
+        self.with(|s, _| if s.profiles.list.iter().any(|p| p.id == id && !p.pin_ok(pin)) { Err(Fail::from("That PIN isn't right.")) } else { Ok(Value::Null) })?
     }
     pub fn choose_profile(&self, id: &str, pin: &str) -> Res<Value> {
         self.with(|s, _| {
@@ -451,8 +466,12 @@ impl Tv {
     pub fn channels(&self) -> Vec<Channel> {
         self.kept.get(&format!("nimbustv-channels-{}", self.active())).unwrap_or_default()
     }
-    pub fn set_channels(&self, list: &[Channel]) {
+    /// Without telling the screens: only what was on has changed.
+    pub fn kept_channels(&self, list: &[Channel]) {
         self.kept.set(&format!("nimbustv-channels-{}", self.active()), &list);
+    }
+    pub fn set_channels(&self, list: &[Channel]) {
+        self.kept_channels(list);
         self.stir();
     }
     pub fn watch_time(&self) -> WatchLog {

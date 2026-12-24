@@ -58,14 +58,14 @@ impl Page {
         if !under {
             root.set_margin_top(56);
         }
-        if kind == "tvSearch" {
-            let e = gtk::SearchEntry::builder().placeholder_text("Movies, shows, episodes, people, genres").hexpand(true).search_delay(180).build();
+        if matches!(kind.as_str(), "tvSearch" | "tvFind") {
+            let e = gtk::SearchEntry::builder().text(text(&call, "query")).placeholder_text(if kind == "tvFind" { "The movie's or show's name" } else { "Movies, shows, episodes, people, genres" }).hexpand(true).search_delay(180).build();
             root.append(&adw::Clamp::builder().maximum_size(720).child(&e).margin_top(16).margin_bottom(8).margin_start(24).margin_end(24).build());
             entry = Some(e);
         }
         let inside = column(0);
         inside.set_margin_bottom(48);
-        let scroll = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
+        let scroll = gtk::ScrolledWindow::builder().focusable(false).hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).build();
         let is_grid = matches!(kind.as_str(), "tvBrowse" | "tvSource" | "tvMyListPage");
         let mut grid = None;
         if is_grid {
@@ -114,6 +114,15 @@ impl Page {
             if let (Some(ui), Some(p)) = (me.upgrade(), page.upgrade()) { ui.cover(&p) }
         });
         self.scroll.vadjustment().connect_changed(|_| look());
+        // Up and down go to the next line, also where nothing is right above or below: a remote would skip it otherwise.
+        let keys = gtk::EventControllerKey::new();
+        let page = Rc::downgrade(self);
+        keys.connect_key_pressed(move |_, key, _, state| {
+            let down = key == gtk::gdk::Key::Down;
+            let Some(p) = page.upgrade().filter(|p| p.grid.is_none() && state.is_empty() && (down || key == gtk::gdk::Key::Up)) else { return glib::Propagation::Proceed };
+            if p.step(down) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
+        });
+        self.column.add_controller(keys);
         if let Some(e) = &self.entry {
             let (me, page) = (Rc::downgrade(ui), Rc::downgrade(self));
             e.connect_search_changed(move |e| if let (Some(ui), Some(p)) = (me.upgrade(), page.upgrade()) {
@@ -123,6 +132,14 @@ impl Page {
             let me = Rc::downgrade(ui);
             e.connect_stop_search(move |_| if let Some(ui) = me.upgrade() { ui.back() });
         }
+    }
+    fn step(&self, down: bool) -> bool {
+        let way = if down { gtk::DirectionType::Down } else { gtk::DirectionType::Up };
+        let parts: Vec<gtk::Widget> = self.parts.borrow().iter().map(|p| p.2.clone()).collect();
+        let Some(at) = parts.iter().position(|w| w.focus_child().is_some() || w.has_focus()) else { return false };
+        if parts[at].child_focus(way) { return true }
+        let next: Vec<&gtk::Widget> = if down { parts[at + 1..].iter().collect() } else { parts[..at].iter().rev().collect() };
+        next.into_iter().any(|w| w.child_focus(way) || w.child_focus(gtk::DirectionType::TabForward))
     }
     pub fn scrolled(&self) -> f64 {
         self.scroll.vadjustment().value()
@@ -200,7 +217,7 @@ impl Ui {
             let first = page.fresh.replace(false);
             let kind = text(&call, "call");
             if ui.pages.borrow().last().is_some_and(|p| Rc::ptr_eq(p, &page)) {
-                let name = a["name"].as_str().unwrap_or(match kind.as_str() { "tvHome" => "Home", "tvSearch" => "Search", "tvSettings" => "Settings", "tvCollections" => "Collections", "tvUpcoming" => "New & coming up", _ => "Nimbus TV" });
+                let name = a["name"].as_str().unwrap_or(match kind.as_str() { "tvHome" => "Home", "tvSearch" => "Search", "tvSettings" => "Settings", "tvCollections" => "Collections", "tvUpcoming" => "New & coming up", "tvSort" => "Sort downloads", "tvChannels" => "Channels", "tvProfiles" => "Profiles", _ => "Nimbus TV" });
                 ui.window.set_title(Some(name));
             }
             if page.grid.is_some() { ui.grid(&page, &kind, &a) } else {
@@ -210,11 +227,17 @@ impl Ui {
             page.root.set_margin_top(if page.under.get() { 0 } else { 56 });
             ui.cover(&page);
             // A remote or keyboard starts at the first thing there is to do.
-            if first { page.focus() }
+            if first {
+                page.focus();
+                // And stays there once the page before it has faded away.
+                glib::timeout_future(std::time::Duration::from_millis(280)).await;
+                let there = gtk::prelude::RootExt::focus(&ui.window).is_some_and(|w| w.is_ancestor(&page.root) && w.is_mapped());
+                if !there && page.root.is_mapped() && ui.at("app") { page.root.set_focus_child(gtk::Widget::NONE); page.focus() }
+            }
         });
     }
     /// The answer comes from the page's own question, and a part of it was changed.
-    fn again(self: &Rc<Self>, change: impl FnOnce(&mut Value)) {
+    pub fn again(self: &Rc<Self>, change: impl FnOnce(&mut Value)) {
         let Some(p) = self.pages.borrow().last().cloned() else { return };
         change(&mut p.call.borrow_mut());
         self.fill(&p);
@@ -304,7 +327,7 @@ impl Ui {
                 b.upcast()
             }
             "settings" => self.settings(a),
-            _ => column(0).upcast(),
+            _ => self.more_part(id, a).unwrap_or_else(|| column(0).upcast()),
         }
     }
 
@@ -405,7 +428,7 @@ impl Ui {
         if let Some(c) = a["count"].as_str() { let l = words(c, "dim"); l.set_valign(gtk::Align::Center); top.append(&l) }
         let call = &a["call"];
         if call["call"] == "tvBrowse" && a["all"].as_i64().unwrap_or(0) > 0 {
-            for (has, words, to) in [("collections", "Collections", json!({ "call": "tvCollections" })), ("upcoming", "New & coming up", json!({ "call": "tvUpcoming" }))] {
+            for (has, words, to) in [("collections", "Collections", json!({ "call": "tvCollections" })), ("upcoming", "New & coming up", json!({ "call": "tvUpcoming" })), ("channels", "Channels", json!({ "call": "tvChannels" }))] {
                 if a[has] == true {
                     let b = gtk::Button::builder().label(words).css_classes(["chip"]).valign(gtk::Align::Center).build();
                     self.pressed(&b, move |ui| ui.open(to.clone()));
@@ -466,7 +489,7 @@ impl Ui {
             self.pressed(&c, |ui| ui.again(|q| q["filters"] = json!({})));
             all.append(&c);
         }
-        let s = gtk::ScrolledWindow::builder().child(&adw::Clamp::builder().maximum_size(400).child(&all).build()).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(460).propagate_natural_width(false).min_content_width(410).build();
+        let s = gtk::ScrolledWindow::builder().focusable(false).child(&adw::Clamp::builder().maximum_size(400).child(&all).build()).hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).max_content_height(460).propagate_natural_width(false).min_content_width(410).build();
         b.set_popover(Some(&gtk::Popover::builder().child(&s).build()));
         b
     }
@@ -580,6 +603,7 @@ impl Ui {
             for (words, may) in [("Show to kids", json!(true)), ("Hide from kids", json!(false)), ("As its rating says", Value::Null)] { add(&v, words, json!({ "call": "tvKids", "id": id, "may": may })) }
             menu.append_submenu(Some(&format!("{} · {}", text(&t["kids"], "label"), text(&t["kids"], "why"))), &v);
         }
+        if let Some(w) = t["findInfo"].as_str() { add(&menu, &format!("{w}…"), json!({ "open": { "call": "tvFind", "id": id, "query": t["name"] } })) }
         if t["hidden"] == true { add(&menu, "Show in Continue watching again", json!({ "call": "tvHide", "id": id, "on": false })) }
         let v = gio::Menu::new();
         for (cat, name) in [("movies", "Movies"), ("series", "TV Series"), ("anime", "Anime")] { if t["cat"] != cat { add(&v, name, json!({ "call": "tvMove", "id": id, "to": cat })) } }
@@ -637,6 +661,14 @@ impl Ui {
 
     // ---- settings ------------------------------------------------------------------------------
 
+    /// A line in Settings that opens a page.
+    fn leads(self: &Rc<Self>, title: &str, about: &str, to: &'static str) -> adw::ActionRow {
+        let r = adw::ActionRow::builder().title(title).subtitle(about).activatable(true).build();
+        r.add_suffix(&image("into", 18));
+        let me = Rc::downgrade(self);
+        r.connect_activated(move |_| if let Some(ui) = me.upgrade() { ui.open(json!({ "call": to })) });
+        r
+    }
     fn settings(self: &Rc<Self>, a: &Value) -> gtk::Widget {
         let all = column(24);
         all.set_margin_top(28);
@@ -654,7 +686,31 @@ impl Ui {
             r.connect_active_notify(move |r| if let Some(ui) = me.upgrade() { ui.act(json!({ "call": "tvSettings", "set": { k: r.is_active() } }), |_| ()) });
             lib.add(&r);
         }
+        for (title, about, to) in [("Sort downloads", "What's waiting, and what was sorted by itself", "tvSort"), ("Channels", "A few shows that play non-stop, in random order", "tvChannels")] { lib.add(&self.leads(title, about, to)) }
         all.append(&lib);
+        let you = adw::PreferencesGroup::builder().title("Watching").build();
+        for (title, about, to) in [("Profiles", "Names, pictures, kids and PINs", "tvProfiles"), ("Your year", "How long you watched, month by month, and what you watched most", "tvTime")] { you.add(&self.leads(title, about, to)) }
+        all.append(&you);
+        let key = adw::PreferencesGroup::builder().title("TMDB key").description(match (a["tmdbStatus"].as_str(), a["tmdbKey"] == true, a["tmdbBuiltIn"] == true) {
+            (Some("badKey"), _, _) => "TMDB doesn't accept this key.",
+            (_, true, _) => "Your own key is used.",
+            (_, _, true) => "This app has one already. Your own only matters if that one ever stops working.",
+            _ => "Posters, stories and ratings need a free key from themoviedb.org.",
+        }).build();
+        let e = adw::PasswordEntryRow::builder().title(if a["tmdbKey"] == true { "Another key (empty: none of your own)" } else { "Your own key" }).show_apply_button(true).build();
+        let me = Rc::downgrade(self);
+        e.connect_apply(move |e| if let Some(ui) = me.upgrade() {
+            let has = !e.text().trim().is_empty();
+            ui.act(json!({ "call": "tvSettings", "set": { "tmdbKey": e.text().as_str() } }), move |ui| {
+                let ui = ui.clone();
+                glib::spawn_future_local(async move {
+                    if has { let ok = ask(json!({ "call": "tvTmdbCheck" })).await; ui.say(if ok.is_ok_and(|v| v == true) { "TMDB accepts this key" } else { "TMDB doesn't accept this key, or can't be reached" }) }
+                    ui.again(|_| ());
+                });
+            });
+        });
+        key.add(&e);
+        all.append(&key);
         adw::Clamp::builder().maximum_size(680).child(&all).margin_start(24).margin_end(24).build().upcast()
     }
 }
@@ -671,7 +727,7 @@ fn parts(kind: &str, a: &Value) -> Vec<(String, Value)> {
                 _ => {}
             }
             if a["hero"].is_object() { out.push(("hero".into(), a["hero"].clone())) }
-            if a["toSort"].is_string() { out.push(("note".into(), json!({ "text": a["toSort"], "to": { "call": "tvBrowse", "cat": "unsorted" } }))) }
+            if a["toSort"].is_string() { out.push(("note".into(), json!({ "text": a["toSort"], "to": { "call": "tvSort" } }))) }
             out.extend(list(&a["rows"]).map(|r| (format!("row {}", text(r, "id")), r.clone())));
         }
         "tvTitle" => {
@@ -711,7 +767,7 @@ fn parts(kind: &str, a: &Value) -> Vec<(String, Value)> {
             if out.is_empty() { out.push(("nothing".into(), json!({ "icon": "shows", "title": "New & coming up", "text": a["empty"] }))) }
         }
         "tvSettings" => out.push(("settings".into(), a.clone())),
-        _ => {}
+        _ => return crate::more::parts(kind, a),
     }
     out
 }

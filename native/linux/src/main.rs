@@ -5,6 +5,7 @@ mod cards;
 mod deck;
 mod engine;
 mod film;
+mod more;
 mod pages;
 mod sign;
 mod style;
@@ -18,7 +19,7 @@ fn main() -> glib::ExitCode {
     let app = adw::Application::builder().application_id(engine::ID).build();
     app.connect_startup(|app| {
         style::begin();
-        for (action, keys) in [("win.search", &["<Ctrl>f", "slash"][..]), ("win.refresh", &["<Ctrl>r", "F5"]), ("win.back", &["<Alt>Left"]), ("window.close", &["<Ctrl>w", "<Ctrl>q"])] {
+        for (action, keys) in [("win.search", &["<Ctrl>f", "slash"][..]), ("win.settings", &["<Ctrl>comma"]), ("win.refresh", &["<Ctrl>r", "F5"]), ("win.back", &["<Alt>Left"]), ("window.close", &["<Ctrl>w", "<Ctrl>q"])] {
             app.set_accels_for_action(action, keys);
         }
     });

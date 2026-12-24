@@ -4,7 +4,7 @@ use gtk::glib;
 use gtk::gdk;
 
 macro_rules! icons { ($($n:literal),*) => { &[$(($n, include_str!(concat!("../icons/tv-", $n, "-symbolic.svg")))),*] } }
-const ICONS: &[(&str, &str)] = icons!("search", "home", "movies", "shows", "anime", "list", "listadd", "settings", "play", "pause", "back", "less", "more", "next", "info", "shuffle", "again", "done", "notdone", "subs", "sound", "muted", "full", "unfull", "trailer", "menu", "star", "people", "lock", "sort", "filter", "close", "add", "download", "small");
+const ICONS: &[(&str, &str)] = icons!("search", "home", "movies", "shows", "anime", "list", "listadd", "settings", "play", "pause", "back", "less", "more", "next", "info", "shuffle", "again", "done", "notdone", "subs", "sound", "muted", "full", "unfull", "trailer", "menu", "star", "people", "lock", "sort", "filter", "close", "add", "download", "small", "into");
 
 const CSS: &str = r#"
 @define-color accent_color #b794ff; @define-color accent_bg_color #6f4ee0; @define-color accent_fg_color #fff;
@@ -61,9 +61,16 @@ button:focus-visible, menubutton > button:focus-visible { outline: 3px solid #ff
 .episode .name { font-weight: 700; font-size: 16px; }
 .person .name { font-weight: 700; font-size: 13px; } .face { border-radius: 99px; background: #2a2636; font-size: 30px; font-weight: 800; }
 .note { background: rgba(255,255,255,.07); border-radius: 14px; padding: 12px 18px; font-weight: 600; box-shadow: none; }
+.line { background: rgba(255,255,255,.05); border-radius: 16px; padding: 14px 16px; } .line .play, .line .other { font-size: 14px; padding: 7px 16px; }
+.strong { font-weight: 700; font-size: 16px; } .large { font-weight: 800; font-size: 26px; } .bad { color: #ff8a80; font-size: 13px; }
+.stat { background: rgba(255,255,255,.05); border-radius: 16px; padding: 16px 18px; }
+.bar { background: linear-gradient(#a37bff, #6f4ee0); border-radius: 5px 5px 0 0; }
+.pick { padding: 3px; border-radius: 14px; background: none; box-shadow: none; } .pick:checked { box-shadow: 0 0 0 3px #fff; }
+preferencesgroup, dialog { font-size: 15px; font-weight: 400; }
+preferencesgroup .subtitle, preferencesgroup .description { font-size: 13px; }
 .welcome { background: radial-gradient(circle at 20% 10%, rgba(139,92,255,.24), rgba(139,92,255,0) 55%), radial-gradient(circle at 90% 90%, rgba(255,77,125,.17), rgba(255,77,125,0) 55%); }
 .code { background: #fff; border-radius: 16px; }
-.avatar { border-radius: 22px; font-weight: 800; } .avatar.mini { border-radius: 9px; font-size: 14px; } .avatar.large { font-size: 54px; }
+.avatar { border-radius: 22px; font-weight: 800; } .avatar.mini { border-radius: 9px; font-size: 14px; } .avatar.middle { border-radius: 12px; font-size: 20px; } .avatar.large { font-size: 54px; }
 .a0 { background: linear-gradient(135deg,#7c5cff,#3d2bd1); color: #fff; } .a1 { background: linear-gradient(135deg,#ff6b8b,#c3245a); color: #fff; }
 .a2 { background: linear-gradient(135deg,#35d0a5,#0f8a6c); color: #05261d; } .a3 { background: linear-gradient(135deg,#ffc44d,#e08a00); color: #2b1800; }
 .a4 { background: linear-gradient(135deg,#4db8ff,#1866c9); color: #fff; } .a5 { background: linear-gradient(135deg,#ff8a4d,#d0461b); color: #fff; }

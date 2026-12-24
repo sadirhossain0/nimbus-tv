@@ -41,7 +41,7 @@ enum Call {
     TvMatch { id: String, tmdb: Option<i64> },
 
     /// About a video that's going to play. `stream` has its address.
-    TvPlaying { id: Option<String>, key: String },
+    TvPlaying { id: Option<String>, key: String, channel: Option<String> },
     /// Every few seconds while it plays; `done` when it's left.
     TvPosition { key: String, at: f64, of: f64, #[serde(default)] done: bool },
     /// Watched for this many seconds, for the year's summary.
@@ -62,6 +62,8 @@ enum Call {
     /// `ask`: "Who's watching?" comes first.
     TvProfiles,
     TvProfile { id: String, #[serde(default)] pin: String },
+    /// An error when it isn't this profile's PIN.
+    TvPin { id: String, #[serde(default)] pin: String },
     TvSwitch,
     /// Without `id`, a new one.
     TvProfileSave { id: Option<String>, #[serde(flatten)] change: Change },
@@ -139,10 +141,12 @@ fn run(c: Call) -> Res<Value> {
             tv.look_for(&t, query.as_deref().filter(|q| !q.trim().is_empty()).unwrap_or(&t.name))?
         }
         Call::TvMatch { id, tmdb } => tv.choose_match(&tv.title(&id)?, tmdb)?,
-        Call::TvPlaying { id, key } => tv.playing(id.as_deref(), &key)?,
+        Call::TvPlaying { id, key, channel } => tv.playing(id.as_deref(), &key, channel.as_deref())?,
         Call::TvPosition { key, at, of, done } => {
             tv.playing.store(!done, std::sync::atomic::Ordering::Relaxed);
-            tv.position(&key, at, of, done);
+            if lock(&tv.on_channel).as_ref() != Some(&key) {
+                tv.position(&key, at, of, done);
+            }
             Value::Null
         }
         Call::TvWatched { id, key, seconds } => {
@@ -156,7 +160,7 @@ fn run(c: Call) -> Res<Value> {
         Call::TvMark { id, keys, on } => done(tv.mark(&videos(&tv.title(&id)?, &keys), on)),
         Call::TvMyList { id, on } => tv.set_my_list(&tv.title(&id)?, on)?,
         Call::TvHide { id, on } => done(tv.hide(&tv.title(&id)?, on)),
-        Call::TvTime { year } => tv.time(year),
+        Call::TvTime { year } => tv.time(year)?,
         Call::TvRemove { id, op } => tv.remove(&tv.title(&id)?, op)?,
         Call::TvMove { id, to, op } => tv.move_to(&tv.title(&id)?, to, op)?,
         Call::TvVersion { slot, key } => done(tv.choose_version(&slot, key.as_deref())),
@@ -167,6 +171,7 @@ fn run(c: Call) -> Res<Value> {
         }
         Call::TvProfiles => tv.profiles()?,
         Call::TvProfile { id, pin } => tv.choose_profile(&id, &pin)?,
+        Call::TvPin { id, pin } => tv.check_pin(&id, &pin)?,
         Call::TvSwitch => done(tv.switch_profile()),
         Call::TvProfileSave { id: Some(id), change } => tv.change_profile(&id, &change)?,
         Call::TvProfileSave { id: None, change } => tv.add_profile(&change)?,

@@ -71,10 +71,10 @@ public sealed class Page : DockPanel
         list.ItemTemplate = new() { VisualTree = new(typeof(Holder)) };
         list.ItemsSource = parts;
         KeyboardNavigation.SetDirectionalNavigation(list, KeyboardNavigationMode.Contained);
-        if (Kind == "tvSearch")
+        if (Kind is "tvSearch" or "tvFind")
         {
-            Entry = new() { FontSize = 17, Padding = new(12, 8, 12, 9), MaxWidth = 720, Margin = new(24, 74, 24, 6) };
-            AutomationProperties.SetName(Entry, "Movies, shows, episodes, people, genres");
+            Entry = new() { Text = Call.Str("query"), FontSize = 17, Padding = new(12, 8, 12, 9), MaxWidth = 720, Margin = new(24, 74, 24, 6) };
+            AutomationProperties.SetName(Entry, Kind == "tvFind" ? "The movie's or show's name" : "Movies, shows, episodes, people, genres");
             var wait = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
             wait.Tick += (_, _) => { wait.Stop(); Call["query"] = Entry.Text; Fill(); };
             Entry.TextChanged += (_, _) => { wait.Stop(); wait.Start(); };
@@ -114,7 +114,7 @@ public sealed class Page : DockPanel
         if (mine != turn) return;
         var first = fresh;
         (fresh, answer) = (false, a);
-        Title = a.Str("name") is { Length: > 0 } n ? n : Kind switch { "tvHome" => "Home", "tvSearch" => "Search", "tvSettings" => "Settings", "tvCollections" => "Collections", "tvUpcoming" => "New & coming up", _ => "Nimbus TV" };
+        Title = a.Str("name") is { Length: > 0 } n ? n : Kind switch { "tvHome" => "Home", "tvSearch" => "Search", "tvSettings" => "Settings", "tvCollections" => "Collections", "tvUpcoming" => "New & coming up", "tvSort" => "Sort downloads", "tvChannels" => "Channels", "tvProfiles" => "Profiles", _ => "Nimbus TV" };
         ui.Named(this);
         Lay();
         ui.Cover(this);

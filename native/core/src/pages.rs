@@ -486,7 +486,9 @@ impl Tv {
     /// "Find info": what TMDB has by this name.
     pub fn look_for(&self, t: &Title, query: &str) -> Res<Value> {
         let found = self.tmdb.search_for(query, crate::tmdb::sort_of(t), None).map_err(|e| Fail::from(e.words()))?;
-        Ok(json!(found.iter().take(10).map(|r| json!({ "id": r.id, "name": r.title.as_ref().or(r.name.as_ref()), "year": r.year(), "overview": r.overview, "poster": r.poster_path.as_ref().map(|p| format!("tmdb:w185{p}")) })).collect::<Vec<_>>()))
+        let matches = self.known();
+        let now = matches.info(t).map(|i| i.id);
+        Ok(json!({ "name": t.name, "query": query, "matched": now.is_some(), "list": found.iter().take(10).map(|r| json!({ "id": r.id, "name": r.title.as_ref().or(r.name.as_ref()), "year": r.year(), "overview": r.overview, "poster": r.poster_path.as_ref().map(|p| format!("tmdb:w185{p}")), "now": Some(r.id) == now })).collect::<Vec<_>>() }))
     }
 
     // ---- Channels
@@ -496,8 +498,8 @@ impl Tv {
         self.page(|lib| {
             let mut shows: Vec<&Title> = lib.titles.iter().filter(|t| t.kind == Kind::Show && t.cat != Cat::Unsorted).collect();
             shows.sort_by(|a, b| crate::js::by_name(&a.name, &b.name));
-            json!({ "channels": list.iter().map(|c| { let mut x = lib.channel(c).unwrap_or_else(|| json!({ "id": c.id, "name": c.name, "sub": "None of its shows are in your library", "pictures": [] })); x["shows"] = json!(c.shows); x }).collect::<Vec<_>>(),
-                "shows": shows.into_iter().map(|t| { let mut c = lib.plain(t); c["show"] = json!(lists::key(t)); c }).collect::<Vec<_>>() })
+            json!({ "channels": list.iter().map(|c| { let mut x = lib.channel(c).unwrap_or_else(|| json!({ "id": c.id, "name": c.name, "sub": "None of its shows are in your library", "pictures": [] })); x["shows"] = json!(c.shows); x["made"] = json!(c.name == lists::channel_name(&c.shows_in(lib.titles).iter().map(|t| t.name.as_str()).collect::<Vec<_>>())); x["names"] = json!(c.shows_in(lib.titles).iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join(", ")); x }).collect::<Vec<_>>(),
+                "shows": shows.into_iter().map(|t| { let mut c = lib.plain(t); c["show"] = json!(lists::key(t)); c["episodes"] = json!(counted(t.videos.len(), "episode", "episodes")); c }).collect::<Vec<_>>() })
         })
     }
     pub fn save_channel(&self, id: Option<&str>, name: &str, shows: &[String]) -> Res<Value> {
@@ -538,21 +540,31 @@ impl Tv {
     // ---- The player
 
     /// What plays: its names, where to start, the one after it, and the pictures along its length.
-    pub fn playing(&self, id: Option<&str>, key: &str) -> Res<Value> {
+    /// On a channel, that's what comes next instead, and it starts at its beginning.
+    pub fn playing(&self, id: Option<&str>, key: &str, channel: Option<&str>) -> Res<Value> {
         let titles = self.titles()?;
         let (t, v, main) = titles.iter().filter(|t| id.is_none_or(|i| t.ids().any(|x| x == i))).find_map(|t| t.find(key).map(|(v, m)| (t, v, m))).ok_or_else(gone)?;
+        let mut channels = self.channels();
+        let on = channels.iter_mut().find(|c| Some(c.id.as_str()) == channel);
+        let random_one = on.as_ref().and_then(|c| c.next(&titles, Some((&t.id, &main.id)), random));
+        let on = on.map(|c| { c.played(main); c.name.clone() });
+        if on.is_some() {
+            self.kept_channels(&channels);
+        }
+        *lock(&self.on_channel) = on.is_some().then(|| key.to_string());
         let after = if t.kind == Kind::Show { t.videos.iter().position(|x| x.file.key == main.file.key).and_then(|i| t.videos.get(i + 1)) } else { None };
         let known = self.known();
         let i = known.info(t);
         let lib = Lib { titles: &titles, known: &known };
         let named = |v: &Video| i.filter(|i| i.kind == Some(Sort::Tv)).and_then(|i| known.season(i.id, v.season.unwrap_or(1))?.iter().find(|e| Some(e.e) == v.episode)).map(|e| e.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| v.name.clone());
         let line = |v: &Video| if t.kind == Kind::Show { format!("{}{}", if v.episode.is_some() { format!("{} · ", v.label()) } else { String::new() }, named(v)) } else { t.year.map(|y| y.to_string()).unwrap_or_default() };
-        let from = self.place_of(&v.file.key).into_iter().chain(main.progress).max_by_key(|p| p.at).filter(|p| p.started()).map(|p| p.t);
+        let from = self.place_of(&v.file.key).into_iter().chain(main.progress).max_by_key(|p| p.at).filter(|p| p.started() && on.is_none()).map(|p| p.t);
         Ok(json!({
-            "id": t.id, "key": v.file.key, "name": t.name, "line": line(v), "show": t.kind == Kind::Show, "from": from, "length": v.runtime(), "pictures": pictures(t, None, i, true), "poster": poster(i, "w500"),
+            "channel": on, "id": t.id, "key": v.file.key, "name": t.name, "line": line(v), "show": t.kind == Kind::Show, "from": from, "length": v.runtime(), "pictures": pictures(t, None, i, true), "poster": poster(i, "w500"),
             "subtitles": v.sidecars.iter().map(|s| json!({ "key": s.file.key, "language": s.language })).collect::<Vec<_>>(),
             "sheets": v.art.trick.iter().map(|f| &f.key).collect::<Vec<_>>(),
-            "next": after.map(|n| { let mut c = lib.plays(t, n, line(n)); c["name"] = json!(t.name); c }),
+            "next": if on.is_some() { json!(random_one.map(|(t, n)| { let mut c = lib.plays(t, n, format!("{}{}", if n.episode.is_some() { format!("{} · ", n.label()) } else { String::new() }, n.name)); c["name"] = json!(t.name); c["progress"] = Value::Null; c })) }
+                else { json!(after.map(|n| { let mut c = lib.plays(t, n, line(n)); c["name"] = json!(t.name); c })) },
             "versions": if main.versions.is_empty() { Value::Null } else { json!(main.copies().map(|c| json!({ "key": c.file.key, "label": quality(&c.file).label, "size": size(c.file.size) })).collect::<Vec<_>>()) },
         }))
     }
@@ -601,13 +613,53 @@ impl Tv {
         }
         Ok(Value::Null)
     }
-    /// Your year in Nimbus TV.
-    pub fn time(&self, year: Option<i64>) -> Value {
-        let log = self.watch_time();
+    /// Your year in Nimbus TV, in words.
+    pub fn time(&self, year: Option<i64>) -> Res<Value> {
+        #[allow(unused_mut)]
+        let mut log = self.watch_time();
+        #[cfg(feature = "demo")]
+        if self.demo {
+            log = crate::demo::year(&self.titles()?, log);
+        }
         let years = log.years();
-        let y = year.or(years.first().copied());
-        json!({ "years": years, "summary": y.and_then(|y| log.summary(y)) })
+        let y = year.or(years.first().copied()).and_then(|y| log.summary(y));
+        self.page(|lib| {
+            let Some(y) = &y else { return json!({ "name": "Your year", "years": [], "empty": "Nothing counted yet. Watch something, and how long you watched shows up here." }) };
+            let n = |k: &str| y[k].as_i64().unwrap_or(0);
+            let long = |v: &Value| lists::how_long(v.as_i64().unwrap_or(0));
+            let of: HashMap<String, &Title> = lib.titles.iter().map(|t| (lists::key(t), t)).collect();
+            let kinds = [("movies", "movie", "movies"), ("shows", "show", "shows")].iter().filter(|k| n(k.0) > 0).map(|k| counted(n(k.0) as usize, k.1, k.2)).collect::<Vec<_>>().join(", ");
+            let mut stats = vec![
+                json!({ "label": "Time watched", "value": long(&y["secs"]), "sub": kinds }),
+                json!({ "label": "Days you watched", "value": n("days").to_string(), "sub": "" }),
+                json!({ "label": "Most in a day", "value": long(&y["best"]["secs"]), "sub": day(y["best"]["day"].as_str().unwrap_or_default()) }),
+            ];
+            if let Some(b) = y.get("binge") {
+                let name = b["id"].as_str().and_then(|i| of.get(i)).map_or_else(|| b["name"].as_str().unwrap_or_default(), |t| &t.name);
+                stats.push(json!({ "label": "Longest binge", "value": counted(b["episodes"].as_u64().unwrap_or(0) as usize, "episode", "episodes"), "sub": format!("{name}, {}", long(&b["secs"])) }));
+            }
+            let months: Vec<i64> = y["months"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
+            let most = months.iter().copied().max().unwrap_or(0).max(1);
+            let months: Vec<Value> = months.iter().zip(MONTHS).map(|(s, m)| json!({
+                "name": &m[..3], "of": *s as f64 / most as f64, "label": match s { 0 => String::new(), 1..=3599 => format!("{} m", s / 60), _ => format!("{} h", (s + 1800) / 3600) },
+                "about": format!("{m}: {}", if *s > 0 { lists::how_long(*s) } else { "nothing".into() }),
+            })).collect();
+            let top: Vec<Value> = y["top"].as_array().into_iter().flatten().take(10).map(|t| match t["id"].as_str().and_then(|i| of.get(i)) {
+                Some(x) => { let mut c = lib.plain(x); c["sub"] = json!(long(&t["s"])); c }
+                None => json!({ "id": null, "name": t["n"], "sub": format!("{}, no longer in your library", long(&t["s"])), "pictures": [] }),
+            }).collect();
+            json!({
+                "name": format!("Your {}", n("year")), "years": years, "year": y["year"], "stats": stats, "months": months, "top": top,
+                "about": y["since"].as_str().map_or("Counted on this device.".to_string(), |d| format!("Counted on this device since {}.", day(d))),
+            })
+        })
     }
+}
+const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/// "12-22" as "22 December".
+fn day(d: &str) -> String {
+    let (m, d) = d.split_once('-').and_then(|(m, d)| Some((m.parse::<usize>().ok()?, d.parse::<u32>().ok()?))).unwrap_or((0, 0));
+    MONTHS.get(m.wrapping_sub(1)).map_or(String::new(), |m| format!("{d} {m}"))
 }
 static FETCHING: std::sync::LazyLock<Mutex<HashMap<String, std::sync::Arc<Mutex<()>>>>> = std::sync::LazyLock::new(Mutex::default);
 

@@ -4,7 +4,7 @@
 # Needs xvfb, xdotool, imagemagick and dbus. The window's title says where it is.
 set -euo pipefail
 if [ -z "${WALKING:-}" ]; then
-  ALL=(); for PART in 1 2 3; do PART=$PART WALKING=1 xvfb-run -a -s "-screen 0 1280x720x24" dbus-run-session bash "$0" "$@" & ALL+=($!); sleep 1.5; done
+  ALL=(); for PART in 1 2 3 4; do PART=$PART WALKING=1 xvfb-run -a -s "-screen 0 1280x720x24" dbus-run-session bash "$0" "$@" & ALL+=($!); sleep 1.5; done
   for P in "${ALL[@]}"; do wait "$P" || BAD=1; done; exit ${BAD:-0}
 fi
 mkdir -p "$2"; OUT="$(cd "$2" && pwd)"; HOME_DIR=$(mktemp -d)
@@ -35,6 +35,13 @@ key Return; at "Harbor Lights"; shot 20-episode 4; key space; key Right Right Ri
 grep -rlE '"t":(2[5-9]|[3-5][0-9])' "$HOME_DIR" | grep -q nimbustv-watch || fail "the place wasn't kept"
 key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; shot 23-title 3; key Return; shot 24-subtitles 5
 key Escape; at "Glass Harbor"; shot 26-title-again
+elif [ $PART = 4 ]; then
+# With only the keyboard: a download is sorted, a channel made and played, a profile changed, and the year looked at.
+key Down Return; at "Sort downloads"; sleep 2; shot 40-sort; key Down Down Left Return; shot 41-sorted 3
+key ctrl+comma; at "Settings"; sleep 1; key Down Down Down Down Return; at "Channels"; sleep 1; key Return; sleep 1; key Tab Tab space; key Down space; shot 42-new-channel; key Down Down Down Down Down Return; shot 43-channels 2
+key Up Return; at "F(ern|ox)"; shot 44-on-air 5; key Escape; at "Channels"; key Escape; at "Settings"; sleep 1; key Down Return; at "Profiles"; sleep 1; shot 45-profiles; key Return; shot 46-profile; key Escape; key Escape; at "Settings"
+sleep 1; key Down Return; at "Your 2"; shot 47-year 2
+key ctrl+2; at "Movies"; sleep 1; key Return; sleep 2; click 1220 97
 else
 # A show: another season, one watched by hand; then a person, and somebody else watching.
 key ctrl+3; at "TV Series"; key Return; at "Harbor Lights"; shot 30-show 3

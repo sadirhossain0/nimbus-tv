@@ -168,6 +168,7 @@ impl Ui {
     }
     /// A card was chosen: it plays, or its page opens.
     pub fn chosen(self: &Rc<Self>, c: &Value) {
+        if c["channel"] == true { return self.play_channel(&text(c, "id")) }
         match c["play"].as_str() {
             Some(key) => self.play(c["id"].as_str(), key, false),
             None if c["person"] == true => self.open(json!({ "call": "tvPerson", "id": c["id"] })),
@@ -182,7 +183,7 @@ impl Ui {
         }
     }
     pub fn card_menu(self: &Rc<Self>, c: &Value, at: &gtk::Widget) {
-        if !c["id"].is_string() { return }
+        if !c["id"].is_string() || c["channel"] == true { return }
         let menu = gio::Menu::new();
         let add = |words: &str, what: Value| {
             let i = gio::MenuItem::new(Some(words), None);
@@ -218,13 +219,18 @@ impl Ui {
             b.connect_clicked(move |_| if let Some(ui) = ui.upgrade() { ui.open(to.clone()) });
             cards.append(&b);
         }
+        if style == "channels" {
+            let b = crate::style::worded("settings", "Edit channels", "other");
+            self.pressed(&b, |ui| ui.open(json!({ "call": "tvChannels" })));
+            cards.append(&b);
+        }
         all.append(&sideways(&cards));
         all.upcast()
     }
 }
 /// Something wide that goes sideways: with the wheel and Shift, a touchpad, or the arrow keys.
 pub fn sideways(what: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
-    let s = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::External).vscrollbar_policy(gtk::PolicyType::Never).child(what).build();
+    let s = gtk::ScrolledWindow::builder().focusable(false).hscrollbar_policy(gtk::PolicyType::External).vscrollbar_policy(gtk::PolicyType::Never).child(what).build();
     s.hadjustment().connect_value_changed(|_| look());
     // The wheel moves the page, also over a row.
     for c in s.observe_controllers().into_iter().flatten() {

@@ -34,6 +34,8 @@ public sealed class FilmPage : Grid
     private int turn, heard;
     private double speed = 1, watched;
     private DateTime used = DateTime.UtcNow, counted = DateTime.UtcNow;
+    /// <summary>The channel it's on, which also says what comes next.</summary>
+    private string? channel;
     private bool setting, stay, blind, converted;
     public Deck? Deck { get; private set; }
     public string Said => said.Text;
@@ -83,11 +85,12 @@ public sealed class FilmPage : Grid
     }
 
     /// <param name="start">From the beginning, also when they were further.</param>
-    public async void Open(string id, string key, bool start)
+    public async void Open(string id, string key, bool start, string? channel = null)
     {
         Leave();
         var mine = turn;
         (this.id, this.key) = (id, key);
+        this.channel = channel;
         (stay, blind, converted, sounds, heard, watched) = (false, false, false, [], 0, 0);
         (title.Text, about.Text, atWords.Text, leftWords.Text, picture.Source) = ("", "", "0:00", "", null);
         sorry.Visibility = soon.Visibility = next.Visibility = subs.Visibility = tracks.Visibility = Visibility.Collapsed;
@@ -196,7 +199,7 @@ public sealed class FilmPage : Grid
         if (Deck is { } d) { Place(d.Long, d.Long, true); d.Close(); Deck = null; }
         if (now?["next"] is JsonObject && !stay) Next(); else Close();
     }
-    private void Next() { if (now?["next"] is JsonObject n) Open(n.Str("id"), n.Str("play"), false); }
+    private void Next() { if (now?["next"] is JsonObject n) Open(n.Str("id"), n.Str("play"), channel != null, channel); }
     private void Offer(JsonNode? n)
     {
         soon.Child = null;

@@ -66,7 +66,7 @@ else
   tap "Filters|"; see "Watched"; shot 8-filters; tap "Unwatched|"; tap "Done|"; see "Filters (1)"; shot 9-filtered 2
   tap "Search|"; sleep 1; type harbor; see "Movies & shows"; key BACK; shot 10-found 2
   tap "Glass Harbor"; see "Add to My List"; shot 11-title 2
-  tap "Add to My List"; see "Take off My List"; tap "Play|"; see "Back 10 seconds"; shot 12-film 3
+  tap "Add to My List"; see "Take off My List"; tap "Resume|"; see "Back 10 seconds"; shot 12-film 3
   sleep 6; key BACK; see "Start over"; shot 13-back
   tap "Shows|"; see "TV Series"; tap "Harbor Lights"; see "Season"; shot 14-show 2
   adb shell input swipe 150 500 150 150 500; shot 15-episodes 2

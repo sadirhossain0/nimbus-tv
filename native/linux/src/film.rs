@@ -51,6 +51,7 @@ pub struct Film {
     counted: Cell<Instant>,
     /// The person doesn't want the next one.
     stay: Cell<bool>,
+    channel: RefCell<Option<String>>,
     awake: Cell<u32>,
 }
 
@@ -112,7 +113,7 @@ impl Film {
         let acts = gio::SimpleActionGroup::new();
         all.insert_action_group("film", Some(&acts));
         let t = Instant::now();
-        Film { all, picture, name, about, said, wait, sorry, sorry_words, top, low, play, next, place, at_words, left_words, loud, subs, fast, full, soon, soon_inside, acts, deck: RefCell::default(), now: RefCell::default(), lines: RefCell::default(), turn: Cell::new(0), used: Cell::new(t), kept: Cell::new(t), watched: Cell::new(0.0), counted: Cell::new(t), stay: Cell::new(false), awake: Cell::new(0) }
+        Film { all, picture, name, about, said, wait, sorry, sorry_words, top, low, play, next, place, at_words, left_words, loud, subs, fast, full, soon, soon_inside, acts, deck: RefCell::default(), now: RefCell::default(), lines: RefCell::default(), turn: Cell::new(0), used: Cell::new(t), kept: Cell::new(t), watched: Cell::new(0.0), counted: Cell::new(t), stay: Cell::new(false), channel: RefCell::default(), awake: Cell::new(0) }
     }
     fn deck(&self) -> Option<Rc<Deck>> {
         self.deck.borrow().clone()
@@ -164,6 +165,10 @@ impl Film {
 impl Ui {
     /// `start`: from the beginning, also when they were further.
     pub fn play(self: &Rc<Self>, id: Option<&str>, key: &str, start: bool) {
+        self.play_on(id, key, start, None);
+    }
+    /// `channel`: it's on one, which also says what comes next.
+    pub fn play_on(self: &Rc<Self>, id: Option<&str>, key: &str, start: bool, channel: Option<&str>) {
         let f = &self.film;
         f.keep(true);
         f.turn.set(f.turn.get() + 1);
@@ -183,9 +188,10 @@ impl Ui {
         self.stages.set_visible_child_name("film");
         f.used();
         f.picture.grab_focus();
-        let (ui, id, key) = (self.clone(), id.map(str::to_string), key.to_string());
+        *f.channel.borrow_mut() = channel.map(str::to_string);
+        let (ui, id, key, channel) = (self.clone(), id.map(str::to_string), key.to_string(), channel.map(str::to_string));
         glib::spawn_future_local(async move {
-            let about = ask(json!({ "call": "tvPlaying", "id": id, "key": key })).await;
+            let about = ask(json!({ "call": "tvPlaying", "id": id, "key": key, "channel": channel })).await;
             let stream = ask(json!({ "call": "stream", "key": key })).await;
             let f = &ui.film;
             if f.turn.get() != turn { return }
@@ -195,7 +201,7 @@ impl Ui {
                 (Err(p), _) | (_, Err(p)) => return ui.film_broken(&p.text),
             };
             f.name.set_label(&text(&n, "name"));
-            f.about.set_label(&text(&n, "line"));
+            f.about.set_label(&[text(&n, "line"), text(&n, "channel")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · "));
             ui.window.set_title(Some(&text(&n, "name")));
             f.next.set_visible(n["next"].is_object());
             ui.offer(&n["next"]);
@@ -265,7 +271,10 @@ impl Ui {
     }
     fn next_episode(self: &Rc<Self>) {
         let next = self.film.now.borrow()["next"].clone();
-        if let Some(key) = next["play"].as_str() { self.play(next["id"].as_str(), key, false) }
+        if let Some(key) = next["play"].as_str() {
+            let channel = self.film.channel.borrow().clone();
+            self.play_on(next["id"].as_str(), key, channel.is_some(), channel.as_deref())
+        }
     }
     /// The place is kept, and nothing plays any more.
     pub fn leave_film(&self) {

@@ -56,7 +56,7 @@ public partial class MainWindow : Window
             }
         }
         Side.Children.Add(Look.Round("search", "Search (Ctrl+F)", Search, bare: true));
-        Side.Children.Add(Look.Round("settings", "Settings", () => Open(new() { ["call"] = "tvSettings" }), bare: true).At(4, 0, 8));
+        Side.Children.Add(settings = Look.Round("settings", "Settings", () => Open(new() { ["call"] = "tvSettings" }), bare: true).At(4, 0, 8));
         Side.Children.Add(me = Bare(new Border(), "Profile", ShowMe));
         me.VerticalAlignment = VerticalAlignment.Center;
         SourceInitialized += (_, _) => { var on = 1; _ = DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref on, 4); };
@@ -136,7 +136,7 @@ public partial class MainWindow : Window
     public bool Sure(string title, string about, string yes) => walking || Ask(title, about, null, yes, "Cancel");
     private bool Ask(string title, string about, FrameworkElement? field, string yes, string? no, Button? extra = null)
     {
-        var w = new Window { Title = "Nimbus TV", Owner = this, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false };
+        var w = new Window { Title = "Nimbus TV", Owner = form ?? this, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false };
         var ok = new Button { Content = yes, MinWidth = 90, IsDefault = true, Margin = new(8, 0, 0, 0) };
         ok.Click += (_, _) => w.DialogResult = true;
         var row = Look.Row(extra, no == null ? null : new Button { Content = no, MinWidth = 90, IsCancel = true, Margin = new(8, 0, 0, 0) }, ok).At(0, 22);
@@ -156,7 +156,45 @@ public partial class MainWindow : Window
     }
     private void AutomationPeerSay(string words) => System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(ToastText)?.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.MostRecent, words, "toast");
     /// <summary>Asks the engine to do something, and shows the page as it is then.</summary>
-    public async void Act(string call, object fields) { if (await Guarded(() => Engine.Ask(call, fields))) Here?.Fill(); }
+    public async void Act(string call, object fields) => await Did(call, fields);
+    /// <summary>The same, and whether it worked.</summary>
+    public async Task<bool> Did(string call, object fields)
+    {
+        if (!await Guarded(() => Engine.Ask(call, fields))) return false;
+        Redraw();
+        return true;
+    }
+    public async Task<bool> Unlocked(JsonNode who)
+    {
+        var box = new PasswordBox { Margin = new(0, 14, 0, 0) };
+        AutomationProperties.SetName(box, "PIN");
+        return Ask($"{who.Str("name")}'s PIN, to change the profile", "", box, "Go on", "Cancel") && await Guarded(() => Engine.Ask("tvPin", new { id = who["id"], pin = box.Password }));
+    }
+    /// <summary>Things to fill in. It stays open until they could be saved, or it's cancelled.</summary>
+    public void Form(string title, string about, FrameworkElement field, string yes, Func<Task<bool>> save, Button? other = null, Func<Task<bool>>? instead = null)
+    {
+        var w = new Window { Title = "Nimbus TV", Owner = this, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false };
+        async void Run(Func<Task<bool>> what)
+        {
+            w.IsEnabled = false;
+            var done = await what();
+            w.IsEnabled = true;
+            if (done) w.Close();
+        }
+        var ok = new Button { Content = yes, MinWidth = 90, IsDefault = true, Margin = new(8, 0, 0, 0) };
+        ok.Click += (_, _) => Run(save);
+        if (other != null) other.Click += (_, _) => Run(instead!);
+        var row = Look.Row(other, new Button { Content = "Cancel", MinWidth = 90, IsCancel = true, Margin = new(8, 0, 0, 0) }, ok).At(0, 22);
+        row.HorizontalAlignment = HorizontalAlignment.Right;
+        w.Content = Column(Text(title, 18, FontWeights.Bold, lines: 0), about == "" ? null : Text(about, 14, lines: 0).At(0, 8), field.At(0, 12), row).At(24, 20, 24, 20);
+        ((FrameworkElement)w.Content).MaxWidth = 480;
+        form = w;
+        w.ShowDialog();
+        form = null;
+    }
+    /// <summary>The one that's open, and what a problem is shown over.</summary>
+    private Window? form;
+    private readonly Button settings;
 
     private void Save(string saved)
     {
@@ -229,6 +267,7 @@ public partial class MainWindow : Window
                 (me.Content, me.ToolTip) = (Avatar(mine, 32), mine.Str("name"));
                 AutomationProperties.SetName(me, mine.Str("name"));
                 me.Tag = (p.All("list").Skip(1).Any(), mine.Is("kid"));
+                settings.Visibility = mine.Is("kid") ? Visibility.Collapsed : Visibility.Visible;
             }
         }
         catch (Problem) { }
@@ -241,7 +280,8 @@ public partial class MainWindow : Window
         void Add(string words, Action act) { var i = new MenuItem { Header = words }; i.Click += (_, _) => act(); m.Items.Add(i); }
         if (several) Add("Switch profile", async () => { if (await Guarded(() => Engine.Ask("tvSwitch"))) Redraw(); });
         Add("Look for new videos", Refresh);
-        // Kids can't sign out.
+        // Kids can't change profiles or sign out.
+        if (!kid) Add("Profiles…", () => Open(new() { ["call"] = "tvProfiles" }));
         if (!kid) Add("Sign out", async () => { if (Sure("Sign out of this computer?", "Your videos stay in Telegram.", "Sign out")) await SignOut(); });
         m.IsOpen = true;
     }
@@ -405,6 +445,8 @@ public partial class MainWindow : Window
         p.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
         Arrived();
         p.Fill();
+        // Worked out now, rather than one every few seconds.
+        if (p.Kind == "tvSort") _ = Guarded(() => Engine.Ask("tvSortNow"));
     }
     public void Back()
     {
@@ -441,13 +483,15 @@ public partial class MainWindow : Window
     /// <summary>A card was pressed: it plays, or its page opens.</summary>
     public void Chosen(JsonNode c)
     {
-        if (c.Is("collection")) Open(new() { ["call"] = "tvCollection", ["id"] = c["id"].Copy() });
+        if (c.Is("channel")) Channel(c.Str("id"));
+        else if (c.Is("collection")) Open(new() { ["call"] = "tvCollection", ["id"] = c["id"].Copy() });
         else if (c.Str("play") is { Length: > 0 } key) Play(c.Str("id"), key, false);
         else if (c.Is("person")) Open(new() { ["call"] = "tvPerson", ["id"] = c["id"].Copy() });
         // Not in the library: what it's about, and nothing to play.
         else if (c["id"] == null) Ask(c.Str("name"), string.Join("\n\n", new[] { c.Str("sub"), c.Str("overview"), "It isn't in your library." }.Where(x => x != "")), null, "Close", null);
         else Open(new() { ["call"] = "tvTitle", ["id"] = c["id"].Copy() });
     }
+    public async void Channel(string id) => await Guarded(async () => { var a = await Engine.Ask("tvChannelNext", new { id }); film.Open(a.Str("id"), a.Str("key"), true, id); });
     public void Play(string id, string key, bool start) => film.Open(id, key, start);
     public void Played()
     {

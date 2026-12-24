@@ -201,15 +201,19 @@ impl Ui {
         });
     }
     fn ask_pin(self: &Rc<Self>, id: &str, name: &str) {
+        let id = id.to_string();
+        self.pin_of(&format!("{name}'s PIN"), "Watch", move |ui, pin| ui.watch_as(&id, pin));
+    }
+    pub fn pin_of(self: &Rc<Self>, title: &str, yes: &str, then: impl Fn(&Rc<Ui>, &str) + 'static) {
         let pin = gtk::PasswordEntry::builder().placeholder_text("PIN").activates_default(true).show_peek_icon(false).build();
-        let d = adw::AlertDialog::new(Some(&format!("{name}'s PIN")), None);
+        let d = adw::AlertDialog::new(Some(title), None);
         d.set_extra_child(Some(&pin));
-        d.add_responses(&[("cancel", "Cancel"), ("ok", "Watch")]);
+        d.add_responses(&[("cancel", "Cancel"), ("ok", yes)]);
         d.set_default_response(Some("ok"));
         d.set_close_response("cancel");
         d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
-        let (me, id, p) = (Rc::downgrade(self), id.to_string(), pin.clone());
-        d.connect_response(Some("ok"), move |_, _| if let Some(ui) = me.upgrade() { ui.watch_as(&id, &p.text()) });
+        let (me, p) = (Rc::downgrade(self), pin.clone());
+        d.connect_response(Some("ok"), move |_, _| if let Some(ui) = me.upgrade() { then(&ui, &p.text()) });
         d.present(Some(&self.window));
         pin.grab_focus();
     }

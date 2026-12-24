@@ -8,7 +8,7 @@ using static Nimbus.Look;
 namespace Nimbus;
 
 /// <summary>Makes each part of a page.</summary>
-public sealed class Parts(MainWindow ui)
+public sealed partial class Parts(MainWindow ui)
 {
     public static JsonObject Nothing(string icon, string title, string text) => new() { ["icon"] = icon, ["title"] = title, ["text"] = text };
     private static JsonObject To(string call, string field, JsonNode? of) => new() { ["call"] = call, [field] = of.Copy() };
@@ -30,7 +30,7 @@ public sealed class Parts(MainWindow ui)
                     case "empty": return [new("nothing", Nothing("movies", "Your library is empty", "Movies and shows you add to Nimbus TV on any of your devices show up here."))];
                 }
                 if (a!["hero"] is JsonObject h) Add("hero", h);
-                if (a.Str("toSort") is { Length: > 0 } s) Add("note", new JsonObject { ["text"] = s, ["to"] = To("tvBrowse", "cat", "unsorted") });
+                if (a.Str("toSort") is { Length: > 0 } s) Add("note", new JsonObject { ["text"] = s, ["to"] = new JsonObject { ["call"] = "tvSort" } });
                 foreach (var r in a.All("rows")) Add($"row {r.Str("id")}", r);
                 break;
             case "tvTitle":
@@ -72,6 +72,7 @@ public sealed class Parts(MainWindow ui)
                 if (all.Count == 1) Add("nothing", Nothing("shows", "Nothing yet", a.Str("empty")));
                 break;
             case "tvSettings": Add("big", "Settings"); Add("settings", a); break;
+            default: return OfMore(kind, a);
         }
         return all;
     }
@@ -101,7 +102,7 @@ public sealed class Parts(MainWindow ui)
             "seasons" => Seasons(a),
             "episode" => Episode(a),
             "settings" => Settings(a),
-            _ => new Border(),
+            _ => MakeMore(p),
         };
     }
     private static T Wide<T>(T x, double most = 900) where T : FrameworkElement { (x.MaxWidth, x.HorizontalAlignment) = (most, HorizontalAlignment.Left); return x; }
@@ -160,7 +161,7 @@ public sealed class Parts(MainWindow ui)
     private Button Card(JsonNode c, double wide, bool tall, int n)
     {
         var b = Look.Card(Face(c, wide, tall), string.Join(", ", new[] { c.Str("name"), c.Str("sub") }.Where(x => x != "")), () => ui.Chosen(c));
-        if (c.Str("id") != "" && !c.Is("collection") && !c.Is("person"))
+        if (c.Str("id") != "" && !c.Is("channel") && !c.Is("collection") && !c.Is("person"))
         {
             // Filled when it's asked for: there are many cards.
             b.ContextMenu = new();
@@ -199,6 +200,7 @@ public sealed class Parts(MainWindow ui)
             line.Children.Add(b);
             n++;
         }
+        if (style == "channels") line.Children.Add(Worded("settings", "Edit channels", false, () => ui.Open(new() { ["call"] = "tvChannels" })).Named("channels"));
         if (r!["more"].Num("count") is double all)
         {
             var words = Text($"See all\n{all}", 18, FontWeights.ExtraBold, lines: 0);
@@ -344,6 +346,7 @@ public sealed class Parts(MainWindow ui)
         MenuItem Sub(string words, IEnumerable<MenuItem> all) { var i = Item(words); foreach (var x in all) i.Items.Add(x); m.Items.Add(i); return i; }
         if (t["versions"] is JsonObject v) Sub(v.Str("title"), v.All("list").Select(x => { var i = Item($"{x.Str("label")} · {x.Str("facts")}", () => ui.Act("tvVersion", new { slot = v["slot"], key = x["key"] })); i.IsChecked = x.Is("here"); return i; }));
         if (t["kids"] is JsonObject k) Sub($"{k.Str("label")} · {k.Str("why")}", new (string, bool?)[] { ("Show to kids", true), ("Hide from kids", false), ("As its rating says", null) }.Select(x => Item(x.Item1, () => ui.Act("tvKids", new { id, may = x.Item2 }))));
+        if (t.Str("findInfo") is { Length: > 0 } find) m.Items.Add(Item($"{find}…", () => ui.Open(new() { ["call"] = "tvFind", ["id"] = id.Copy(), ["query"] = t.Str("name") })));
         if (t.Is("hidden")) m.Items.Add(Item("Show in Continue watching again", () => ui.Act("tvHide", new { id, on = false })));
         Sub("Move to", new[] { ("movies", "Movies"), ("series", "TV Series"), ("anime", "Anime") }.Where(x => x.Item1 != t.Str("cat")).Select(x => Item(x.Item2, () => ui.Act("tvMove", new { id, to = x.Item1 }))));
         if (t.Str("remove") is { Length: > 0 } sure)
@@ -398,6 +401,7 @@ public sealed class Parts(MainWindow ui)
         if (asked.Str("call") == "tvBrowse" && a.Num("all") > 0)
         {
             if (a.Is("collections")) side.Children.Add(Chipped("Collections", () => ui.Open(new() { ["call"] = "tvCollections" })));
+            if (asked.Str("cat") is "series" or "anime") side.Children.Add(Chipped("Channels", () => ui.Open(new() { ["call"] = "tvChannels" })));
             if (a.Is("upcoming")) side.Children.Add(Chipped("New & coming up", () => ui.Open(new() { ["call"] = "tvUpcoming" })));
             Button sort = null!, filter = null!;
             var now = Sorts.FirstOrDefault(s => s.Id == asked.Str("sort"), Sorts[0]);
@@ -468,6 +472,12 @@ public sealed class Parts(MainWindow ui)
             c.Click += (_, _) => Set(k, c.IsChecked == true);
             all.Children.Add(Line(title, about, c));
         }
+        all.Children.Add(Leads("Sort downloads", "What's waiting, and what was sorted by itself", "tvSort"));
+        all.Children.Add(Leads("Channels", "A few shows that play non-stop, in random order", "tvChannels"));
+        all.Children.Add(Key(a));
+        all.Children.Add(Text("Watching", 14, FontWeights.Bold, Dim).At(0, 16, 0, 8));
+        all.Children.Add(Leads("Profiles", "Names, pictures, kids and PINs", "tvProfiles"));
+        all.Children.Add(Leads("Your year", "How long you watched, month by month, and what you watched most", "tvTime"));
         return all;
     }
 }

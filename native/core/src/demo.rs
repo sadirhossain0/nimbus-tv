@@ -204,3 +204,15 @@ fn library() -> Vec<Made> {
 pub fn client(signed_in: bool, cache: &Path) -> Client {
     made(App::Tv, signed_in, cache, library())
 }
+/// A year of evenings, so that "Your year" has something to show.
+pub fn year(titles: &[crate::library::Title], mut log: crate::lists::WatchLog) -> crate::lists::WatchLog {
+    let (day, now) = (86_400_000, now());
+    for back in (0..300).filter(|d| d % 3 == 0 || d % 7 < 2) {
+        let Some(t) = titles.get((back * 7 % 11) as usize % titles.len().max(1)) else { break };
+        for (i, v) in t.videos.iter().take(1 + (back % 3) as usize).enumerate() {
+            let at = now - back * day + i as i64 * 1_500_000;
+            log.add(crate::lists::Watched { id: &crate::lists::key(t), name: &t.name, kind: t.kind, ep: &crate::lists::hash(&v.id), secs: 1500 + (back * 37 % 60) * 60, at });
+        }
+    }
+    log
+}

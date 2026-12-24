@@ -143,7 +143,8 @@ fn an_evening() {
     assert_eq!(ask(json!({ "call": "tvPlaying", "key": key }))["from"], 185.5);
     assert_eq!(row(&home(""), "continue")["cards"][0]["name"], "Night Shift");
     ask(json!({ "call": "tvWatched", "id": shift["id"], "key": key, "seconds": 90 }));
-    assert!(!list(&ask(json!({ "call": "tvTime" }))["years"]).is_empty());
+    let year = ask(json!({ "call": "tvTime" }));
+    assert!(list(&year["months"]).len() == 12 && !list(&year["stats"]).is_empty() && year["name"].as_str().unwrap().starts_with("Your 20"), "{year}");
     let stored = |k: &Value| nimbus_core::ffi::client().ok().unwrap().every().into_iter().find(|f| *k == *f.key).and_then(|f| f.parts.first()?.meta.as_ref().map(|m| json!(m))).unwrap_or_default();
     until("the place in Telegram", || stored(&key)["wp"][0] == 185.5);
     ask(json!({ "call": "tvHide", "id": shift["id"], "on": true }));
@@ -191,8 +192,8 @@ fn an_evening() {
 
     // The right info, chosen by hand.
     let q = ask(json!({ "call": "tvFind", "id": shift["id"], "query": "copper" }));
-    assert_eq!(q[0]["name"], "Copper Valley");
-    ask(json!({ "call": "tvMatch", "id": shift["id"], "tmdb": q[0]["id"] }));
+    assert_eq!(q["list"][0]["name"], "Copper Valley");
+    ask(json!({ "call": "tvMatch", "id": shift["id"], "tmdb": q["list"][0]["id"] }));
     until("the other info", || title("movies", "Night Shift")["rating"] == "7.0");
     ask(json!({ "call": "tvMatch", "id": shift["id"], "tmdb": null }));
     assert_eq!(title("movies", "Night Shift")["findInfo"], "Find info");
@@ -208,6 +209,12 @@ fn an_evening() {
     let a = ask(json!({ "call": "tvChannelNext", "id": ch["id"] }));
     let b = ask(json!({ "call": "tvChannelNext", "id": ch["id"], "after": a["key"] }));
     assert_ne!(a["key"], b["key"]);
+    let on = ask(json!({ "call": "tvPlaying", "id": b["id"], "key": b["key"], "channel": ch["id"] }));
+    assert_eq!(on["channel"], "Rainy days");
+    assert_eq!(on["from"], Value::Null);
+    ask(json!({ "call": "tvPosition", "key": b["key"], "at": 77.0, "of": 480.0, "done": true }));
+    assert_ne!(ask(json!({ "call": "tvPlaying", "key": b["key"] }))["from"], 77.0, "a channel leaves the place alone");
+    assert!(on["next"]["play"].is_string() && on["next"]["play"] != b["key"], "{on}");
     assert_eq!(names(&row(&home(""), "channels")["cards"]), ["Rainy days"]);
     assert!(list(&ask(json!({ "call": "tvChannelDelete", "id": ch["id"] }))["channels"]).is_empty());
 
@@ -260,6 +267,8 @@ fn an_evening() {
     assert_eq!(its(), 0, "{:?}", files(&at));
 
     // Sorting downloads, and taking it back.
+    assert_eq!(no(json!({ "call": "tvPin", "id": "maya0001", "pin": "1111" })), "That PIN isn't right.");
+    ask(json!({ "call": "tvPin", "id": "maya0001", "pin": "1234" }));
     ask(json!({ "call": "tvSortNow" }));
     until("a guess", || list(&ask(json!({ "call": "tvSort" }))["groups"]).len() == 2);
     let page = ask(json!({ "call": "tvSort" }));
