@@ -217,7 +217,7 @@ impl Ui {
             let first = page.fresh.replace(false);
             let kind = text(&call, "call");
             if ui.pages.borrow().last().is_some_and(|p| Rc::ptr_eq(p, &page)) {
-                let name = a["name"].as_str().unwrap_or(match kind.as_str() { "tvHome" => "Home", "tvSearch" => "Search", "tvSettings" => "Settings", "tvCollections" => "Collections", "tvUpcoming" => "New & coming up", "tvSort" => "Sort downloads", "tvChannels" => "Channels", "tvProfiles" => "Profiles", _ => "Nimbus TV" });
+                let name = a["name"].as_str().unwrap_or(match kind.as_str() { "tvHome" => "Home", "tvSearch" => "Search", "tvSettings" => "Settings", "tvCollections" => "Collections", "tvUpcoming" => "New & coming up", "tvSort" => "Sort downloads", "tvAddPage" => "Add movies & shows", "tvChannels" => "Channels", "tvProfiles" => "Profiles", _ => "Nimbus TV" });
                 ui.window.set_title(Some(name));
             }
             if page.grid.is_some() { ui.grid(&page, &kind, &a) } else {
@@ -262,11 +262,17 @@ impl Ui {
                 while let Some(c) = b.first_child() { b.remove(&c) }
                 let filtered = a["filters"].as_i64().unwrap_or(0) > 0;
                 b.append(&if filtered { nothing("filter", "Nothing fits these filters", "Take one off to see more.") } else { nothing(match page.call.borrow()["cat"].as_str() { Some("movies") => "movies", Some("series") => "shows", Some("anime") => "anime", _ => "list" }, a["empty"]["title"].as_str().unwrap_or("Nothing here"), a["empty"]["text"].as_str().unwrap_or_default()) });
+                if let (Some(name), Some(x), false) = (a["empty"]["add"].as_str(), b.last_child().and_downcast::<gtk::Box>(), filtered) { self.adds(name, &x) }
             }
         }
         stack.set_visible_child_name(if empty { "empty" } else { "grid" });
     }
 
+    fn adds(self: &Rc<Self>, name: &str, to: &gtk::Box) {
+        let b = gtk::Button::builder().label(name).css_classes(["play"]).halign(gtk::Align::Center).margin_top(12).build();
+        self.pressed(&b, |ui| ui.open(json!({ "call": "tvAddPage" })));
+        to.append(&b);
+    }
     /// One part of a page.
     fn part(self: &Rc<Self>, id: &str, a: &Value) -> gtk::Widget {
         match id.split(' ').next().unwrap_or_default() {
@@ -278,7 +284,13 @@ impl Ui {
                 if let Some(x) = w.downcast_ref::<gtk::Box>() { x.append(&b) }
                 w
             }
-            "nothing" => nothing(a["icon"].as_str().unwrap_or("info"), &text(a, "title"), &text(a, "text")),
+            "nothing" => {
+                let w = nothing(a["icon"].as_str().unwrap_or("info"), &text(a, "title"), &text(a, "text"));
+                if let (Some(name), Some(x)) = (a["add"].as_str(), w.downcast_ref::<gtk::Box>()) {
+                    self.adds(name, x);
+                }
+                w
+            }
             "hero" => self.hero(a),
             "note" => {
                 let b = worded("sort", &text(a, "text"), "note");
@@ -428,6 +440,11 @@ impl Ui {
         top.append(&name);
         if let Some(c) = a["count"].as_str() { let l = words(c, "dim"); l.set_valign(gtk::Align::Center); top.append(&l) }
         let call = &a["call"];
+        if call["call"] == "tvBrowse" && call["cat"] != "unsorted" && a["all"].as_i64().unwrap_or(0) > 0 && !self.kid.get() {
+            let b = gtk::Button::builder().label("Add").tooltip_text("Add movies & shows").css_classes(["chip"]).valign(gtk::Align::Center).build();
+            self.pressed(&b, |ui| ui.open(json!({ "call": "tvAddPage" })));
+            top.append(&b);
+        }
         if call["call"] == "tvBrowse" && a["all"].as_i64().unwrap_or(0) > 0 {
             for (has, words, to) in [("collections", "Collections", json!({ "call": "tvCollections" })), ("upcoming", "New & coming up", json!({ "call": "tvUpcoming" })), ("channels", "Channels", json!({ "call": "tvChannels" }))] {
                 if a[has] == true {
@@ -681,7 +698,7 @@ impl Ui {
 
     /// A line in Settings that opens a page.
     fn leads(self: &Rc<Self>, title: &str, about: &str, to: &'static str) -> adw::ActionRow {
-        let r = adw::ActionRow::builder().title(title).subtitle(about).activatable(true).build();
+        let r = adw::ActionRow::builder().title(glib::markup_escape_text(title)).subtitle(about).activatable(true).build();
         r.add_suffix(&image("into", 18));
         let me = Rc::downgrade(self);
         r.connect_activated(move |_| if let Some(ui) = me.upgrade() { ui.open(json!({ "call": to })) });
@@ -704,7 +721,7 @@ impl Ui {
             r.connect_active_notify(move |r| if let Some(ui) = me.upgrade() { ui.act(json!({ "call": "tvSettings", "set": { k: r.is_active() } }), |_| ()) });
             lib.add(&r);
         }
-        for (title, about, to) in [("Sort downloads", "What's waiting, and what was sorted by itself", "tvSort"), ("Channels", "A few shows that play non-stop, in random order", "tvChannels")] { lib.add(&self.leads(title, about, to)) }
+        for (title, about, to) in [("Add movies & shows", "Videos from this computer, with their subtitles", "tvAddPage"), ("Sort downloads", "What's waiting, and what was sorted by itself", "tvSort"), ("Channels", "A few shows that play non-stop, in random order", "tvChannels")] { lib.add(&self.leads(title, about, to)) }
         all.append(&lib);
         let you = adw::PreferencesGroup::builder().title("Watching").build();
         for (title, about, to) in [("Profiles", "Names, pictures, kids and PINs", "tvProfiles"), ("Your year", "How long you watched, month by month, and what you watched most", "tvTime")] { you.add(&self.leads(title, about, to)) }
@@ -754,7 +771,7 @@ fn parts(kind: &str, a: &Value) -> Vec<(String, Value)> {
             match a["state"].as_str() {
                 Some("loading") => return vec![("wait".into(), Value::Null)],
                 Some("failed") => return vec![("failed".into(), a["trouble"].clone())],
-                Some("empty") => return vec![("nothing".into(), json!({ "icon": "movies", "title": "Your library is empty", "text": "Movies and shows you add to Nimbus TV on any of your devices show up here." }))],
+                Some("empty") => return vec![("nothing".into(), json!({ "icon": "movies", "title": "Your library is empty", "text": "Movies and shows you add to Nimbus TV on any of your devices show up here.", "add": if a["kid"] == true { Value::Null } else { "Add movies & shows".into() } }))],
                 _ => {}
             }
             if a["hero"].is_object() { out.push(("hero".into(), a["hero"].clone())) }

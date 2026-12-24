@@ -3,6 +3,7 @@ import SwiftUI
 // Sorting downloads, channels, your year, the right info for a title, and who the profiles are.
 
 private let side: CGFloat = 48
+private let icons = ["movies": "film", "series": "tv", "anime": "star"]
 private let ground = Color.white.opacity(0.06)
 private func joined(_ all: String...) -> String { all.filter { !$0.isEmpty }.joined(separator: " · ") }
 
@@ -10,6 +11,7 @@ private func joined(_ all: String...) -> String { all.filter { !$0.isEmpty }.joi
     let model: Model, page: Page, a: Told
     var body: some View {
         switch page.kind {
+        case "tvAddPage": add
         case "tvSort": sort
         case "tvChannels": channels
         case "tvTime": time
@@ -22,6 +24,41 @@ private func joined(_ all: String...) -> String { all.filter { !$0.isEmpty }.joi
     private func head(_ words: String) -> some View { Text(words).font(.system(size: 20, weight: .heavy)).padding(.horizontal, side).padding(.top, 20).padding(.bottom, 10) }
     private func told(_ words: String) -> some View { Text(words).font(.system(size: 14)).foregroundStyle(Color.dim).frame(maxWidth: 820, alignment: .leading).padding(.horizontal, side).padding(.vertical, 4) }
 
+    @ViewBuilder private var add: some View {
+        big("Add movies & shows")
+        told(a.str("about"))
+        if let d = a.sub("draft") {
+            let show = d.str("show"), movies = d.str("cat") == "movies"
+            Slab(title: movies ? "Ready to add" : show.isEmpty ? "No show name yet" : show, about: [movies ? "Check the names first: they say where each one goes." : "The show these episodes are from"]) { EmptyView() } buttons: {
+                Small(d.str("button"), main: true) { model.act("tvAddStart", [:]) }
+                if !movies { Small("Rename…") { model.show(AddedForm(model: model, i: nil, fields: [("title", "Show name", show)])) } }
+                Small("Cancel") { model.act("tvAddForget", [:]) }
+            }
+            ForEach(Array(d.list("items").enumerated()), id: \.offset) { n, i in
+                Slab(title: i.str("what"), about: [joined(i.str("file"), i.str("subs")), "→ \(i.str("where"))"]) { EmptyView() } buttons: {
+                    Small("Change…") { model.show(AddedForm(model: model, i: n, fields: movies ? [("title", "Title", i.str("title")), ("year", "Year", whole(i, "year"))] : [("season", "Season", whole(i, "season")), ("episode", "Episode", whole(i, "episode"))])) }
+                    Small("Leave Out") { model.act("tvAddLeave", ["i": n]) }
+                }
+            }
+        } else {
+            ForEach(a.list("cats"), id: \.key) { c in
+                let id = c.str("id")
+                Slab(title: c.str("name"), about: [c.str("about")]) { Image(systemName: icons[id] ?? "film").font(.system(size: 24)).frame(width: 34) } buttons: { Small("Choose Videos…", main: id == "movies") { model.pickVideos(id) } }
+            }
+        }
+        if !a.list("jobs").isEmpty {
+            HStack { Text("Adding").font(.system(size: 20, weight: .heavy)); Spacer(); if a.yes("over") { Small("Clear Finished") { model.act("tvAddClear", [:]) } } }.padding(.horizontal, side).padding(.top, 20).padding(.bottom, 10)
+            ForEach(Array(a.list("jobs").enumerated()), id: \.offset) { _, j in
+                let id = Int(j.num("id") ?? 0)
+                Slab(title: j.str("name"), about: [j.str("words"), j.str("note")]) { Image(systemName: j.yes("done") ? "checkmark.circle.fill" : j.yes("failed") ? "exclamationmark.triangle" : "arrow.up.circle").font(.system(size: 20)).frame(width: 28) } buttons: {
+                    if j.yes("again") { Small("Try Again") { model.act("tvAddAgain", ["id": id]) } }
+                    if !j.yes("done"), !j.yes("failed") { Small("Stop") { model.act("tvAddStop", ["id": id]) } }
+                }
+                if let p = j.num("part") { Far(of: p).clipShape(Capsule()).padding(.horizontal, side) }
+            }
+        }
+    }
+    private func whole(_ x: Told, _ k: String) -> String { x.num(k).map { String(Int($0)) } ?? "" }
     @ViewBuilder private var sort: some View {
         let n = Int(a.num("waiting") ?? 0), busy = a.sub("batch")?.yes("running") ?? false
         let ready = a.list("groups").filter { $0.yes("ready") }.flatMap { $0.words("keys") }
@@ -266,6 +303,24 @@ private struct Slab<P: View, B: View>: View {
                 } label: { HStack { Text(s.str("name")); Spacer(); Text(s.str("sub")).foregroundStyle(.secondary) }.contentShape(Rectangle()) }
                     .buttonStyle(.plain)
             }
+        }
+    }
+}
+/// What one of the picked videos is, or (without `i`) which show they're all from.
+@MainActor struct AddedForm: View {
+    let model: Model, i: Int?, fields: [(key: String, name: String, was: String)]
+    @State private var now: [String: String]
+    init(model: Model, i: Int?, fields: [(key: String, name: String, was: String)]) {
+        (self.model, self.i, self.fields) = (model, i, fields)
+        _now = State(initialValue: Dictionary(uniqueKeysWithValues: fields.map { ($0.key, $0.was) }))
+    }
+    var body: some View {
+        Sheet(model: model, title: i == nil ? "What's the show called?" : "What is it?", yes: "Save", save: {
+            var set: [String: Any] = [:]
+            for (k, v) in now { let v = v.trimmingCharacters(in: .whitespaces); set[k] = k == "title" ? v as Any : Int(v).map { $0 as Any } ?? NSNull() }
+            try await Engine.ask("tvAddEdit", ["i": i.map { $0 as Any } ?? NSNull(), "set": set])
+        }) {
+            ForEach(fields, id: \.key) { f in TextField(f.name, text: Binding(get: { now[f.key] ?? "" }, set: { now[f.key] = $0 })) }
         }
     }
 }

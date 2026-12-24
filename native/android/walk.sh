@@ -23,7 +23,9 @@ def look(n, on):
     return any(look(x, on) for x in n)
 look(top, False)' "$@"
 }
-see() { for _ in $(seq 20); do P=$(where "$1"); [ -n "$P" ] && return; sleep 1; done; fail "no \"$1\" on the screen"; }
+# An emulator that's still busy says its own launcher isn't responding, over whatever is open. That isn't this app: it's told to wait.
+busy() { if adb exec-out cat /sdcard/ui.xml | grep "Pixel Launcher isn" >/dev/null; then local P; P=$(where "Wait"); [ -z "$P" ] || adb shell input tap $P; fi; }
+see() { for _ in $(seq 20); do P=$(where "$1"); [ -n "$P" ] && return; busy; sleep 1; done; fail "no \"$1\" on the screen"; }
 # The remote is at this.
 on() { for _ in $(seq 10); do [ -n "$(where "$1" focused)" ] && return; sleep 1; done; fail "the remote isn't at \"$1\""; }
 tap() { see "$1"; adb shell input tap $P; sleep 1; }
@@ -82,6 +84,9 @@ else
   tap "Settings|"; see "Appearance"; shot 16-settings
   # A download is sorted, a channel made and played, the year looked at, and a profile changed.
   down "Sort downloads|"; see "Waiting for a look"; shot 17-sort 2; down "File it in Movies"; adb shell input swipe 150 200 150 500 400; see "Filed 1 of 1"; shot 18-sorted; key BACK
+  # An episode from this phone, and its pictures.
+  down "Add movies & shows|"; see "Choose videos"; shot 18b-add; adb shell am start -n "$ID/.MainActivity" --ez try true >/dev/null; see "Add 1 video"; shot 18c-picked; tap "Add 1 video"; see "Its pictures are there"; shot 18d-added
+  key BACK; tap "Shows|"; tap "Paper Lanterns"; see "The Long Way"; shot 18e-title 2; key BACK; tap "Settings|"; see "Appearance"
   down "Channels|"; tap "New channel"; tap "Fern & Frost"; tap "Moon Courier"; shot 19-new-channel; tap "Save|"; see "Fern & Frost & Moon Courier"; shot 20-channels; tap "Play|"; see "Back 10 seconds"; shot 21-on-air 3; sleep 6; key BACK; see "New channel"; key BACK
   down "Your year|"; see "Month by month"; shot 22-year 2; key BACK
   down "Profiles|"; see "Add a profile"; shot 23-profiles; tap "Edit|"; see "PIN lock"; shot 24-profile; tap "Save|"; see "Add a profile"

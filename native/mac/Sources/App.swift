@@ -27,7 +27,7 @@ struct NimbusTVApp: App {
         _model = StateObject(wrappedValue: model)
     }
     private var free: Bool { model.stage == .app && !model.film.on && model.form == nil }
-    private var kid: Bool { model.me?.yes("kid") ?? false }
+    private var kid: Bool { model.kid }
     var body: some Scene {
         Window("Nimbus TV", id: "main") {
             Main(model: model, film: model.film).frame(minWidth: 760, minHeight: 460).background(Color.night).preferredColorScheme(.dark).tint(Color(0x9D6BFF))
@@ -36,7 +36,7 @@ struct NimbusTVApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 760)
         .commands {
-            CommandGroup(replacing: .newItem) { Button("Look for New Videos") { Task { await model.refresh() } }.keyboardShortcut("r").disabled(!free) }
+            CommandGroup(replacing: .newItem) { Button("Add Movies & Shows…") { model.visit("tvAddPage") }.keyboardShortcut("o").disabled(!free || kid); Button("Look for New Videos") { Task { await model.refresh() } }.keyboardShortcut("r").disabled(!free) }
             CommandGroup(after: .pasteboard) { Divider(); Button("Find") { model.search() }.keyboardShortcut("f").disabled(!free) }
             CommandMenu("Go") {
                 Button("Back") { model.back() }.keyboardShortcut("[").disabled(!free || model.pages.count < 2)

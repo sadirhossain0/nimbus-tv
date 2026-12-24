@@ -132,6 +132,16 @@ fn soon_sub(x: &info::Aired) -> String {
     format!("{} · {}", air_label(&x.air), x.when)
 }
 
+/// How the sheets with small pictures are cut up; none when that isn't known.
+fn tile(v: &Video) -> Value {
+    let Some(a) = v.art.trick.first().and_then(|f| crate::library::asset(f)) else { return Value::Null };
+    let n = |k: &str| a.get(k).and_then(Value::as_f64).filter(|n| *n > 0.0);
+    match (n("tw"), n("th"), n("cols"), n("rows"), n("iv"), n("n")) {
+        (Some(w), Some(h), Some(c), Some(r), Some(every), Some(all)) => json!({ "wide": w, "high": h, "cols": c, "rows": r, "every": every, "n": all }),
+        _ => Value::Null,
+    }
+}
+
 impl Tv {
     fn page(&self, f: impl FnOnce(Lib) -> Value) -> Res<Value> {
         let titles = self.titles()?;
@@ -573,7 +583,7 @@ impl Tv {
         Ok(json!({
             "channel": on, "id": t.id, "key": v.file.key, "name": t.name, "line": line(v), "show": t.kind == Kind::Show, "from": at.or(from), "dozed": dozed, "like": like, "speaks": self.languages(&t.id, &subs), "length": v.runtime(), "pictures": pictures(t, None, i, true), "poster": poster(i, "w500"),
             "subtitles": subs.iter().map(|s| json!({ "key": s.key, "language": s.label })).collect::<Vec<_>>(),
-            "sheets": v.art.trick.iter().map(|f| &f.key).collect::<Vec<_>>(),
+            "sheets": v.art.trick.iter().map(|f| &f.key).collect::<Vec<_>>(), "tile": tile(v),
             "next": if on.is_some() { json!(random_one.map(|(t, n)| { let mut c = lib.plays(t, n, format!("{}{}", if n.episode.is_some() { format!("{} · ", n.label()) } else { String::new() }, n.name)); c["name"] = json!(t.name); c["progress"] = Value::Null; c })) }
                 else { json!(after.map(|n| { let mut c = lib.plays(t, n, line(n)); c["name"] = json!(t.name); c })) },
             "versions": if main.versions.is_empty() { Value::Null } else { json!(main.copies().map(|c| json!({ "key": c.file.key, "label": quality(&c.file).label, "size": size(c.file.size) })).collect::<Vec<_>>()) },

@@ -41,7 +41,7 @@ for _ in $(seq 37); do xdotool key Right; sleep 0.2; done; shot 29-next 2; sleep
 elif [ $PART = 4 ]; then
 # With only the keyboard: a download is sorted, a channel made and played, a profile changed, and the year looked at.
 key Down Return; at "Sort downloads"; sleep 2; shot 40-sort; key Down Down Left Return; shot 41-sorted 3
-key ctrl+comma; at "Settings"; sleep 1; key Down Down Down Down Return; at "Channels"; sleep 1; key Return; sleep 1; key Tab Tab space; key Down space; shot 42-new-channel; key Down Down Down Down Down Return; shot 43-channels 2
+key ctrl+comma; at "Settings"; sleep 1; key Down Down Down Down Down Return; at "Channels"; sleep 1; key Return; sleep 1; key Tab Tab space; key Down space; shot 42-new-channel; key Down Down Down Down Down Return; shot 43-channels 2
 key Up Return; at "F(ern|ox)"; shot 44-on-air 5; key Escape; at "Channels"; key Escape; at "Settings"; sleep 1; key Down Return; at "Profiles"; sleep 1; shot 45-profiles; key Return; shot 46-profile; key Escape; key Escape; at "Settings"
 sleep 1; key Down Return; at "Your 2"; shot 47-year 2
 # The other looks of Home.
@@ -53,7 +53,12 @@ else
 key ctrl+3; at "TV Series"; key Return; at "Harbor Lights"; shot 30-show 3
 xdotool mousemove 640 600; for _ in 1 2 3; do xdotool click 5; done; shot 31-episodes; click 400 640 3; shot 32-marked
 for _ in $(seq 20); do xdotool click 5; done; shot 33-cast; key Escape; at "TV Series"
-click 1127 35; click 1040 86; sleep 1; shot 34-who; key Right Right Return; shot 35-kids 3; key ctrl+2; at "Movies"; shot 36-kids-movies 2
+# An episode from this computer, when there's something to make its pictures with.
+if [ -n "${NIMBUSTV_PICK:-}" ]; then
+  key ctrl+comma; at "Settings"; sleep 1; key Down Down Down Return; at "Add movies"; sleep 1; shot 33b-add; key Down Return; sleep 1; shot 33c-picked; key Return; sleep 2; shot 33d-adding 0
+  sleep 12; key ctrl+3; at "TV Series"; sleep 1; key Return; at "Paper Lanterns"; shot 33e-added 2
+fi
+key ctrl+3; at "TV Series"; click 1127 35; click 1040 86; sleep 1; shot 34-who; key Right Right Return; shot 35-kids 3; key ctrl+2; at "Movies"; shot 36-kids-movies 2
 fi
 if grep -iE "panicked|critical" "$OUT/log-$PART.txt"; then fail "it complained"; fi
 echo "part $PART done"

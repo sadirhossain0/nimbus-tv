@@ -138,11 +138,13 @@ private struct Contents: View {
         }
     }
 
+    private func adds(_ words: String) -> some View { Worded("plus", words) { model.open(["call": "tvAddPage"]) }.frame(maxWidth: .infinity) }
     @ViewBuilder private var home: some View {
         switch a.str("state") {
         case "loading": ProgressView().frame(maxWidth: .infinity).padding(.top, 260)
         case "failed": Failed(model: model, why: a.sub("trouble")?.str("text") ?? "")
         case "empty": Nothing("film", "Your library is empty", "Movies and shows you add to Nimbus TV on any of your devices show up here.")
+            if !a.yes("kid") { adds("Add Movies & Shows…") }
         default:
             if let h = a.sub("hero") { Hero(model: model, h: h, size: size) }
             if a.list("pills").count > 1 { Flow { ForEach(a.list("pills"), id: \.key) { p in Chip(p.str("name"), on: a.str("pill") == p.str("id")) { model.again("pill", p.str("id")) } } }.padding(.horizontal, side).padding(.top, 14) }
@@ -170,7 +172,7 @@ private struct Contents: View {
         if all.isEmpty {
             let icons: [String: String] = ["movies": "film", "series": "tv", "anime": "star"]
             if (a.num("filters") ?? 0) > 0 { Nothing("line.3.horizontal.decrease.circle", "Nothing fits these filters", "Take one off to see more.") }
-            else { Nothing(icons[page.call.str("cat")] ?? "list.bullet", a.sub("empty")?.str("title") ?? "Nothing here", a.sub("empty")?.str("text") ?? "") }
+            else { Nothing(icons[page.call.str("cat")] ?? "list.bullet", a.sub("empty")?.str("title") ?? "Nothing here", a.sub("empty")?.str("text") ?? ""); if let w = a.sub("empty")?.str("add"), !w.isEmpty { adds(w) } }
         }
         LazyVGrid(columns: columns, alignment: .leading, spacing: 20) { ForEach(Array(all.enumerated()), id: \.element.key) { Card(model: model, c: $0.element, wide: wide) } }.padding(.horizontal, side).padding(.top, 10)
     }
@@ -341,6 +343,7 @@ private struct ListHead: View {
             Spacer()
             Text(a.str("count")).font(.system(size: 13)).foregroundStyle(Color.dim).padding(.trailing, 6)
             if page.kind == "tvBrowse", (a.num("all") ?? 0) > 0 {
+                if page.call.str("cat") != "unsorted", !model.kid { Chip("Add") { model.open(["call": "tvAddPage"]) } }
                 if a.yes("collections") { Chip("Collections") { model.open(["call": "tvCollections"]) } }
                 if ["series", "anime"].contains(page.call.str("cat")) { Chip("Channels") { model.open(["call": "tvChannels"]) } }
                 if a.yes("upcoming") { Chip("New & coming up") { model.open(["call": "tvUpcoming"]) } }

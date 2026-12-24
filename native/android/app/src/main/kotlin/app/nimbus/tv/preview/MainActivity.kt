@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); if (i.getBooleanExtra("try", false)) model.tryAdding() }
     /** Going home during a film leaves it in a corner. On a TV it stops, as people expect there. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()

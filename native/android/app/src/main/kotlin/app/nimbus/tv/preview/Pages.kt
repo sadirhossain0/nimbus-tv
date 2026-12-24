@@ -73,7 +73,7 @@ fun PageView(m: Model, p: Page, scrolled: (Boolean) -> Unit) {
                         val cards = a.all("cards")
                         if (cards.isEmpty()) item(span = all) {
                             if ((a.num("filters") ?: 0.0) > 0) Nothing("filter", "Nothing fits these filters", "Take one off to see more.")
-                            else Nothing(when (p.call.str("cat")) { "movies" -> "movies"; "series" -> "shows"; "anime" -> "anime"; else -> "list" }, a.obj("empty").str("title").ifEmpty { "Nothing here" }, a.obj("empty").str("text"))
+                            else Column { Nothing(when (p.call.str("cat")) { "movies" -> "movies"; "series" -> "shows"; "anime" -> "anime"; else -> "list" }, a.obj("empty").str("title").ifEmpty { "Nothing here" }, a.obj("empty").str("text")); a.obj("empty").str("add").let { w -> if (w != "") Adds(m, w) } }
                         }
                         itemsIndexed(cards, { n, c -> c.str("id").ifEmpty { "$n" } + n }) { n, c -> Card(m, c, "card $n", s.card, modifier = Modifier.fillMaxWidth()) }
                     }
@@ -92,6 +92,8 @@ fun PageView(m: Model, p: Page, scrolled: (Boolean) -> Unit) {
 
 @Composable
 private fun Wait() = Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+@Composable
+private fun Adds(m: Model, words: String) = Box(Modifier.fillMaxWidth(), Alignment.Center) { Worded("play", "add", words) { m.open(want("tvAddPage")) } }
 @Composable
 internal fun Nothing(icon: String, title: String, about: String) = Column(Modifier.fillMaxWidth().padding(24.dp, 90.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
     Icon(painterResource(icon(icon)), null, Modifier.size(56.dp), Dim)
@@ -118,7 +120,7 @@ private fun LazyListScope.parts(m: Model, p: Page, a: JSONObject, plain: BringIn
         "tvHome" -> when (a.str("state")) {
             "loading" -> item { Box(Modifier.fillMaxWidth().height(420.dp), Alignment.Center) { CircularProgressIndicator() } }
             "failed" -> item { Failed(m, a.obj("trouble").str("text")) }
-            "empty" -> item { Nothing("movies", "Your library is empty", "Movies and shows you add to Nimbus TV on any of your devices show up here.") }
+            "empty" -> item { Column { Nothing("movies", "Your library is empty", "Movies and shows you add to Nimbus TV on any of your devices show up here."); if (!a.yes("kid")) Adds(m, "Add movies & shows") } }
             else -> {
                 a.obj("hero")?.let { h -> item("hero") { Hero(m, h) } }
                 val pills = a.all("pills")
@@ -368,6 +370,7 @@ private fun Head(m: Model, p: Page, a: JSONObject) = Column(Modifier.padding(top
             DropdownMenu(sorting, { sorting = false }) { sorts.forEach { (id, w) -> DropdownMenuItem({ Text(w) }, { sorting = false; m.again("sort" to id) }, trailingIcon = if (id == now.first) ({ Icon(painterResource(R.drawable.ic_done), "Chosen", Modifier.size(18.dp)) }) else null) } }
         }
         Chip("filters", if (count > 0) "Filters ($count)" else "Filters", count > 0) { filtering = true }
+        if (p.call.str("cat") != "unsorted" && !m.kid) Chip("add", "Add") { m.open(want("tvAddPage")) }
         if (a.yes("collections")) Chip("collections", "Collections") { m.open(want("tvCollections")) }
         if (p.call.str("cat") in listOf("series", "anime")) Chip("channels", "Channels") { m.open(want("tvChannels")) }
         if (a.yes("upcoming")) Chip("upcoming", "New & coming up") { m.open(want("tvUpcoming")) }
@@ -433,6 +436,7 @@ private fun Settings(m: Model, a: JSONObject) = Column(Modifier.padding(LocalSiz
         line(k, title, about, { set(k, !a.yes(k)) }) { Switch(a.yes(k), null) }
     }
     @Composable fun leads(to: String, title: String, about: String) = line(to, title, about, { m.open(want(to)) }) { Icon(painterResource(R.drawable.ic_into), null, Modifier.size(20.dp), Dim) }
+    leads("tvAddPage", "Add movies & shows", "Videos from this device, with their subtitles")
     leads("tvSort", "Sort downloads", "What's waiting, and what was sorted by itself")
     leads("tvChannels", "Channels", "A few shows that play non-stop, in random order")
     val key = when {

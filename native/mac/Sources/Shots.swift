@@ -139,6 +139,24 @@ enum Shots {
         await shot("44-on-air", after: 1.5)
         model.film.close()
         await until("the channel doesn't close") { !model.film.on }
+        // An episode from this Mac: a copy of a made-up one, named the way they are.
+        if let key = Told(try? await Engine.ask("tvTitle", ["id": "series:s:northbound"]))?.list("episodes").first?.str("key"), let from = Told(try? await Engine.ask("stream", ["key": key]))?.str("url"), let at = URL(string: from), let data = try? await URLSession.shared.data(from: at).0 {
+            let pick = FileManager.default.temporaryDirectory.appendingPathComponent("Paper.Lanterns.S01E01.The.Long.Way.mp4")
+            try? data.write(to: pick)
+            model.visit("tvAddPage")
+            await until("there's no page for adding") { model.here?.answer?.list("cats").isEmpty == false }
+            await shot("45b-add")
+            model.picked("series", [pick])
+            await until("what was picked isn't there") { model.here?.answer?.sub("draft") != nil }
+            await shot("45c-picked")
+            model.act("tvAddStart", [:])
+            await until("no previews are made", 600) { (model.here?.answer?.list("jobs").first?.num("part") ?? 0) > 0.3 }
+            await shot("45d-adding")
+            await until("it isn't added", 900) { model.here?.answer?.list("jobs").first?.yes("done") == true }
+            model.section(["call": "tvBrowse", "cat": "series"])
+            await at("TV Series")
+            if let new = model.here?.answer?.list("cards").first(where: { $0.str("name") == "Paper Lanterns" }) { model.open(["call": "tvTitle", "id": new.str("id")]); await at("Paper Lanterns"); await shot("45e-added", after: 1.5) } else { need(false, "Paper Lanterns isn't among the shows") }
+        } else { need(false, "there's no film to add") }
         // The intro is skipped, the next one is on offer and starts by itself, and the sleep timer stops it.
         let trip = Told(try? await Engine.ask("tvTitle", ["id": "series:s:northbound"]))?.list("episodes").first?.str("key") ?? ""
         model.film.open("series:s:northbound", trip, start: true)

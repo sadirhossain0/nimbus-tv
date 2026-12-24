@@ -83,6 +83,8 @@ class Model(private val app: Application) : AndroidViewModel(app) {
             if (stage == Stage.Loading) signIn()
         }
         viewModelScope.launch(Dispatchers.IO) { listen() }
+        // Pictures for videos that came without, one after another, while nothing plays. The made-up ones have theirs.
+        if (!demo) later { while (true) { delay(5000); if (stage == Stage.App && !film.on) runCatching { while (makeLooks(app) { film.on }) delay(2000) } } }
         later { while (true) { delay(5 * 60_000); if (stage == Stage.App) refresh() } }
     }
     private suspend fun begin(saved: String?): Boolean = guarded {
@@ -230,6 +232,30 @@ class Model(private val app: Application) : AndroidViewModel(app) {
                 if (e.signedOut) guarded { throw e } else { p.trouble = e.message; p.words = "" }
             }
         }
+    }
+    /** It goes on while another app is in front. */
+    fun adds(call: String, vararg fields: Pair<String, Any?>) = later { if (did(call, *fields)) runCatching { app.startForegroundService(android.content.Intent(app, Adding::class.java)) } }
+    /** For trying it with the made-up account: an episode from this device, which is a copy of a made-up one. */
+    fun tryAdding() = later {
+        if (!demo) return@later
+        guarded {
+            val key = (Engine.ask("tvTitle", "id" to "series:s:northbound") as JSONObject).all("episodes").first().str("key")
+            val from = (Engine.ask("stream", "key" to key) as JSONObject).str("url")
+            val to = File(app.cacheDir, "Paper.Lanterns.S01E01.The.Long.Way.mp4")
+            withContext(Dispatchers.IO) { java.net.URL(from).openStream().use { i -> to.outputStream().use { i.copyTo(it) } } }
+            picked("series", listOf(android.net.Uri.fromFile(to))).join()
+            // Once it's added, its pictures.
+            while ((Engine.ask("tvAddPage") as JSONObject).all("jobs").none { it.yes("done") }) delay(500)
+            makeLooks(app) { film.on }
+            said = "Its pictures are there"
+        }
+    }
+    val kid get() = me.yes("kid")
+    fun picked(cat: String, files: List<android.net.Uri>) = later {
+        said = "Looking at them…"
+        val all = withContext(Dispatchers.IO) { opened(app, files) }
+        guarded { Engine.ask("tvAddPick", "cat" to cat, "files" to all) }
+        redraw()
     }
     fun open(call: JSONObject) {
         Page(call).let { pages.add(it); fill(it) }

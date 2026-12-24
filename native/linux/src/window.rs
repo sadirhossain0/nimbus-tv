@@ -28,7 +28,7 @@ pub struct Ui {
     /// Where things came from, in the sidebar.
     from: gtk::Box,
     sources: RefCell<Value>,
-    kid: Cell<bool>,
+    pub kid: Cell<bool>,
     beside: Cell<bool>,
     narrow: Cell<bool>,
     me: gtk::MenuButton,

@@ -19,6 +19,19 @@ public sealed partial class Parts
         void Add(string id, JsonNode? data) => all.Add(new(id, data));
         switch (kind)
         {
+            case "tvAddPage":
+                Add("big", "Add movies & shows");
+                Add("words", Of(a, "about"));
+                if (Of(a, "draft") is JsonObject d)
+                {
+                    Add("add-top", new JsonObject { ["show"] = d["show"].Copy(), ["button"] = d["button"].Copy() });
+                    foreach (var i in d.All("items")) Add($"add-item {i["i"]}", new JsonObject { ["item"] = i.Copy(), ["cat"] = d["cat"].Copy() });
+                }
+                else foreach (var c in a.All("cats")) Add($"add-cat {c.Str("id")}", c);
+                if (!a.All("jobs").Any()) break;
+                Add("add-jobs", Of(a, "over"));
+                foreach (var j in a.All("jobs")) Add($"add-job {j["id"]}", j);
+                break;
             case "tvSort":
                 Add("big", "Sort downloads");
                 Add("sort-auto", Of(a, "auto"));
@@ -104,6 +117,26 @@ public sealed partial class Parts
                 foreach (var s in a.All("stats")) stats.Children.Add(new Border { Background = Solid("#12FFFFFF"), CornerRadius = new(16), Padding = new(18, 14, 18, 16), Margin = new(0, 0, 14, 14), Width = 250, Child = Column(Text(s.Str("label"), 13, color: Dim), Text(s.Str("value"), 26, FontWeights.ExtraBold, lines: 2), Text(s.Str("sub"), 13, color: Dim, lines: 2)) });
                 return stats;
             case "months": return Months(a.All("months"));
+            case "add-cat":
+                var cat = a.Str("id");
+                return Box(Tinted(Icon(cat == "series" ? "shows" : cat, 26), Brushes.White), a.Str("name"), [a.Str("about")], Small("Choose videos…", cat == "movies", () => PickVideos(cat)).Named(p.Id));
+            case "add-top":
+                var show = a.Str("show");
+                List<Button> tops = [Small(a.Str("button"), true, () => ui.Act("tvAddStart", new { })).Named("add start"), Small("Cancel", false, () => ui.Act("tvAddForget", new { })).Named("add cancel")];
+                if (Of(a, "show") == null) return Box(null, "Ready to add", ["Check the names first: they say where each one goes."], [.. tops]);
+                tops.Insert(1, Small("Rename…", false, () => EditAdded(null, [("title", "Show name", show)])).Named("add rename"));
+                return Box(null, show == "" ? "No show name yet" : show, ["The show these episodes are from"], [.. tops]);
+            case "add-item":
+                var it = Of(a, "item")!;
+                string N(string k) => it.Num(k)?.ToString() ?? "";
+                (string, string, string)[] fields = a.Str("cat") == "movies" ? [("title", "Title", it.Str("title")), ("year", "Year", N("year"))] : [("season", "Season", N("season")), ("episode", "Episode", N("episode"))];
+                return Box(null, it.Str("what"), [Joined(it.Str("file"), it.Str("subs")), $"→ {it.Str("where")}"], Small("Change…", false, () => EditAdded(it["i"], fields)).Named(p.Id), Small("Leave out", false, () => ui.Act("tvAddLeave", new { i = it["i"] })).Named($"leave {p.Id}"));
+            case "add-jobs":
+                var over = new DockPanel { Margin = new(48, 18, 48, 6) };
+                if ((bool?)a == true) { var b = Small("Clear finished", false, () => ui.Act("tvAddClear", new { })).Named("add clear"); DockPanel.SetDock(b, Dock.Right); over.Children.Add(b); }
+                over.Children.Add(Text("Adding", 20, FontWeights.ExtraBold));
+                return over;
+            case "add-job": return Added(p.Id, a!);
             case "find":
                 var poster = new Border { Width = 72, Height = 108, CornerRadius = new(8) };
                 Pictures.Put(poster, a.Str("poster") is { Length: > 0 } at ? new JsonArray(at) : null, a.Str("name"), 72);
@@ -201,6 +234,49 @@ public sealed partial class Parts
         var list = new ListBox { MaxHeight = 380, MinWidth = 340, Margin = new(0, 12, 0, 0), ItemsSource = seasons.Select(s => Joined(s.Str("name"), s.Str("sub"))).ToList(), SelectedIndex = 0 };
         AutomationProperties.SetName(list, "Seasons");
         ui.Form(g.Str("part") is { Length: > 0 } p ? $"Which season is “{p}”?" : "Which season?", "", list, "File", async () => list.SelectedIndex < 0 || await ui.Did("tvSortFile", new { keys = g["keys"], cat, season = seasons[list.SelectedIndex]["n"] }));
+    }
+
+    // ---- adding videos -------------------------------------------------------------------------------
+
+    private Border Added(string id, JsonNode a)
+    {
+        List<Button> acts = [];
+        void Add(string words, string call) => acts.Add(Small(words, false, () => ui.Act(call, new { id = a["id"] })).Named($"{call} {id}"));
+        if (a.Is("again")) Add("Try again", "tvAddAgain");
+        if (!a.Is("done") && !a.Is("failed")) Add("Stop", "tvAddStop");
+        var x = Box(Icon(a.Is("done") ? "done" : a.Is("failed") ? "info" : "listadd", 20), a.Str("name"), [a.Str("words"), a.Str("note")], [.. acts]);
+        if (a.Num("part") is not double far) return x;
+        var inside = x.Child;
+        x.Child = null;
+        x.Child = Column(inside, new Border { CornerRadius = new(2), ClipToBounds = true, Margin = new(0, 10, 0, 2), Child = Far(far) });
+        return x;
+    }
+    private void PickVideos(string cat)
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose videos", Multiselect = true, Filter = "Videos and subtitles|*.mkv;*.mp4;*.m4v;*.webm;*.mov;*.avi;*.wmv;*.flv;*.ts;*.m2ts;*.mpg;*.mpeg;*.3gp;*.srt;*.vtt;*.ass;*.ssa|All files|*.*" };
+        if (d.ShowDialog(ui) == true) Picked(cat, d.FileNames);
+    }
+    public void Picked(string cat, string[] paths) => ui.Act("tvAddPick", new { cat, files = paths.Select(p => new { name = System.IO.Path.GetFileName(p), path = p }).ToList() });
+    /// <param name="i">Which video, or null for the show.</param>
+    /// <param name="fields">Their names, what they're called, and what they are.</param>
+    private void EditAdded(JsonNode? i, (string Key, string Name, string Was)[] fields)
+    {
+        var all = new StackPanel { MinWidth = 340 };
+        List<(string Key, TextBox Box)> boxes = [];
+        foreach (var (key, name, was) in fields)
+        {
+            var b = new TextBox { Text = was, Margin = new(0, 4, 0, 12) };
+            AutomationProperties.SetName(b, name);
+            all.Children.Add(Text(name, 13, color: Dim));
+            all.Children.Add(b);
+            boxes.Add((key, b));
+        }
+        ui.Form(i == null ? "What's the show called?" : "What is it?", "", all, "Save", () =>
+        {
+            var set = new JsonObject();
+            foreach (var (key, b) in boxes) set[key] = key == "title" ? b.Text.Trim() : long.TryParse(b.Text.Trim(), out var n) ? n : null;
+            return ui.Did("tvAddEdit", new JsonObject { ["i"] = i.Copy(), ["set"] = set });
+        });
     }
 
     // ---- channels ------------------------------------------------------------------------------------

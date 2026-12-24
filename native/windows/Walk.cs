@@ -239,6 +239,24 @@ public partial class MainWindow
             await On("Settings");
             Down(1e6);
             await Shot("57-more-settings");
+            // An episode from this computer: a copy of a made-up one, named the way they are.
+            var pick = Path.Combine(Path.GetTempPath(), "Paper.Lanterns.S01E01.The.Long.Way.mp4");
+            var from = await Engine.Ask("stream", new { key = (await Engine.Ask("tvTitle", new { id = "series:s:northbound" })).All("episodes").First().Str("key") });
+            using (var web = new System.Net.Http.HttpClient()) await File.WriteAllBytesAsync(pick, await web.GetByteArrayAsync(from.Str("url")));
+            Open(new() { ["call"] = "tvAddPage" });
+            await Until(() => Here is { Kind: "tvAddPage", HasSomething: true }, "there's no page for adding");
+            await Shot("58-add");
+            new Parts(this).Picked("series", [pick]);
+            await Until(() => Here!.Shown.Any(p => p.Kind == "add-item"), "what was picked isn't there");
+            await Shot("58b-picked");
+            await Press("Add 1 video");
+            await Until(() => Here!.Shown.Any(p => p.Kind == "add-job" && p.Data.Num("part") > 0.3), "no previews are made", 600);
+            await Shot("58c-adding", 200);
+            await Until(() => Here!.Shown.Any(p => p.Kind == "add-job" && p.Data.Is("done")), "it isn't added", 900);
+            Open(new() { ["call"] = "tvBrowse", ["cat"] = "series" });
+            await Press("Paper Lanterns", true);
+            await On("Paper Lanterns");
+            await Shot("59-added", 1500);
             // The intro is skipped, the next one is on offer and starts by itself, and the sleep timer stops it.
             var trip = (await Engine.Ask("tvTitle", new { id = "series:s:northbound" }))!;
             film.Open("series:s:northbound", trip.All("episodes").First().Str("key"), true);

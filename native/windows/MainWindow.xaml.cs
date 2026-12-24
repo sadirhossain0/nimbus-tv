@@ -147,6 +147,7 @@ public partial class MainWindow : Window
     /// <summary>How wide a page is.</summary>
     public double Room => ActualWidth - Places.Margin.Left;
     private bool beside, kid;
+    public bool Kid => kid;
     private string sources = "";
     public bool At(string name) => stage == name;
     public void Stage(string name)

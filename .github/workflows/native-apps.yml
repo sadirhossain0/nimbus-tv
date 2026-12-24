@@ -30,11 +30,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { submodules: true }
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-4-dev libadwaita-1-dev adwaita-icon-theme xvfb xdotool imagemagick dbus-x11 libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-4-dev libadwaita-1-dev adwaita-icon-theme xvfb xdotool imagemagick dbus-x11 libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg
       - name: Run it on the demo library
         working-directory: native/linux
         run: |
           cargo build --locked --features demo
+          # An episode to add, with subtitles inside. This is only the check's: the app looks for ffmpeg by itself.
+          mkdir -p pick && printf '1\n00:00:01,000 --> 00:00:04,000\nHello there\n' > pick/a.srt
+          ffmpeg -v error -f lavfi -i testsrc2=s=640x360:d=90 -f lavfi -i sine=d=90 -i pick/a.srt -map 0 -map 1 -map 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -c:s srt -metadata:s:s:0 language=eng "$PWD/pick/Paper.Lanterns.S01E01.The.Long.Way.mkv"
+          export NIMBUSTV_PICK="$PWD/pick/Paper.Lanterns.S01E01.The.Long.Way.mkv"
+          (cd ../core && ADD_INSIDE=1 ADD_FILM="$NIMBUSTV_PICK" NIMBUS_FFMPEG=/usr/bin/ffmpeg CARGO_TARGET_DIR=../linux/target cargo test --locked --features demo --test live a_film -- --ignored)
           ./walk.sh target/debug/nimbus-tv-linux ../../shots
       - uses: actions/upload-artifact@v4
         if: always()

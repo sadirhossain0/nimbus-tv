@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// What the engine answers: read by name, with something sensible for what isn't there.
 struct Told: Equatable {
@@ -36,7 +37,7 @@ final class Page: ObservableObject, Identifiable {
     var under: Bool { kind == "tvTitle" || kind == "tvHome" && answer?.sub("hero") != nil }
     var title: String {
         if let n = answer?.str("name"), !n.isEmpty { return n }
-        return ["tvHome": "Home", "tvSearch": "Search", "tvCollections": "Collections", "tvUpcoming": "New & coming up", "tvSort": "Sort downloads", "tvChannels": "Channels", "tvProfiles": "Profiles"][kind] ?? "Nimbus TV"
+        return ["tvHome": "Home", "tvSearch": "Search", "tvCollections": "Collections", "tvUpcoming": "New & coming up", "tvSort": "Sort downloads", "tvAddPage": "Add movies & shows", "tvChannels": "Channels", "tvProfiles": "Profiles"][kind] ?? "Nimbus TV"
     }
 }
 
@@ -283,6 +284,15 @@ final class Model: ObservableObject {
 
     func show(_ view: some View) { form = Filling(view: AnyView(view)) }
     /// One of the places in the menus: not twice.
+    var kid: Bool { me?.yes("kid") ?? false }
+    func pickVideos(_ cat: String) {
+        let p = NSOpenPanel()
+        (p.allowsMultipleSelection, p.canChooseDirectories, p.message, p.prompt) = (true, false, "Videos, and their subtitle files if they have any", "Choose")
+        // MKV and others have no type of their own on every Mac: the engine says which it can take.
+        p.allowedContentTypes = ["mkv", "mp4", "m4v", "webm", "mov", "avi", "wmv", "flv", "ts", "m2ts", "mpg", "mpeg", "3gp", "srt", "vtt", "ass", "ssa"].compactMap { UTType(filenameExtension: $0) }
+        if p.runModal() == .OK { picked(cat, p.urls) }
+    }
+    func picked(_ cat: String, _ files: [URL]) { act("tvAddPick", ["cat": cat, "files": files.map { ["name": $0.lastPathComponent, "path": $0.path] }]) }
     func visit(_ call: String) { if here?.kind != call { open(["call": call]) } }
     func channel(_ id: String) { Task { await guarded { let a = Told(try await Engine.object("tvChannelNext", ["id": id])); self.film.open(a.str("id"), a.str("key"), start: true, channel: id) } } }
 

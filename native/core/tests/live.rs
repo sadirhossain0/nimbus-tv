@@ -57,6 +57,48 @@ fn start(at: &std::path::Path, saved: &str) {
     ask(json!({ "call": "refresh" }));
 }
 
+/// Adding a film from this device. It needs ffmpeg and a real MKV with two subtitle tracks (ADD_FILM).
+#[test]
+#[ignore]
+fn a_film_is_added() {
+    let film = std::path::PathBuf::from(std::env::var("ADD_FILM").expect("ADD_FILM"));
+    let at = std::env::temp_dir().join(format!("nimbustv-add-{}", std::process::id()));
+    std::fs::create_dir_all(&at).unwrap();
+    start(&at, "signed");
+    until("the films", || !browse("movies").is_empty());
+    let (video, sub) = (at.join("Paper.Lanterns.S02E03.The.Long.Way.1080p.WEB.mkv"), at.join("Paper.Lanterns.S02E03.The.Long.Way.1080p.WEB.fr.srt"));
+    std::fs::copy(&film, &video).unwrap();
+    std::fs::write(&sub, "1\n00:00:01,000 --> 00:00:02,000\nBonjour\n").unwrap();
+    let files: Vec<Value> = [&video, &sub].iter().map(|p| json!({ "name": p.file_name().unwrap().to_str(), "path": p })).collect();
+    let page = || ask(json!({ "call": "tvAddPage" }));
+    assert!(no(json!({ "call": "tvAddPick", "cat": "series", "files": [files[1]] })).contains("no video"));
+    ask(json!({ "call": "tvAddPick", "cat": "series", "files": files }));
+    let l = page()["draft"].clone();
+    assert_eq!((l["show"].as_str(), l["items"][0]["season"].as_i64(), l["items"][0]["episode"].as_i64(), l["items"][0]["subs"].as_str()), (Some("Paper Lanterns"), Some(2), Some(3), Some("+1 subtitle file")), "{l}");
+    ask(json!({ "call": "tvAddEdit", "set": { "title": "Paper/Lamps" } }));
+    ask(json!({ "call": "tvAddEdit", "i": 0, "set": { "season": 4, "episode": null } }));
+    assert_eq!((&page()["draft"]["items"][0]["where"], &page()["draft"]["items"][0]["episode"]), (&json!("/TV Series/Paper-Lamps/Season 4"), &Value::Null));
+    ask(json!({ "call": "tvAddEdit", "set": { "title": "Paper Lanterns" } }));
+    ask(json!({ "call": "tvAddEdit", "i": 0, "set": { "season": 2, "episode": 3 } }));
+    ask(json!({ "call": "tvAddStart" }));
+    assert_eq!(page()["draft"], Value::Null);
+    until("the film", || { let j = page()["jobs"].clone(); assert_ne!(j[0]["failed"], true, "{j}"); j[0]["done"] == true });
+    let t = title("series", "Paper Lanterns");
+    let key = t["seasons"][0]["episodes"][0]["key"].as_str().or(t["episodes"][0]["key"].as_str()).unwrap_or_else(|| panic!("{t}")).to_string();
+    let p = ask(json!({ "call": "tvPlaying", "id": id("series", "Paper Lanterns"), "key": key }));
+    let subs = list(&p["subtitles"]);
+    assert_eq!(subs.len(), 1 + std::env::var("ADD_INSIDE").ok().and_then(|n| n.parse::<usize>().ok()).unwrap_or(0), "{p}");
+    let read = |key: &str| nimbus_core::ffi::wait::<_, nimbus_core::ffi::Fail>(async { Ok(nimbus_core::ffi::client()?.read(key, 0, 8 << 20).await?) }).ok().unwrap();
+    for s in &subs { println!("{}\n{}", s["language"], String::from_utf8_lossy(&read(s["key"].as_str().unwrap()))); }
+    if let Ok(to) = std::env::var("ADD_SHOW") {
+        for (n, k) in [("sheet", p["sheets"][0].as_str().unwrap()), ("wide", p["pictures"][0].as_str().unwrap().trim_start_matches("art:"))] { std::fs::write(format!("{to}/{n}.jpg"), read(k)).unwrap(); }
+    }
+    assert!(!list(&p["sheets"]).is_empty(), "{p}");
+    ask(json!({ "call": "tvAddClear" }));
+    assert_eq!(page()["jobs"], json!([]));
+    let _ = std::fs::remove_dir_all(at);
+}
+
 #[test]
 fn an_evening() {
     let at = std::env::temp_dir().join(format!("nimbustv-live-{}", std::process::id()));

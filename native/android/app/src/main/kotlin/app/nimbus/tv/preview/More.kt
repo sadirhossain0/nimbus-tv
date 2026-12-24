@@ -40,6 +40,11 @@ internal fun LazyListScope.more(m: Model, p: Page, a: JSONObject) {
     fun big(words: String) = item("big") { Words(words, 32.sp, FontWeight.Black, lines = 2, modifier = Modifier.padding(LocalSizes.current.side, 6.dp)) }
     fun said(words: String) = item("said $words") { Text(words, Modifier.padding(LocalSizes.current.side, 4.dp).widthIn(max = 820.dp), Dim, 14.sp) }
     when (p.kind) {
+        "tvAddPage" -> {
+            big("Add movies & shows")
+            said(a.str("about"))
+            adding(m, a)
+        }
         "tvSort" -> {
             val (n, busy) = (a.num("waiting") ?: 0.0).toInt() to a.obj("batch").yes("running")
             big("Sort downloads")
@@ -123,13 +128,13 @@ internal fun LazyListScope.more(m: Model, p: Page, a: JSONObject) {
 private fun matched(m: Model, p: Page, tmdb: Any?) { m.later { if (m.guarded { Engine.ask("tvMatch", "id" to p.call.str("id"), "tmdb" to tmdb) }) m.back() } }
 
 @Composable
-private fun Small(name: String, words: String, main: Boolean = false, can: Boolean = true, act: () -> Unit) =
+internal fun Small(name: String, words: String, main: Boolean = false, can: Boolean = true, act: () -> Unit) =
     Box(Modifier.alpha(if (can) 1f else .5f).press(name, RoundedCornerShape(10.dp)) { if (can) act() }.background(if (main) Color.White else Color.White.copy(alpha = .16f)).padding(14.dp, 8.dp)) { Words(words, 14.sp, FontWeight.Bold, if (main) Night else Color.White) }
 
 /** A picture (or none), words, and what can be done with it: beside them, or below on a narrow screen. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Slab(picture: (@Composable () -> Unit)?, title: String, about: List<String>, buttons: @Composable () -> Unit) {
+internal fun Slab(picture: (@Composable () -> Unit)?, title: String, about: List<String>, buttons: @Composable () -> Unit) {
     val s = LocalSizes.current
     Column(Modifier.padding(s.side, 5.dp).fillMaxWidth().background(Ground, RoundedCornerShape(16.dp)).padding(14.dp), Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -206,7 +211,7 @@ private fun seasons(m: Model, g: JSONObject, cat: String?) {
 
 /** It stays open until it could be saved. [other]: something else to do with it, like deleting. */
 @Composable
-private fun Form(m: Model, title: String, yes: String?, can: Boolean = true, other: Pair<String, () -> Unit>? = null, save: suspend () -> Boolean = { true }, inside: @Composable ColumnScope.() -> Unit) {
+internal fun Form(m: Model, title: String, yes: String?, can: Boolean = true, other: Pair<String, () -> Unit>? = null, save: suspend () -> Boolean = { true }, inside: @Composable ColumnScope.() -> Unit) {
     var busy by remember { mutableStateOf(false) }
     AlertDialog(
         { m.form = null }, title = { Text(title) },
@@ -222,9 +227,9 @@ private fun Pick(words: String, about: String, end: (@Composable () -> Unit)? = 
         end?.invoke()
     }
 @Composable
-private fun Field(value: String, label: String, digits: Boolean = false, secret: Boolean = digits, change: (String) -> Unit) = OutlinedTextField(
+internal fun Field(value: String, label: String, digits: Boolean = false, secret: Boolean = digits, change: (String) -> Unit) = OutlinedTextField(
     value, change, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) }, visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-    keyboardOptions = KeyboardOptions(keyboardType = if (digits) KeyboardType.NumberPassword else if (secret) KeyboardType.Password else KeyboardType.Text),
+    keyboardOptions = KeyboardOptions(keyboardType = if (digits) if (secret) KeyboardType.NumberPassword else KeyboardType.Number else if (secret) KeyboardType.Password else KeyboardType.Text),
 )
 
 @Composable

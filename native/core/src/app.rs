@@ -86,6 +86,8 @@ pub struct Tv {
     pub ends: Mutex<Option<(String, f64)>>,
     /// Videos whose intro was worked out, or couldn't be, and when.
     pub tried: Mutex<HashMap<String, i64>>,
+    pub adding: Mutex<Vec<crate::adding::Job>>,
+    pub draft: Mutex<Option<crate::adding::Draft>>,
     pub watching: Mutex<crate::watching::Watching>,
     closed: AtomicBool,
     /// Answers and pictures from elsewhere.
@@ -114,7 +116,7 @@ impl Tv {
         Arc::new(Tv {
             #[cfg(feature = "demo")]
             demo,
-            kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), ends: Mutex::default(), tried: Mutex::default(), watching: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
+            kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), ends: Mutex::default(), tried: Mutex::default(), adding: Mutex::default(), draft: Mutex::default(), watching: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
     }
     /// What goes on by itself while the app is open.
     pub fn begin(self: &Arc<Self>) {
@@ -128,12 +130,17 @@ impl Tv {
             if !me.playing.load(Relaxed) {
                 me.file_next();
                 me.find_skips();
+                // The made-up films keep their made-up pictures.
+                if !cfg!(feature = "demo") { me.find_looks(); }
             }
         });
     }
     pub fn stop(&self) {
         self.closed.store(true, Relaxed);
         self.stir();
+    }
+    pub fn closed(&self) -> bool {
+        self.closed.load(Relaxed)
     }
     pub fn close(&self) {
         self.stop();

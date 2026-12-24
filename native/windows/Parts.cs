@@ -27,7 +27,10 @@ public sealed partial class Parts(MainWindow ui)
                 {
                     case "loading": return [new("wait", "null")];
                     case "failed": return [new("failed", a!["trouble"])];
-                    case "empty": return [new("nothing", Nothing("movies", "Your library is empty", "Movies and shows you add to Nimbus TV on any of your devices show up here."))];
+                    case "empty":
+                        var none = Nothing("movies", "Your library is empty", "Movies and shows you add to Nimbus TV on any of your devices show up here.");
+                        if (!a.Is("kid")) none["add"] = "Add movies & shows";
+                        return [new("nothing", none)];
                 }
                 if (a!["hero"] is JsonObject h) Add("hero", h);
                 if (a.All("pills").Skip(1).Any()) Add("pills", new JsonObject { ["on"] = a!["pill"].Copy(), ["list"] = a["pills"].Copy() });
@@ -109,7 +112,7 @@ public sealed partial class Parts(MainWindow ui)
     }
     private static T Wide<T>(T x, double most = 900) where T : FrameworkElement { (x.MaxWidth, x.HorizontalAlignment) = (most, HorizontalAlignment.Left); return x; }
 
-    private static StackPanel Empty(JsonNode? a)
+    private StackPanel Empty(JsonNode? a)
     {
         var icon = Icon(a.Str("icon"), 56);
         icon.Foreground = Dim;
@@ -117,7 +120,12 @@ public sealed partial class Parts(MainWindow ui)
         (about.MaxWidth, about.TextAlignment) = (520, TextAlignment.Center);
         var title = Text(a.Str("title"), 20, FontWeights.ExtraBold).At(0, 14);
         title.HorizontalAlignment = HorizontalAlignment.Center;
-        return Column(icon, title, about).At(0, 140);
+        var all = Column(icon, title, about).At(0, 140);
+        if (a.Str("add") is not { Length: > 0 } add) return all;
+        var b = Worded(null, add, true, () => ui.Open(new() { ["call"] = "tvAddPage" })).At(0, 18).Named("add");
+        b.HorizontalAlignment = HorizontalAlignment.Center;
+        all.Children.Add(b);
+        return all;
     }
     private StackPanel Failed(JsonNode? a)
     {
@@ -413,6 +421,7 @@ public sealed partial class Parts(MainWindow ui)
         if (a.Str("count") is { Length: > 0 } c) { var l = Text(c, 13, color: Dim).At(0, 0, 14, 8); l.VerticalAlignment = VerticalAlignment.Center; side.Children.Add(l); }
         if (asked.Str("call") == "tvBrowse" && a.Num("all") > 0)
         {
+            if (asked.Str("cat") != "unsorted" && !ui.Kid) side.Children.Add(Chipped("Add", () => ui.Open(new() { ["call"] = "tvAddPage" })).Named("add"));
             if (a.Is("collections")) side.Children.Add(Chipped("Collections", () => ui.Open(new() { ["call"] = "tvCollections" })));
             if (asked.Str("cat") is "series" or "anime") side.Children.Add(Chipped("Channels", () => ui.Open(new() { ["call"] = "tvChannels" })));
             if (a.Is("upcoming")) side.Children.Add(Chipped("New & coming up", () => ui.Open(new() { ["call"] = "tvUpcoming" })));
@@ -487,6 +496,7 @@ public sealed partial class Parts(MainWindow ui)
         all.Children.Add(Text("Library", 14, FontWeights.Bold, Dim).At(0, 16, 0, 8));
         foreach (var (k, title, about) in new[] { ("autoSort", "Sort downloads by themselves", "Into Movies, TV Series and Anime, when the name says clearly what they are"), ("tmdb", "Movie and show info", "Posters, stories and ratings from TMDB") })
             all.Children.Add(Switch(k, title, about));
+        all.Children.Add(Leads("Add movies & shows", "Videos from this computer, with their subtitles", "tvAddPage"));
         all.Children.Add(Leads("Sort downloads", "What's waiting, and what was sorted by itself", "tvSort"));
         all.Children.Add(Leads("Channels", "A few shows that play non-stop, in random order", "tvChannels"));
         all.Children.Add(Key(a));

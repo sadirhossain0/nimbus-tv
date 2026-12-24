@@ -56,6 +56,19 @@ pub fn parts(kind: &str, a: &Value) -> Vec<(String, Value)> {
     let mut out: Vec<(String, Value)> = vec![];
     let mut put = |id: String, v: Value| out.push((id, v));
     match kind {
+        "tvAddPage" => {
+            put("title head".into(), "Add movies & shows".into());
+            put("words".into(), a["about"].clone());
+            let d = &a["draft"];
+            if d.is_object() {
+                put("add-top".into(), json!({ "show": d["show"], "button": d["button"] }));
+                for i in list(&d["items"]) { put(format!("add-item {}", i["i"]), json!({ "item": i, "cat": d["cat"] })) }
+            } else { for c in list(&a["cats"]) { put(format!("add-cat {}", text(c, "id")), c.clone()) } }
+            if list(&a["jobs"]).next().is_some() {
+                put("add-jobs".into(), a["over"].clone());
+                for j in list(&a["jobs"]) { put(format!("add-job {}", j["id"]), j.clone()) }
+            }
+        }
         "tvSort" => {
             put("title head".into(), "Sort downloads".into());
             put("sort-auto".into(), a["auto"].clone());
@@ -191,6 +204,51 @@ impl Ui {
                     b.append(&c);
                 }
                 wide(&b)
+            }
+            "add-cat" => {
+                let id = text(a, "id");
+                let icon = image(if id == "series" { "shows" } else { &id }, 30);
+                let x = button("Choose videos…", if id == "movies" { "play" } else { "other" });
+                self.pressed(&x, move |ui| ui.pick_videos(&id));
+                line(Some(icon.upcast()), &text(a, "name"), &[text(a, "about")], &[x])
+            }
+            "add-top" => {
+                let (go, no) = (button(&text(a, "button"), "play"), button("Cancel", "other"));
+                self.pressed(&go, |ui| ui.act(json!({ "call": "tvAddStart" }), |ui| ui.redraw()));
+                self.pressed(&no, |ui| ui.act(json!({ "call": "tvAddForget" }), |ui| ui.redraw()));
+                let Some(show) = a["show"].as_str().map(str::to_string) else { return Some(line(None, "Ready to add", &["Check the names first: they say where each one goes.".into()], &[go, no])) };
+                let x = button("Rename…", "other");
+                let name = if show.is_empty() { "No show name yet".to_string() } else { show.clone() };
+                self.pressed(&x, move |ui| ui.edit_added(Value::Null, &[("title", "Show name", show.clone())]));
+                line(None, &name, &["The show these episodes are from".into()], &[go, x, no])
+            }
+            "add-item" => {
+                let (i, x, no) = (a["item"].clone(), button("Change…", "other"), button("Leave out", "other"));
+                let n = |k: &str| i[k].as_i64().map(|n| n.to_string()).unwrap_or_default();
+                let fields = if a["cat"] == "movies" { vec![("title", "Title", text(&i, "title")), ("year", "Year", n("year"))] } else { vec![("season", "Season", n("season")), ("episode", "Episode", n("episode"))] };
+                let (which, gone) = (i["i"].clone(), i["i"].clone());
+                self.pressed(&x, move |ui| ui.edit_added(which.clone(), &fields));
+                self.pressed(&no, move |ui| ui.act(json!({ "call": "tvAddLeave", "i": gone }), |ui| ui.redraw()));
+                line(None, &text(&i, "what"), &[[text(&i, "file"), text(&i, "subs")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · "), format!("→ {}", text(&i, "where"))], &[x, no])
+            }
+            "add-jobs" => {
+                let b = gtk::Box::builder().spacing(12).margin_top(14).build();
+                let t = words("Adding", "row-title");
+                t.set_hexpand(true);
+                b.append(&t);
+                if a == true { let x = button("Clear finished", "other"); self.pressed(&x, |ui| ui.act(json!({ "call": "tvAddClear" }), |ui| ui.redraw())); b.append(&x) }
+                wide(&b)
+            }
+            "add-job" => {
+                let (id, all) = (a["id"].clone(), column(0));
+                let mut buttons = vec![];
+                let mut add = |words: &str, call: &'static str| { let (x, id) = (button(words, "other"), id.clone()); self.pressed(&x, move |ui| ui.act(json!({ "call": call, "id": id }), |ui| ui.redraw())); buttons.push(x) };
+                if a["again"] == true { add("Try again", "tvAddAgain") }
+                if a["done"] != true && a["failed"] != true { add("Stop", "tvAddStop") }
+                let icon = image(if a["done"] == true { "done" } else if a["failed"] == true { "info" } else { "add" }, 22);
+                all.append(&line(Some(icon.upcast()), &text(a, "name"), &[text(a, "words"), text(a, "note")], &buttons));
+                if let Some(p) = a["part"].as_f64() { all.append(&wide(&gtk::ProgressBar::builder().fraction(p).css_classes(["far"]).build())) }
+                all.upcast()
             }
             "find" => {
                 let year = a["year"].as_i64().map(|y| y.to_string()).unwrap_or_default();
@@ -370,6 +428,52 @@ impl Ui {
         low.append(&save);
         inside.append(&low);
         d.present(Some(&self.window));
+    }
+
+    // ---- adding videos -------------------------------------------------------------------------
+
+    fn pick_videos(self: &Rc<Self>, cat: &str) {
+        let (me, cat) = (Rc::downgrade(self), cat.to_string());
+        let chosen = move |paths: Vec<std::path::PathBuf>| {
+            let Some(ui) = me.upgrade().filter(|_| !paths.is_empty()) else { return };
+            let files: Vec<Value> = paths.iter().map(|p| json!({ "name": p.file_name().map(|n| n.to_string_lossy()), "path": p })).collect();
+            ui.act(json!({ "call": "tvAddPick", "cat": cat, "files": files }), |ui| ui.redraw());
+        };
+        // For trying it without anyone to pick.
+        if let Some(p) = std::env::var_os("NIMBUSTV_PICK").filter(|_| self.demo) { return chosen(std::env::split_paths(&p).collect()) }
+        let kinds = gtk::FileFilter::new();
+        kinds.set_name(Some("Videos and subtitles"));
+        kinds.add_mime_type("video/*");
+        for e in ["mkv", "mp4", "m4v", "webm", "mov", "avi", "wmv", "flv", "ts", "m2ts", "mpg", "mpeg", "3gp", "srt", "vtt", "ass", "ssa"] { kinds.add_suffix(e) }
+        let all = gtk::gio::ListStore::new::<gtk::FileFilter>();
+        all.append(&kinds);
+        let d = gtk::FileDialog::builder().title("Choose videos").accept_label("Choose").modal(true).filters(&all).build();
+        d.open_multiple(Some(&self.window), gtk::gio::Cancellable::NONE, move |r| if let Ok(l) = r { chosen(l.iter::<gtk::gio::File>().flatten().filter_map(|f| f.path()).collect()) });
+    }
+    /// `i`: which video, or null for the show. `fields`: their names, what they're called, and what they are.
+    fn edit_added(self: &Rc<Self>, i: Value, fields: &[(&'static str, &str, String)]) {
+        let d = adw::AlertDialog::new(Some(if i.is_null() { "What's the show called?" } else { "What is it?" }), None);
+        let all = adw::PreferencesGroup::new();
+        let mut rows = vec![];
+        for (key, name, was) in fields {
+            let r = adw::EntryRow::builder().title(*name).text(was).activates_default(true).build();
+            if *key != "title" { r.set_input_purpose(gtk::InputPurpose::Digits) }
+            all.add(&r);
+            rows.push((*key, r));
+        }
+        d.set_extra_child(Some(&all));
+        d.add_responses(&[("cancel", "Cancel"), ("ok", "Save")]);
+        d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
+        d.set_default_response(Some("ok"));
+        d.set_close_response("cancel");
+        let (me, first) = (Rc::downgrade(self), rows[0].1.clone());
+        d.connect_response(Some("ok"), move |_, _| {
+            let Some(ui) = me.upgrade() else { return };
+            let set: serde_json::Map<String, Value> = rows.iter().map(|(k, r)| (k.to_string(), if *k == "title" { r.text().trim().into() } else { json!(r.text().trim().parse::<i64>().ok()) })).collect();
+            ui.act(json!({ "call": "tvAddEdit", "i": i, "set": set }), |ui| ui.redraw());
+        });
+        d.present(Some(&self.window));
+        first.grab_focus();
     }
 
     // ---- the right info ------------------------------------------------------------------------

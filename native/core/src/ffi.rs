@@ -74,6 +74,20 @@ enum Call {
     TvHide { id: String, on: bool },
     TvTime { year: Option<i64> },
 
+    /// Adding videos: what's picked and what's on its way.
+    TvAddPage,
+    TvAddPick { cat: Cat, files: Vec<crate::adding::Picked> },
+    /// `set`: title, year, season, episode (null for none). Without `i`, the title is the show's.
+    TvAddEdit { i: Option<usize>, set: serde_json::Map<String, Value> },
+    TvAddLeave { i: usize },
+    TvAddForget,
+    TvAddStart,
+    TvAddClear,
+    TvAddStop { id: u64 },
+    TvAddAgain { id: u64 },
+    /// For an app that makes the pictures itself: the next video without any, and what it made of it (files with JPEGs).
+    TvLookNext,
+    TvLooked { id: String, key: String, thumb: Option<PathBuf>, backdrop: Option<PathBuf>, #[serde(default)] sheets: Vec<PathBuf>, #[serde(default)] tile: (u32, u32, u32, u32, f64, u32) },
     TvRemove { id: String, op: Option<String> },
     TvMove { id: String, to: Cat, op: Option<String> },
     /// The copy this device plays; without `key`, the best one.
@@ -192,6 +206,21 @@ fn run(c: Call) -> Res<Value> {
         Call::TvMyList { id, on } => tv.set_my_list(&tv.title(&id)?, on)?,
         Call::TvHide { id, on } => done(tv.hide(&tv.title(&id)?, on)),
         Call::TvTime { year } => tv.time(year)?,
+        Call::TvAddPage => tv.add_page()?,
+        Call::TvAddPick { cat, files } => done(tv.add_pick(cat, files)?),
+        Call::TvAddEdit { i, set } => done(tv.add_edit(i, &set.into_iter().collect())),
+        Call::TvAddLeave { i } => done(tv.add_leave(i)),
+        Call::TvAddForget => done(tv.add_forget()),
+        Call::TvAddStart => tv.add_start()?,
+        Call::TvAddClear => done(tv.add_clear()),
+        Call::TvAddStop { id } => done(tv.add_stop(id)),
+        Call::TvAddAgain { id } => tv.add_again(id)?,
+        Call::TvLookNext => tv.look_next(),
+        Call::TvLooked { id, key, thumb, backdrop, sheets, tile } => {
+            let read = |p: &PathBuf| std::fs::read(p).ok();
+            let made = (|| Some(nimbus_core::client::Looks { thumb: read(thumb.as_ref()?)?, backdrop: read(backdrop.as_ref()?)?, sheets: sheets.iter().map(read).collect::<Option<_>>()?, tile, ..Default::default() }))();
+            done(tv.looked(&key, &id, made)?)
+        }
         Call::TvRemove { id, op } => tv.remove(&tv.title(&id)?, op)?,
         Call::TvMove { id, to, op } => tv.move_to(&tv.title(&id)?, to, op)?,
         Call::TvVersion { slot, key } => done(tv.choose_version(&slot, key.as_deref())),

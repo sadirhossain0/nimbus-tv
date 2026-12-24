@@ -114,7 +114,7 @@ public sealed class Page : DockPanel
         if (mine != turn) return;
         var first = fresh;
         (fresh, answer) = (false, a);
-        Title = a.Str("name") is { Length: > 0 } n ? n : Kind switch { "tvHome" => "Home", "tvSearch" => "Search", "tvSettings" => "Settings", "tvCollections" => "Collections", "tvUpcoming" => "New & coming up", "tvSort" => "Sort downloads", "tvChannels" => "Channels", "tvProfiles" => "Profiles", _ => "Nimbus TV" };
+        Title = a.Str("name") is { Length: > 0 } n ? n : Kind switch { "tvHome" => "Home", "tvSearch" => "Search", "tvSettings" => "Settings", "tvCollections" => "Collections", "tvUpcoming" => "New & coming up", "tvSort" => "Sort downloads", "tvAddPage" => "Add movies & shows", "tvChannels" => "Channels", "tvProfiles" => "Profiles", _ => "Nimbus TV" };
         ui.Named(this);
         Lay();
         ui.Cover(this);
@@ -141,7 +141,12 @@ public sealed class Page : DockPanel
         across = n;
         var row = 0;
         foreach (var band in answer.All("cards").Chunk(n)) all.Add(new($"band {row++}", new JsonObject { ["wide"] = wide, ["cards"] = new JsonArray([.. band.Select(c => c.Copy())]) }));
-        if (row == 0) all.Add(new("nothing", answer.Num("filters") > 0 ? Parts.Nothing("filter", "Nothing fits these filters", "Take one off to see more.") : Parts.Nothing(Call.Str("cat") switch { "movies" => "movies", "series" => "shows", "anime" => "anime", _ => "list" }, answer?["empty"].Str("title") is { Length: > 0 } t ? t : "Nothing here", answer?["empty"].Str("text") ?? "")));
+        if (row == 0)
+        {
+            var none = answer.Num("filters") > 0 ? Parts.Nothing("filter", "Nothing fits these filters", "Take one off to see more.") : Parts.Nothing(Call.Str("cat") switch { "movies" => "movies", "series" => "shows", "anime" => "anime", _ => "list" }, answer?["empty"].Str("title") is { Length: > 0 } t ? t : "Nothing here", answer?["empty"].Str("text") ?? "");
+            if (answer?["empty"].Str("add") is { Length: > 0 } add && !(answer.Num("filters") > 0)) none["add"] = add;
+            all.Add(new("nothing", none));
+        }
         Show(all);
     }
     private void Show(List<Part> all)
