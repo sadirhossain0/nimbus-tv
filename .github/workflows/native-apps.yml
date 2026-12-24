@@ -70,6 +70,14 @@ jobs:
           $MAKE/try-appimage.sh ../../Nimbus-TV-Preview-linux-x64.AppImage
       - uses: actions/upload-artifact@v4
         with: { name: Nimbus-TV-Preview-Linux, path: Nimbus-TV-Preview-linux-x64.* }
+      - name: In place of the current app on Ubuntu
+        working-directory: native/linux
+        env: { GH_TOKEN: "${{ github.token }}", NIMBUS_RELEASE: "1", PACKAGE: nimbus-tv-desktop }
+        run: |
+          cargo build --release --locked
+          gh release download --repo ${{ github.repository }} -p "*-linux-amd64.deb" -O "$RUNNER_TEMP/old.deb"
+          ../../nimbus/native/linux/deb.sh target/release/nimbus-tv-linux nimbus-tv app.nimbus.tv "Nimbus TV" 99.0.0 "Your movies and shows in Telegram" "AudioVideo;Video;Player;GTK;" ../../public "$RUNNER_TEMP/new.deb"
+          ../../nimbus/native/linux/try-in-place.sh "$RUNNER_TEMP/old.deb" "$RUNNER_TEMP/new.deb" nimbus-tv-desktop nimbus-tv app.nimbus.tv
 
   windows:
     runs-on: windows-latest
@@ -113,6 +121,15 @@ jobs:
           pwsh -File ../../nimbus/native/windows/try-setup.ps1 "Nimbus TV Preview" ../../Nimbus-TV-Preview-Setup.exe ../../newer.exe 99.0.0
       - uses: actions/upload-artifact@v4
         with: { name: Nimbus-TV-Preview-Windows, path: Nimbus-TV-Preview-Setup.exe }
+      - name: In place of the current app
+        working-directory: native/windows
+        env: { GH_TOKEN: "${{ github.token }}", NIMBUS_RELEASE: "1" }
+        run: |
+          cargo build --release --locked --manifest-path ../core/Cargo.toml
+          dotnet publish -c Release -p:Version=99.0.0 -o in-place
+          ../../nimbus/native/windows/setup.sh "Nimbus TV" 99.0.0 in-place nimbustv-light.ico "$(cygpath -u "$RUNNER_TEMP")/in-place.exe"
+          pwsh -File ../../nimbus/native/windows/try-in-place.ps1 "Nimbus TV" "$(cygpath -w "$RUNNER_TEMP")\\in-place.exe" 99.0.0 ${{ github.repository }}
+          pwsh -File ../../nimbus/native/windows/try-in-place.ps1 "Nimbus TV" "$(cygpath -w "$RUNNER_TEMP")\\in-place.exe" 99.0.0 ${{ github.repository }} 'C:\PickedFolder\Nimbus TV'
 
   mac:
     # Apple-chip ones are often not free. The test version is for both kinds.
@@ -144,6 +161,14 @@ jobs:
           ../../nimbus/native/mac/dmg.sh "build/Nimbus TV Preview.app" ../../Nimbus-TV-Preview.dmg
       - uses: actions/upload-artifact@v4
         with: { name: Nimbus-TV-Preview-Mac, path: Nimbus-TV-Preview.dmg }
+      - name: As the current app's next version
+        working-directory: native/mac
+        run: |
+          NIMBUS_RELEASE=1 VERSION=99.0.0 ARCHS=x86_64 ./build.sh
+          [ "$(plutil -extract CFBundleIdentifier raw "build/Nimbus TV.app/Contents/Info.plist")" = app.nimbus.tv ]
+          "build/Nimbus TV.app/Contents/MacOS/NimbusTV" & APP=$!
+          sleep 15; kill $APP; wait $APP || [ $? = 143 ]
+          test -d "$HOME/Library/Application Support/app.nimbus.tv"
 
   android:
     # The same app on a phone and on Android TV.
