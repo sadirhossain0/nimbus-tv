@@ -36,6 +36,8 @@ peek() { bar; adb shell input motionevent DOWN $P; sleep 2; shot 18f-peek 0; adb
 tap() { see "$1"; adb shell input tap $P; sleep 1; }
 # The lowest one that says exactly this: a page's own name can be the same as a line on it.
 tap_last() { see "$1|"; P=$(adb exec-out cat /sdcard/ui.xml | grep -o "text=\"$1\"[^>]*bounds=\"[^\"]*\"" | tail -1 | grep -o 'bounds=.*' | grep -o '[0-9]*' | tr '\n' ' ' | awk '{ print int(($1 + $3) / 2), int(($2 + $4) / 2) }'); adb shell input tap $P; sleep 1; }
+# One of the player's own buttons.
+hit() { for _ in $(seq 8); do P=$(where "$1"); [ -n "$P" ] && { adb shell input tap $P; sleep 1; return; }; adb shell input tap 300 150; sleep 1; done; fail "no \"$1\" on the player"; }
 # Something in a menu of the player, whose buttons go away by themselves. On a low phone a long menu is scrolled.
 menu() { for _ in $(seq 8); do P=$(where "$1"); if [ -z "$P" ]; then adb shell input tap 300 150; else adb shell input tap $P; sleep 1; [ -n "$(where "$2")" ] && return; adb shell input swipe ${P% *} 200 ${P% *} 60 300; sleep 1; [ -n "$(where "$2")" ] && return; fi; done; fail "no \"$2\" in the menu \"$1\""; }
 # The same, further down a page.
@@ -160,14 +162,14 @@ else
   key BACK; see "Add from Telegram"; key BACK; see "From Telegram"; key BACK; up "Appearance"
   down "Channels|"; tap "New channel"; tap "Fern & Frost"; tap "Moon Courier"; shot 19-new-channel; tap "Save|"; see "Fern & Frost & Moon Courier"; shot 20-channels; tap "Play|"; see "Back 10 seconds"; shot 21-on-air 3; sleep 6; key BACK; see "New channel"; key BACK
   down "Your year|"; see "Month by month"; shot 22-year 2; key BACK
-  down "Profiles|"; see "Add a profile"; shot 23-profiles; tap "Edit|"; see "PIN lock"; shot 24-profile; tap "Save|"; see "Add a profile"
+  down "Profiles|"; see "Everyone has their own"; shot 23-profiles; tap "Edit|"; seek "PIN lock"; shot 24-profile; down "Save|"; seek "Add a profile"
   # A film this phone can't show by itself, its other language, and a TV to play it on.
   key BACK; odd 24b-odd; menu "Sound" "French"; shot 24c-odd-sound 0; tap "French"; sleep 1
-  menu "Play on a TV" "Looking for Chrome"; shot 24d-on-a-tv 0; tap "Close|"; tap "Small window"; sleep 2; shot 24d-small; start; bar; key BACK; up "Appearance"
+  menu "Play on a TV" "Looking for Chrome"; shot 24d-on-a-tv 0; tap "Close|"; hit "Small window"; sleep 2; shot 24d-small; start; bar; key BACK; up "Appearance"
   # A search from another app, and an account with nothing in Nimbus TV yet.
   start -a android.intent.action.SEARCH --es query "'glass harbor'"; see "Movies & shows"; shot 24e-asked; key BACK; up "Appearance"
-  start --ez empty true; tap "Home|"; see "We found"; shot 24f-empty; start --ez empty false; tap "Settings|"; up "Appearance"
-  tap "How Home looks"; tap "Category pills"; up "Appearance"; key BACK; tap "Home|"; see "Unwatched"; shot 25-pills
+  start --ez empty true; tap "Home|"; seek "We found"; shot 24f-empty; start --ez empty false; tap "Settings|"; up "Appearance"
+  tap "How Home looks"; tap "Category pills"; up "Appearance"; key BACK; tap "Home|"; seek "Unwatched"; shot 25-pills
   tap "Profile, "; tap "Switch profile"; see "Who's watching?"; shot 30-switch
 fi
 [ -z "$(adb logcat -d -b crash)" ] || fail "it crashed"
