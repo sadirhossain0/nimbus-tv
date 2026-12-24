@@ -44,6 +44,8 @@ menu() { for _ in $(seq 8); do P=$(where "$1"); if [ -z "$P" ]; then adb shell i
 down() { for _ in $(seq 8); do P=$(where "$1"); [ -n "$P" ] && break; adb shell input swipe 150 480 150 280 400; sleep 1; done; tap "$1"; }
 # Further down until it's there, without touching it.
 seek() { for _ in $(seq 8); do [ -n "$(where "$1")" ] && return; adb shell input swipe 150 480 150 280 400; sleep 1; done; fail "no \"$1\" further down"; }
+# To the right in the row this is in, until the other one's there.
+aside() { see "$1"; local Y=${P#* }; for _ in $(seq 6); do [ -n "$(where "$2")" ] && return; adb shell input swipe 250 "$Y" 90 "$Y" 300; sleep 1; done; fail "no \"$2\" beside \"$1\""; }
 # Back up to the start of a page that stays where it was scrolled to.
 up() { for _ in $(seq 14); do [ -n "$(where "$1")" ] && return; busy; adb shell input swipe 150 200 150 540 200; sleep 0.5; done; fail "no \"$1\" at the top of the page"; }
 # Further down with the remote, until it's at this.
@@ -168,8 +170,8 @@ else
   menu "Play on a TV" "Looking for Chrome"; shot 24d-on-a-tv 0; tap "Close|"; hit "Small window"; sleep 2; shot 24d-small; start; bar; key BACK; up "Appearance"
   # A search from another app, and an account with nothing in Nimbus TV yet.
   start -a android.intent.action.SEARCH --es query "'glass harbor'"; see "Movies & shows"; shot 24e-asked; key BACK; up "Appearance"
-  start --ez empty true; tap "Home|"; seek "We found"; shot 24f-empty; start --ez empty false; tap "Settings|"; up "Appearance"
-  tap "How Home looks"; tap "Category pills"; up "Appearance"; key BACK; tap "Home|"; seek "Unwatched"; shot 25-pills
+  start --ez empty true; tap_last "Home"; seek "We found"; shot 24f-empty; start --ez empty false; tap "Settings|"; up "Appearance"
+  tap "How Home looks"; tap "Category pills"; up "Appearance"; key BACK; tap_last "Home"; seek "All|"; aside "All|" "Unwatched"; shot 25-pills
   tap "Profile, "; tap "Switch profile"; see "Who's watching?"; shot 30-switch
 fi
 [ -z "$(adb logcat -d -b crash)" ] || fail "it crashed"
