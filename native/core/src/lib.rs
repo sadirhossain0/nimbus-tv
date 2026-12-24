@@ -8,6 +8,7 @@ pub mod finds;
 pub mod from;
 pub mod app;
 pub mod backup;
+pub mod carry;
 #[cfg(feature = "demo")]
 pub mod demo;
 pub mod downloads;

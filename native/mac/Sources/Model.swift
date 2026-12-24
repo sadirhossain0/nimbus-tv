@@ -89,10 +89,16 @@ final class Model: ObservableObject {
 
     func start() async {
         guard stage == .loading else { return }
-        let saved = demo ? nil : Keep.read()
+        var saved = demo ? nil : Keep.read()
+        if saved == nil, !demo { await guarded { saved = try await self.takeOver() } }
         // An unreadable saved sign-in shouldn't stop a new one.
         if await !begin(saved), saved != nil { await begin(nil) }
         if stage == .loading { show(.phone) }
+    }
+    /// The sign-in, settings and the rest of the app this one replaces.
+    private func takeOver() async throws -> String? {
+        guard try await Engine.ask("carryOver", ["app": "tv"]) as? Bool == true, let earlier = await Task.detached(operation: { Earlier.find("Nimbus TV") }).value else { return nil }
+        return try await Engine.ask("carryOver", ["app": "tv", "earlier": earlier, "cache": at.appendingPathComponent("cache").path]) as? String
     }
     @discardableResult private func begin(_ saved: String?) async -> Bool {
         await guarded {

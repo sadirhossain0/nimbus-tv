@@ -36,3 +36,10 @@ cd native/core && cargo test
 - [x] On Android: voice search, playing on a Chromecast, "Play next" on the TV's own home screen, and a second player for films the phone can't play
 - [x] An empty library offers what's in Telegram already
 - [x] In the apps: every copy that's here twice, and a downloader bot
+
+## Taking over from the current app
+
+As in Nimbus (`nimbus/native/README.md`), a native release build starts with the sign-in and settings of the app it replaces. What only Nimbus TV has goes along in the same note: `src/carry.ts` writes it, `core/src/carry.rs` puts it where this app keeps each. That's watch progress and watch time for each profile, marks not in Telegram yet, channels, recent searches, what's hidden from Continue watching, languages and subtitle looks, own keys, Trakt, the phone remote's code and shared libraries.
+
+Downloaded videos can't come along: they're in the web page's own storage. They wait in the download list, paused, so gigabytes aren't fetched again unasked. A Trakt sign-in made with someone's own Trakt number is left out, as this app only has the built-in one.
+

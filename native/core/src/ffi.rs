@@ -504,6 +504,7 @@ pub fn call(request: &str) -> String {
     match name {
         "settings" => {
             crate::upkeep::this_app();
+            let _ = nimbus_core::client::ALSO.set(crate::carry::take);
             if let Some(folder) = path("at").as_ref().and_then(|a| a.parent()) {
                 *lock(&DEVICE) = Some(Store::new(&folder.join("tv")));
             }

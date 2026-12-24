@@ -12,6 +12,8 @@ demo = ["nimbus-tv-core/demo"]
 [dependencies]
 adw = { package = "libadwaita", version = "0.7", features = ["v1_5"] }
 async-channel = "2.5.0"
+# The password of the earlier app's own store. What keyring uses.
+dbus-secret-service = { version = "4", default-features = false, features = ["crypto-rust", "vendored"] }
 gst = { package = "gstreamer", version = "0.23" }
 # Shows films in GTK. Part of the app, as systems rarely have it.
 gstgtk4 = { package = "gst-plugin-gtk4", version = "0.13", features = ["gtk_v4_12"] }

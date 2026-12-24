@@ -91,7 +91,8 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         this.demo = demo
         runCatching { Engine.now("settings", "at" to File(app.filesDir, "settings.json").path) }
         later {
-            val saved = if (demo) null else withContext(Dispatchers.IO) { keep.signIn }
+            var saved = if (demo) null else withContext(Dispatchers.IO) { keep.signIn }
+            if (saved == null && !demo) guarded { saved = withContext(Dispatchers.IO) { keep.takeOver(app.cacheDir.path) } }
             // An unreadable saved sign-in shouldn't stop a new one.
             if (!begin(saved) && saved != null) begin(null)
             if (stage == Stage.Loading) signIn()

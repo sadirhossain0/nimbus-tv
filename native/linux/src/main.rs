@@ -3,6 +3,8 @@ mod cards;
 // The same player as in Nimbus for Linux.
 #[path = "../../../nimbus/native/linux/src/deck.rs"]
 mod deck;
+#[path = "../../../nimbus/native/linux/src/earlier.rs"]
+mod earlier;
 mod engine;
 mod film;
 mod more;
