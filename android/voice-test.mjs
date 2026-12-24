@@ -32,9 +32,11 @@ async function connect() {
   if (!pid) throw new Error("The app didn't start");
   appPid = pid;
   let page;
-  for (let i = 0; i < 30 && !page; i++) {
+  for (let i = 0; i < 60 && !page; i++) {
     await sleep(1000);
     try {
+      // Just installed again, the app can start twice: the first one's number leads nowhere.
+      appPid = pid = adb("shell", "pidof", PKG);
       adb("forward", "--remove-all");
       adb("forward", "tcp:9223", `localabstract:webview_devtools_remote_${pid}`);
       const list = await (await fetch("http://127.0.0.1:9223/json")).json();
