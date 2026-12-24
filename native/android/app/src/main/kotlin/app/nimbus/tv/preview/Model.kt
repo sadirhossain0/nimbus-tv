@@ -240,9 +240,10 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         later { runCatching { Engine.ask("signOut") }; signedOut() }
     }
     private suspend fun signedOut() {
-        film.leave()
+        // Nothing of whoever was here stays on the screen, nor a film without its account.
+        if (film.on) film.close()
         pages.clear()
-        people = null
+        people = null; party = null; about = null; peek = null; sure = null; form = null; filing = null; going = ""; asked = ""
         Pictures.forget()
         if (!demo) keep.signIn = null
         begin(null)

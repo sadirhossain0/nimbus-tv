@@ -56,7 +56,7 @@ final class Spot: NSView {
                 do {
                     let a = Told(try await Engine.object("tvRemoteWait"))
                     for c in a.list("commands") { if let t = c.all["text"] as? String { types(t) } else { presses(c.str("key")) } }
-                    if (a.num("phones") ?? 0) > 0 { try await Engine.ask("tvRemoteShown", onScreen()) } else { at = nil }
+                    if (a.num("phones") ?? 0) > 0 { try await Engine.ask("tvRemoteShown", onScreen()) } else if a.list("commands").isEmpty { at = nil }
                 } catch { try? await Task.sleep(nanoseconds: 5_000_000_000) }
             }
         }

@@ -201,7 +201,7 @@ final class Model: ObservableObject {
     }
     private func signedOut() async {
         await film.gone()
-        (pages, people, form) = ([], Told(), nil)
+        (pages, people, form, sure, about) = ([], Told(), nil, nil, nil)
         Pictures.forget()
         if !demo { Keep.clear() }
         await begin(nil)

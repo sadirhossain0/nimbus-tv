@@ -289,8 +289,8 @@ private struct Bar: View {
                     Button("Look for New Videos") { Task { await model.refresh() } }
                     // Kids can't change profiles or sign out.
                     if !me.yes("kid") { Divider(); Button("Sign Out…") { model.sure = Sure(title: "Sign out of this Mac?", about: "Your videos stay in Telegram.", yes: "Sign Out") { Task { await model.signOut() } } } }
-                } label: { Text(me.str("name")) }
-                    .menuStyle(.borderlessButton).fixedSize().padding(.leading, 6)
+                } label: { Avatar(who: me, size: 28) }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help(me.str("name")).accessibilityLabel("Profile, \(me.str("name"))").padding(.leading, 6)
             }
         }
         .animation(still ? nil : .spring(response: 0.34, dampingFraction: 0.78), value: at)

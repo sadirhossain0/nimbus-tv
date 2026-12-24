@@ -27,6 +27,9 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -103,9 +106,9 @@ class MainActivity : ComponentActivity() {
     }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); tiny = on }
     /** Out of sight: it stops, and the other devices may know how far it is. */
-    override fun onStop() { super.onStop(); if (model.film.casting == null) model.film.pause(); phones?.cancel() }
+    override fun onStop() { super.onStop(); model.film.away = true; if (model.film.casting == null) model.film.pause(); phones?.cancel() }
     private var phones: kotlinx.coroutines.Job? = null
-    override fun onStart() { super.onStart(); phones = model.listenToPhones() }
+    override fun onStart() { super.onStart(); model.film.away = false; phones = model.listenToPhones() }
 }
 
 // ---- getting in ------------------------------------------------------------------------------------
@@ -263,9 +266,9 @@ private fun Shell(m: Model) {
     }
     }
 }
-/** With a remote, going up to these lands on the one that's open, whatever is right above; and further up stays there. */
+/** With a remote, going up to these lands on the one that's open, whatever is right above. Further up stays there: one of them that reaches a little higher isn't above the others. */
 @OptIn(ExperimentalComposeUiApi::class)
-private fun Modifier.entersAt(chosen: FocusRequester?) = focusProperties { enter = { if (it == FocusDirection.Up && chosen != null) chosen else FocusRequester.Default }; exit = { if (it == FocusDirection.Up) FocusRequester.Cancel else FocusRequester.Default } }.focusGroup()
+private fun Modifier.entersAt(chosen: FocusRequester?) = onPreviewKeyEvent { it.key == Key.DirectionUp }.focusProperties { enter = { if (it == FocusDirection.Up && chosen != null) chosen else FocusRequester.Default } }.focusGroup()
 /** The places beside the pages, for the look that has them there. */
 @Composable
 private fun Aside(m: Model, p: Page, on: (JSONObject) -> Boolean) = Column(Modifier.width(230.dp).fillMaxHeight().background(Color(0xFF131219)).verticalScroll(rememberScrollState()).statusBarsPadding().padding(vertical = 12.dp)) {

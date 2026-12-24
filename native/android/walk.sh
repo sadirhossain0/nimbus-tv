@@ -36,6 +36,8 @@ tap() { see "$1"; adb shell input tap $P; sleep 1; }
 menu() { for _ in $(seq 8); do P=$(where "$1"); if [ -z "$P" ]; then adb shell input tap 300 150; else adb shell input tap $P; sleep 1; [ -n "$(where "$2")" ] && return; adb shell input swipe ${P% *} 200 ${P% *} 60 300; sleep 1; [ -n "$(where "$2")" ] && return; fi; done; fail "no \"$2\" in the menu \"$1\""; }
 # The same, further down a page.
 down() { for _ in $(seq 8); do P=$(where "$1"); [ -n "$P" ] && break; adb shell input swipe 150 480 150 280 400; sleep 1; done; tap "$1"; }
+# Back up to the start of a page that stays where it was scrolled to.
+up() { for _ in $(seq 14); do [ -n "$(where "$1")" ] && return; busy; adb shell input swipe 150 200 150 540 200; sleep 0.5; done; fail "no \"$1\" at the top of the page"; }
 # Further down with the remote, until it's at this.
 downto() { for _ in $(seq 40); do [ -n "$(where "$1" focused)" ] && return; adb shell input keyevent DPAD_DOWN; done; fail "the remote never got to \"$1\""; }
 # What a phone used as the remote sends. It starts from the page with its address.
@@ -119,41 +121,41 @@ else
   # Watching together: a made-up friend comes in, pauses and plays, and the film follows.
   tap "Movies|"; see "Newest first"; down "Glass Harbor"; tap "More info|"; see "Download"; P=$(where "Resume"); [ -n "$P" ] || P=$(where "Play|"); adb shell input tap $P; see "Position"; menu "Watch together" "Start a watch party"; shot 28-party; tap "Start a watch party"; see "Copy link"; shot 28b-link 1
   see "You and Sam"; sleep 7; shot 28c-paused 0; sleep 7; tap "Close"; shot 28d-goes-on 0; key BACK; see "Watch party: Glass Harbor"; shot 28e-bar; tap "End the party"; tap "End|"; sleep 2; shot 28f-ended; key BACK
-  tap "Settings|"; see "Appearance"; shot 16-settings
+  tap "Settings|"; up "Appearance"; shot 16-settings
   # Sharing: a section for a friend, and the friend's library here.
-  down "Share your library|"; see "New share"; tap "New share"; see "Whole sections"; tap "Anime"; sleep 1; shot 28g-choosing; down "Share|"; see "Copy link"; shot 28h-invite; key BACK; see "2 titles · Up to date"; shot 28i-shared; key BACK; see "Appearance"
+  down "Share your library|"; see "New share"; tap "New share"; see "Whole sections"; tap "Anime"; sleep 1; shot 28g-choosing; down "Share|"; see "Copy link"; shot 28h-invite; key BACK; see "2 titles · Up to date"; shot 28i-shared; key BACK; up "Appearance"
   down "Shared with you|"; see "Nothing yet"; tap "Join with a link"; tap "https"; type "https://t.me/+samlibrary"; tap "Join|"; see "Shared by Sam"; shot 28j-with-you; tap "See its titles"; see "The Paper Lighthouse"; tap "The Paper Lighthouse"; tap "More info|"; see "From Sam"; shot 28k-from-sam 2
-  key BACK; see "Cloud Ferry"; key BACK; see "Shared by Sam"; key BACK; see "Appearance"
+  key BACK; see "Cloud Ferry"; key BACK; see "Shared by Sam"; key BACK; up "Appearance"
   # Another phone as the remote for this one.
   down "Phone remote|"; see "Steer Nimbus TV"; tap "Phone remote|"; see "http://"; shot 16b-remote
-  phone; send '{"t":"home"}'; see "Continue watching"; send '{"t":"text","v":"glass harbor"}'; see "Movies & shows"; shot 16c-typed; tap "Settings|"; see "Appearance"
+  phone; send '{"t":"home"}'; see "Continue watching"; send '{"t":"text","v":"glass harbor"}'; see "Movies & shows"; shot 16c-typed; tap "Settings|"; up "Appearance"
   # Friends send videos through a bot; how the library is; the settings kept in Telegram; this version, and a report.
-  down "Upload links|"; see "Connect a bot"; tap "Connect a bot"; tap "Token"; type "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw8"; tap "Connect|"; see "@my_uploads_bot"; shot 28l-bot; tap "Make a link"; see "Where should"; shot 28m-new; down "Make link|"; see "Copy link"; shot 28n-link; key BACK; key BACK; see "Appearance"
-  down "Library health|"; see "Connected to Telegram"; shot 28o-health; key BACK; see "Appearance"
-  down "Versions|"; see "Plays on this device"; shot 28ob-versions; key BACK; see "Appearance"
-  down "Downloader bot|"; see "Let a bot post"; shot 28oc-downloader; key BACK; see "Appearance"
-  down "Backup and restore|"; see "Back up to Telegram"; tap "Back up to Telegram"; see "Kept in Telegram"; shot 28p-backup; key BACK; see "Appearance"
-  down "About|"; see "Check for a new version"; tap "Check for a new version"; see "Nimbus TV 99.1.0 is out"; shot 28q-about; tap "Report a problem"; see "Open on GitHub"; shot 28r-report; key BACK; key BACK; see "Appearance"
+  down "Upload links|"; see "Connect a bot"; tap "Connect a bot"; tap "Token"; type "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw8"; tap "Connect|"; see "@my_uploads_bot"; shot 28l-bot; tap "Make a link"; see "Where should"; shot 28m-new; down "Make link|"; see "Copy link"; shot 28n-link; key BACK; key BACK; up "Appearance"
+  down "Library health|"; see "Connected to Telegram"; shot 28o-health; key BACK; up "Appearance"
+  down "Versions|"; see "Plays on this device"; shot 28ob-versions; key BACK; up "Appearance"
+  down "Downloader bot|"; see "Let a bot post"; shot 28oc-downloader; key BACK; up "Appearance"
+  down "Backup and restore|"; see "Back up to Telegram"; tap "Back up to Telegram"; see "Kept in Telegram"; shot 28p-backup; key BACK; up "Appearance"
+  down "About|"; see "Check for a new version"; tap "Check for a new version"; see "Nimbus TV 99.1.0 is out"; shot 28q-about; tap "Report a problem"; see "Open on GitHub"; shot 28r-report; key BACK; key BACK; up "Appearance"
   # A download is sorted, a channel made and played, the year looked at, and a profile changed.
   down "Sort downloads|"; see "Waiting for a look"; shot 17-sort 2; down "File it in Movies"; adb shell input swipe 150 200 150 500 400; see "Filed 1 of 1"; shot 18-sorted; key BACK
   # An episode from this phone, and its pictures.
   down "Add movies & shows|"; see "Choose videos"; shot 18b-add; adb shell am start -n "$ID/.MainActivity" --ez try true >/dev/null; see "Add 1 video"; shot 18c-picked; tap "Add 1 video"; see "Its pictures are there"; shot 18d-added
   key BACK; tap "Shows|"; tap "Paper Lanterns"; tap "Episodes & info"; see "The Long Way"; shot 18e-title 2; tap "Play|"; see "Back 10 seconds"; sleep 2
   # Its small pictures, over the bar: they show while a finger is on it.
-  peek; key BACK; see "The Long Way"; key BACK; tap "Settings|"; see "Appearance"
+  peek; key BACK; see "The Long Way"; key BACK; tap "Settings|"; up "Appearance"
   # What's in Telegram already: from Nimbus, and what's ticked can be copied.
   down "Add movies & shows|"; see "Choose videos"; tap "From Telegram"; see "Nimbus Cloud"; shot 18g-from; tap "Choose videos"; see "Select all"; down "Winter.Harbor"; see "Copy 1 video"; shot 18h-nimbus
-  key BACK; see "Add from Telegram"; key BACK; see "From Telegram"; key BACK; see "Appearance"
+  key BACK; see "Add from Telegram"; key BACK; see "From Telegram"; key BACK; up "Appearance"
   down "Channels|"; tap "New channel"; tap "Fern & Frost"; tap "Moon Courier"; shot 19-new-channel; tap "Save|"; see "Fern & Frost & Moon Courier"; shot 20-channels; tap "Play|"; see "Back 10 seconds"; shot 21-on-air 3; sleep 6; key BACK; see "New channel"; key BACK
   down "Your year|"; see "Month by month"; shot 22-year 2; key BACK
   down "Profiles|"; see "Add a profile"; shot 23-profiles; tap "Edit|"; see "PIN lock"; shot 24-profile; tap "Save|"; see "Add a profile"
   # A film this phone can't show by itself, its other language, and a TV to play it on.
   key BACK; odd 24b-odd; menu "Sound" "French"; shot 24c-odd-sound 0; tap "French"; sleep 1
-  menu "Play on a TV" "Looking for Chrome"; shot 24d-on-a-tv 0; tap "Close|"; tap "Small window"; sleep 2; shot 24d-small; start; see "Position"; key BACK; see "Appearance"
+  menu "Play on a TV" "Looking for Chrome"; shot 24d-on-a-tv 0; tap "Close|"; tap "Small window"; sleep 2; shot 24d-small; start; see "Position"; key BACK; up "Appearance"
   # A search from another app, and an account with nothing in Nimbus TV yet.
-  start -a android.intent.action.SEARCH --es query "glass harbor"; see "Movies & shows"; shot 24e-asked; key BACK; see "Appearance"
-  start --ez empty true; tap "Home|"; see "We found"; shot 24f-empty; start --ez empty false; tap "Settings|"; see "Appearance"
-  tap "How Home looks"; tap "Category pills"; see "Appearance"; key BACK; tap "Home|"; see "Unwatched"; shot 25-pills
+  start -a android.intent.action.SEARCH --es query "glass harbor"; see "Movies & shows"; shot 24e-asked; key BACK; up "Appearance"
+  start --ez empty true; tap "Home|"; see "We found"; shot 24f-empty; start --ez empty false; tap "Settings|"; up "Appearance"
+  tap "How Home looks"; tap "Category pills"; up "Appearance"; key BACK; tap "Home|"; see "Unwatched"; shot 25-pills
   tap "Profile, "; tap "Switch profile"; see "Who's watching?"; shot 30-switch
 fi
 [ -z "$(adb logcat -d -b crash)" ] || fail "it crashed"

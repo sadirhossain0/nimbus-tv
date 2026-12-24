@@ -228,7 +228,7 @@ enum Shots {
             func send(_ what: String) async {
                 var r = URLRequest(url: URL(string: "http://127.0.0.1:\(u.port ?? 0)\(u.path)/cmd")!)
                 (r.httpMethod, r.httpBody) = ("POST", Data(what.utf8))
-                need(((try? await URLSession.shared.data(for: r))?.1 as? HTTPURLResponse)?.statusCode == 200, "the phone isn't heard")
+                need((200..<300).contains(((try? await URLSession.shared.data(for: r))?.1 as? HTTPURLResponse)?.statusCode ?? 0), "the phone isn't heard")
                 await wait(0.4)
             }
             await send(#"{"t":"home"}"#)

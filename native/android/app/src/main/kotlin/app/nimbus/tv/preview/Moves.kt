@@ -29,7 +29,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -72,14 +77,23 @@ fun Modifier.ring(on: Boolean, shape: Shape, corners: Boolean): Modifier {
 /** Letters that roll over, one after the other. */
 @Composable
 fun Roll(words: String, size: TextUnit, ink: Color, on: Boolean) {
-    val high = with(LocalDensity.current) { size.toPx() * 1.6f }
-    Row(Modifier.clipToBounds().clearAndSetSemantics { contentDescription = words }) {
-        words.forEachIndexed { n, c ->
-            val far = animateFloatAsState(if (on) 1f else 0f, tween(260, n * 16, Out), label = "roll")
-            val s = if (c == ' ') "\u00A0" else c.toString()
-            Box { Words(s, size, FontWeight.Bold, ink, modifier = Modifier.graphicsLayer { translationY = -high * far.value }); Words(s, size, FontWeight.Bold, ink, modifier = Modifier.graphicsLayer { translationY = high * (1 - far.value) }) }
+    val far = List(words.length) { n -> animateFloatAsState(if (on) 1f else 0f, tween(260, n * 16, Out), label = "roll") }
+    val measurer = rememberTextMeasurer()
+    val style = LocalTextStyle.current.copy(color = ink, fontSize = size, fontWeight = FontWeight.Bold)
+    // One line of text, seen through a gap for each letter: they stay as far apart as in any other words.
+    val text = remember(words, style) { measurer.measure(words, style, softWrap = false, maxLines = 1) }
+    val density = LocalDensity.current
+    Spacer(Modifier.size(with(density) { text.size.width.toDp() }, with(density) { text.size.height.toDp() }).semantics { contentDescription = words }.drawBehind {
+        if (far.all { it.value == 0f }) { drawText(text); return@drawBehind }
+        val high = this.size.height
+        words.indices.forEach { n ->
+            val at = text.getBoundingBox(n)
+            clipRect(at.left, 0f, at.right, high) {
+                translate(top = -high * far[n].value) { drawText(text) }
+                translate(top = high * (1 - far[n].value)) { drawText(text) }
+            }
         }
-    }
+    })
 }
 /** An arrow that leaves while the next one comes. */
 @Composable

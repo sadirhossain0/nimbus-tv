@@ -83,7 +83,9 @@ final class Deck: ObservableObject {
         }
     }
     func toggle() { if on { player.pause() } else { player.play() } }
+    /// Not before it says how long it is: it would start again from the beginning.
     func jump(_ to: Double) {
+        guard long > 0 else { return }
         at = min(max(0, to), max(0, long - 0.1))
         player.seek(to: Self.time(at), toleranceBefore: .zero, toleranceAfter: .zero)
     }
@@ -549,7 +551,7 @@ struct FilmPage: View {
         // Beside the window's own buttons.
         .padding(.leading, 78).padding(.trailing, 16).padding(.top, 8).padding(.bottom, 30).background(LinearGradient(colors: [.black.opacity(0.78), .clear], startPoint: .top, endPoint: .bottom))
     }
-    private func choose<C: View>(_ icon: String, _ words: String, @ViewBuilder _ all: () -> C) -> some View { Menu(content: all) { RoundIcon(icon: icon, bare: true) }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help(words).accessibilityLabel(words) }
+    private func choose<C: View>(_ icon: String, _ words: String, @ViewBuilder _ all: () -> C) -> some View { Menu(content: all) { RoundIcon(icon: icon, bare: true) }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help(words).accessibilityLabel(words) }
 
     private func press(_ e: NSEvent) -> Bool {
         guard let w = e.window, w.isKeyWindow, w.attachedSheet == nil, w.identifier?.rawValue.contains("Settings") != true, e.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return false }
@@ -676,7 +678,8 @@ private struct Offer: View {
             default: Worded("forward.fill", film.offer == "intro" ? "Skip Intro" : "Skip Credits", main: true) { film.here(); film.skip() }
             }
         }
-        .padding(28).padding(.bottom, 90).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+        // Over the subtitles, also when they're two lines.
+        .padding(28).padding(.bottom, 150).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
     private func card<C: View>(@ViewBuilder _ all: () -> C) -> some View { all().padding(12).background(Color.paper.opacity(0.96), in: RoundedRectangle(cornerRadius: 18)) }
     @ViewBuilder private var next: some View {

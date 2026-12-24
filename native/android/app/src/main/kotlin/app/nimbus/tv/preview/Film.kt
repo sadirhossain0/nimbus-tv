@@ -68,13 +68,13 @@ fun clock(seconds: Double): String {
 
 /** One video being played, from the address the engine gives: by Android's own player, or by the app's when that can't, or on a TV. */
 @OptIn(UnstableApi::class)
-class Deck(private val app: Application, private val url: String, private val key: String, name: String, line: String, private val from: Double, private var speed: Float, private var want: String, to: RendererItem?, private val picked: (String) -> Unit, private val ended: () -> Unit) : Player.Listener {
+class Deck(private val app: Application, private val url: String, private val key: String, name: String, line: String, private val from: Double, private var speed: Float, private var want: String, to: RendererItem?, private val picked: (String) -> Unit, private val ended: () -> Unit, private val outside: Outside) : Player.Listener {
     private val item = MediaItem.Builder().setUri(url).setMediaMetadata(MediaMetadata.Builder().setTitle(name).setArtist(line).build()).build()
     /** The videos Android couldn't play last time: they start with the other player at once. */
     private val odd = app.getSharedPreferences("odd", 0)
     var player by mutableStateOf(made(from, to != null || odd.getBoolean(key, false), to)); private set
     /** The remote's play keys, headphones, and "OK Google, pause". */
-    private val session = MediaSession.Builder(app, player).setId("film").build()
+    private val session = MediaSession.Builder(app, Asked(player, outside)).setId("film").build()
     private var on2 = to
     private fun made(from: Double, other: Boolean, to: RendererItem?): Player {
         if (other) return Odd(app, url, item, from, speed, to) { heard() }
@@ -93,7 +93,7 @@ class Deck(private val app: Application, private val url: String, private val ke
         trouble = null; filling = true; sounds = emptyList()
         // Started before the old one is let go of: the session is never without one.
         player = made(at, other, to)
-        session.player = player
+        session.player = Asked(player, outside)
         old.release()
         player.addListener(this)
         if (play) player.play() else player.pause()
@@ -152,10 +152,15 @@ class Deck(private val app: Application, private val url: String, private val ke
         long = player.duration.takeIf { it != C.TIME_UNSET }?.let { it / 1000.0 } ?: long
     }
     fun toggle() { if (on) player.pause() else player.play() }
-    fun jump(to: Double) { player.seekTo((to.coerceIn(0.0, maxOf(0.0, long - 0.1)) * 1000).toLong()); at = player.currentPosition / 1000.0 }
+    /** Not before it says how long it is: it would start again from the beginning. */
+    fun jump(to: Double) { if (long <= 0) return; player.seekTo((to.coerceIn(0.0, maxOf(0.0, long - 0.1)) * 1000).toLong()); at = player.currentPosition / 1000.0 }
     fun close() { closed = true; toned(); session.release(); player.release() }
 
-    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { on = playWhenReady && player.playbackState != Player.STATE_ENDED }
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        on = playWhenReady && player.playbackState != Player.STATE_ENDED
+        // A call, another app's sound, or the headphones were pulled out.
+        if (!playWhenReady && (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)) outside.stopped()
+    }
     override fun onPlaybackStateChanged(state: Int) {
         if (closed) return
         filling = state == Player.STATE_BUFFERING
@@ -193,6 +198,31 @@ class Deck(private val app: Application, private val url: String, private val ke
         if (player is Odd && on2 == null) odd.edit().remove(key).apply()
         trouble = on2?.let { "${it.called} can't play this video, or the connection to it was lost." } ?: if (e.errorCode in 2000..2999) "The film didn't arrive. Check the connection and try again." else "This device can't play this video."
     }
+}
+
+/** What's done to the film from outside the app. */
+interface Outside {
+    fun play()
+    fun pause()
+    fun go(to: Double)
+    fun next()
+    /** It stopped for something else. */
+    fun stopped()
+}
+/** The player as Android sees it. Headphones, the lock screen and "OK Google" press the film's own buttons, so a party hears of it, and what's asked goes away. */
+@OptIn(UnstableApi::class)
+private class Asked(player: Player, private val f: Outside) : ForwardingPlayer(player) {
+    override fun play() = f.play()
+    override fun pause() = f.pause()
+    override fun setPlayWhenReady(playWhenReady: Boolean) = if (playWhenReady) f.play() else f.pause()
+    override fun seekTo(positionMs: Long) = f.go(positionMs / 1000.0)
+    override fun seekTo(mediaItemIndex: Int, positionMs: Long) = f.go(positionMs / 1000.0)
+    override fun seekForward() = f.go(currentPosition / 1000.0 + 30)
+    override fun seekBack() = f.go(currentPosition / 1000.0 - 10)
+    override fun seekToNext() = f.next()
+    override fun seekToNextMediaItem() = f.next()
+    override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon().add(COMMAND_SEEK_TO_NEXT).build()
+    override fun isCommandAvailable(command: Int) = command == COMMAND_SEEK_TO_NEXT || super.isCommandAvailable(command)
 }
 
 class Track(val name: String, val lang: String, val on: Boolean, val hear: () -> Unit)
@@ -282,7 +312,7 @@ class Film(private val app: Application, internal val m: Model) {
                 dozed = n.obj("dozed")
                 looks()
                 known = n.all("subtitles").map { it.str("key") to it.str("language").ifEmpty { "Subtitles" } } + s.all("subtitles").filter { x -> x.yes("fits") && n.all("subtitles").none { it.str("key") == x.str("key") } }.map { it.str("key") to it.str("name") }
-                deck = Deck(app, m.instead ?: s.str("url"), m.instead ?: key, n.str("name"), listOf(n.str("line"), n.str("channel")).filter { it != "" }.joinToString(" · "), if (start && at == null) 0.0 else n.num("from") ?: 0.0, speed, n.obj("speaks").str("audio"), casting, { speaks("audio" to it) }, ::ended)
+                deck = Deck(app, m.instead ?: s.str("url"), m.instead ?: key, n.str("name"), listOf(n.str("line"), n.str("channel")).filter { it != "" }.joinToString(" · "), if (start && at == null) 0.0 else n.num("from") ?: 0.0, speed, n.obj("speaks").str("audio"), casting, { speaks("audio" to it) }, ::ended, outside)
                 deck?.tone = tone
                 tick(mine)
                 // The language they had for this show before, or the last one.
@@ -374,7 +404,7 @@ class Film(private val app: Application, internal val m: Model) {
     }
     private fun steps(d: Deck, a: JSONObject?) {
         a.num("seek")?.let(d::jump)
-        if (a != null && !a.isNull("play") && a.has("play")) { if (a.yes("play")) d.player.play() else d.player.pause() }
+        if (a != null && !a.isNull("play") && a.has("play")) { if (!a.yes("play")) d.player.pause() else if (!away || casting != null) d.player.play() }
     }
     /** The person played, paused or jumped: the party does, too. */
     private fun did(d: Deck, at: Double, playing: Boolean, played: Boolean) {
@@ -384,6 +414,15 @@ class Film(private val app: Application, internal val m: Model) {
             val a = runCatching { Engine.ask("tvPartyDid", "id" to now.str("id"), "key" to key, "at" to at.coerceIn(0.0, maxOf(0.0, d.long)), "playing" to playing, "ready" to (d.long > 0), "played" to played) as? JSONObject }.getOrNull()
             if (mine == turn) steps(d, a)
         }
+    }
+    /** The app is out of sight: nobody else in a party starts the film then. */
+    var away = false
+    private val outside = object : Outside {
+        override fun play() { val h = held; if (h != null) { if (h.go != "") h.on() } else if (deck?.on == false) toggle() }
+        override fun pause() { if (deck?.on == true) toggle() }
+        override fun go(to: Double) = this@Film.go(to)
+        override fun next() = this@Film.next()
+        override fun stopped() { deck?.let { it.look(); did(it, it.at, false, false) } }
     }
     fun toggle() { val d = deck ?: return; val on = !d.on; d.toggle(); d.look(); did(d, d.at, on, on) }
     fun go(to: Double) { val d = deck ?: return; d.jump(to); did(d, to, d.on, false) }

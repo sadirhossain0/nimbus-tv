@@ -277,7 +277,7 @@ private struct Title: View {
         if let w = t.sub("watched"), !w.words("keys").isEmpty { Round("eye", w.str("label"), on: w.yes("on")) { model.act("tvMark", ["id": id, "keys": w.words("keys"), "on": !w.yes("on")]) } }
         if let d = t.sub("download") { Worded(d.saved, d.str("words")) { model.does(d) }.help(d.str("tip")) }
         if let url = URL(string: t.sub("trailer")?.str("url") ?? ""), url.scheme == "https" { Round("film", "Watch the Trailer") { NSWorkspace.shared.open(url) } }
-        Menu { more(id) } label: { RoundIcon(icon: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("More")
+        Menu { more(id) } label: { RoundIcon(icon: "ellipsis") }.menuStyle(.button).buttonStyle(Lift(grow: 1.03)).menuIndicator(.hidden).fixedSize().accessibilityLabel("More")
     }
     /// What's done less often.
     @ViewBuilder private func more(_ id: String) -> some View {

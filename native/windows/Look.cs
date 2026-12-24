@@ -70,7 +70,7 @@ public static class Look
         }
         else
         {
-            b = Make("Bare", l, words, () => act());
+            b = Make("Bare", "", words, () => act());
             b.Content = Moves.Traced(b, Row(i, l), room);
             if (icon == "listadd") { var plus = Moves.Plus(b, i!, act); act = plus; }
         }
