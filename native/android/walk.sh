@@ -56,7 +56,7 @@ if [ -n "$TV" ]; then
   # Home: it starts at Play, down goes to the cards, and back up again.
   on "Play"; shot 3-home 3
   key DPAD_DOWN; shot 4-row; key DPAD_RIGHT DPAD_RIGHT DPAD_DOWN DPAD_DOWN; shot 5-rows
-  key DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT; on "Home"; shot 6-bar
+  key DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT; on "Home"; shot 6-bar
   key DPAD_RIGHT DPAD_CENTER; see "Newest first"; shot 7-movies 2
   # The first film: its page, playing, jumping, and back to where the remote was.
   key DPAD_DOWN DPAD_DOWN DPAD_DOWN; shot 8-card; key DPAD_CENTER; see "Add to My List"; on "Play"; shot 9-title 2

@@ -13,9 +13,12 @@ using static Nimbus.Look;
 namespace Nimbus;
 
 /// <summary>One part of a page, below the others. The same words make the same part, which then stays as it is.</summary>
-public sealed record Part(string Id, string Words)
+public sealed record Part
 {
-    public Part(string id, JsonNode? data) : this(id, data?.ToJsonString() ?? "null") { }
+    public string Id { get; }
+    public string Words { get; }
+    /// <summary>Only from JSON: plain text turns into it by itself, too.</summary>
+    public Part(string id, JsonNode? data) => (Id, Words) = (id, data?.ToJsonString() ?? "null");
     public JsonNode? Data => JsonNode.Parse(Words);
     public string Kind => Id.Split(' ')[0];
 }
