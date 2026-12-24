@@ -93,6 +93,7 @@ preferencesgroup .subtitle, preferencesgroup .description { font-size: 13px; }
 .subtitles { font-weight: 600; color: #fff; padding: 2px 12px; border-radius: 8px; text-shadow: 0 1px 2px rgba(0,0,0,.55); } .subtitles.boxed { background: rgba(0,0,0,.6); text-shadow: none; } .subtitles.shadowed { text-shadow: 0 0 4px #000, 0 2px 3px #000, 0 0 12px #000; } .subtitles.yellow { color: #ffe14d; }
 .skip { background: rgba(20,18,28,.86); color: #fff; border: 2px solid rgba(255,255,255,.8); border-radius: 10px; padding: 10px 20px; font-size: 17px; font-weight: 800; } .skip:hover, .skip:focus-visible { background: #fff; color: #000; outline: none; } .film-hold { background: rgba(0,0,0,.92); padding: 32px; } .hold-title { font-size: 28px; font-weight: 800; }
 .film-side { background: rgba(23,21,31,.97); border-left: 1px solid rgba(255,255,255,.1); }
+.going { background: rgba(42,38,54,.96); padding: 7px 14px; border-radius: 99px; font-size: 13px; }
 .party { background: #17151f; padding: 10px 24px; border-top: 1px solid rgba(255,255,255,.1); }
 .film-party { border-radius: 99px; padding: 4px 13px; background: rgba(111,78,224,.85); color: #fff; font-weight: 600; }
 .upnext { background: rgba(23,21,31,.96); border-radius: 18px; padding: 12px; border: 1px solid rgba(255,255,255,.12); }

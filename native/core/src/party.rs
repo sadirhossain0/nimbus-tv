@@ -712,7 +712,7 @@ impl Tv {
         } else if let Some(i) = p.invites.first() {
             json!({ "words": format!("{}: a watch party you're in on Telegram", i.title), "bad": null, "acts": Self::invite_acts(i) })
         } else { Value::Null };
-        let say = self.party_said(&mut p);
+        let say = self.party_said(&mut p).or_else(|| self.told_now());
         json!({ "bar": bar, "open": open, "say": say })
     }
     fn invite_acts(i: &Group) -> Vec<Value> {

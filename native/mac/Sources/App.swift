@@ -184,6 +184,10 @@ private struct Shell: View {
             // The ones below stay as they are, scrolled to where they were.
             ForEach(model.pages) { p in PageView(model: model, page: p).opacity(p === model.here ? 1 : 0).allowsHitTesting(p === model.here).accessibilityHidden(p !== model.here) }
             if let p = model.here { Bar(model: model, page: p) }
+            if let g = model.going {
+                Text(g).font(.system(size: 13)).lineLimit(1).padding(.horizontal, 14).padding(.vertical, 7).background(Color(0x2A2636), in: Capsule()).frame(maxWidth: 360, alignment: .trailing)
+                    .padding(.trailing, 20).padding(.bottom, 18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).allowsHitTesting(false)
+            }
             if let s = model.said {
                 Text(s).padding(.horizontal, 18).padding(.vertical, 10).background(Color(0x2A2636), in: RoundedRectangle(cornerRadius: 12)).padding(.bottom, 28).frame(maxHeight: .infinity, alignment: .bottom)
                     .task(id: s) { try? await Task.sleep(nanoseconds: 4_000_000_000); if !Task.isCancelled { model.said = nil } }

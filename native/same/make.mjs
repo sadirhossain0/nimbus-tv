@@ -1,4 +1,4 @@
-// Bundles make.ts, keep.ts and shares.ts and runs them: node native/same/make.mjs [the folder to write to, instead of native/core/tests]
+// Bundles make.ts, keep.ts, shares.ts and time.ts and runs them: node native/same/make.mjs [the folder to write to, instead of native/core/tests]
 import { build } from "esbuild";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 const root = resolve(import.meta.dirname, "../..");
 const dir = mkdtempSync(join(tmpdir(), "same-"));
 let status = 0;
-for (const [from, to] of [["make", "same.json"], ["keep", "keep.json"], ["shares", "shares.json"]]) {
+for (const [from, to] of [["make", "same.json"], ["keep", "keep.json"], ["shares", "shares.json"], ["time", "time.json"]]) {
 const file = join(dir, `${from}.mjs`);
 await build({
   entryPoints: [join(root, `native/same/${from}.ts`)], outfile: file, bundle: true, platform: "node", format: "esm", logLevel: "warning",

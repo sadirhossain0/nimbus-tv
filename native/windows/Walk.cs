@@ -298,6 +298,7 @@ public partial class MainWindow
                 await Send("""{"t":"text","v":"glass harbor"}""");
                 await Until(() => Here is { Kind: "tvSearch" } p && p.Entry?.Text == "glass harbor" && p.Shown.Any(x => x.Id == "cards titles"), "the phone doesn't search");
                 await Send("""{"t":"key","k":"ArrowDown"}""");
+                await Until(() => System.Windows.Input.Keyboard.FocusedElement is Button, "down doesn't leave the search field");
                 await Send("""{"t":"key","k":"Enter"}""");
                 await On("Glass Harbor");
                 await Send("""{"t":"key","k":"Escape"}""");
@@ -355,6 +356,33 @@ public partial class MainWindow
             await Press("The Paper Lighthouse", true);
             await On("The Paper Lighthouse");
             await Shot("59s-from-sam", 1500);
+            // Friends send videos through a bot; how the library is; the settings kept in Telegram; this version, and a report.
+            await Engine.Ask("tvUploadsConnect", new { token = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw8" });
+            Open(new() { ["call"] = "tvUploads" });
+            await On("Upload links");
+            await Shot("59t-bot", 700);
+            new Parts(this).Do(Offered("make"));
+            await On("Make an upload link");
+            await Shot("59u-new", 700);
+            new Parts(this).Do(Offered("make"));
+            await Until(() => Here!.Shown.Any(p => p.Kind == "plain-code"), "there's no upload link");
+            await Shot("59v-link", 700);
+            Open(new() { ["call"] = "tvHealth" });
+            await On("Library health");
+            await Shot("59w-health", 700);
+            Open(new() { ["call"] = "tvBackup" });
+            await On("Backup and restore");
+            new Parts(this).Do(Offered("now"));
+            await Until(() => Here!.Shown.Any(p => p.Id == "title Kept in Telegram"), "nothing is backed up");
+            await Shot("59x-backup", 700);
+            Open(new() { ["call"] = "tvAbout" });
+            await On("About");
+            new Parts(this).Do(Offered("check"));
+            await Until(() => Here!.Shown.Any(p => p.Id == "title Nimbus TV 99.1.0 is out"), "the new version isn't found");
+            await Shot("59y-about", 700);
+            Open(new() { ["call"] = "tvReport" });
+            await Until(() => Here!.Shown.Any(p => p.Kind == "plain-code"), "there's no report");
+            await Shot("59z-report", 700);
             // What's in Telegram already: from Nimbus, and what's ticked can be copied.
             Open(new() { ["call"] = "tvFrom", ["cat"] = "series" });
             await Until(() => Here!.Shown.Any(p => p.Id == "title Chats"), "the chats aren't there");

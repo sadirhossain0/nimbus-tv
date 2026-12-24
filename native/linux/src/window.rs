@@ -21,6 +21,7 @@ pub struct Ui {
     pub places: gtk::Stack,
     /// The watch party, under the pages; and what it says now.
     party: gtk::Box,
+    going: gtk::Label,
     party_was: RefCell<Value>,
     pub pages: RefCell<Vec<Rc<Page>>>,
     bar: adw::HeaderBar,
@@ -115,7 +116,11 @@ impl Ui {
         let places = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(160).build();
         let party = gtk::Box::builder().spacing(14).css_classes(["party"]).visible(false).build();
         let over = gtk::Box::builder().orientation(gtk::Orientation::Vertical).build();
-        over.append(&places);
+        // What's being added or downloaded, over the corner of the pages.
+        let going = gtk::Label::builder().css_classes(["going"]).halign(gtk::Align::End).valign(gtk::Align::End).margin_end(20).margin_bottom(18).visible(false).can_target(false).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(48).build();
+        let under = gtk::Overlay::builder().child(&places).build();
+        under.add_overlay(&going);
+        over.append(&under);
         over.append(&party);
         let all = adw::ToolbarView::builder().content(&over).extend_content_to_top_edge(true).build();
         all.add_top_bar(&bar);
@@ -141,7 +146,7 @@ impl Ui {
         narrow.add_setter(&all, "reveal-bottom-bars", Some(&true.to_value()));
         window.add_breakpoint(narrow.clone());
 
-        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, places, party, party_was: RefCell::default(), pages: RefCell::default(), bar, links, wide, split, from, sources: RefCell::default(), kid: Cell::new(false), beside: Cell::new(false), narrow: Cell::new(false), me, set: settings.clone(), demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), made: Cell::new(0) });
+        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, places, party, going, party_was: RefCell::default(), pages: RefCell::default(), bar, links, wide, split, from, sources: RefCell::default(), kid: Cell::new(false), beside: Cell::new(false), narrow: Cell::new(false), me, set: settings.clone(), demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), made: Cell::new(0) });
         for (b, to) in &ui.links {
             let (me, to) = (Rc::downgrade(&ui), to.clone());
             b.connect_clicked(move |_| if let Some(ui) = me.upgrade() { ui.section(to.clone()) });
@@ -229,7 +234,7 @@ impl Ui {
         self.window.add_action(&a);
     }
     pub fn say(&self, words: &str) {
-        self.toasts.add_toast(adw::Toast::new(words));
+        self.toasts.add_toast(adw::Toast::new(&glib::markup_escape_text(words)));
     }
     /// Shows a problem, with its code for whoever is asked about it.
     pub fn trouble(self: &Rc<Self>, p: Problem) {
@@ -353,6 +358,8 @@ impl Ui {
             }
         });
         let me = Rc::downgrade(self);
+        let going = Rc::downgrade(self);
+        glib::timeout_add_seconds_local(2, move || { let Some(ui) = going.upgrade() else { return glib::ControlFlow::Break }; glib::spawn_future_local(async move { ui.show_going().await }); glib::ControlFlow::Continue });
         glib::timeout_add_seconds_local(300, move || { let Some(ui) = me.upgrade() else { return glib::ControlFlow::Break }; if ui.at("app") { ui.refresh() } glib::ControlFlow::Continue });
     }
     pub fn redraw(self: &Rc<Self>) {
@@ -369,6 +376,12 @@ impl Ui {
             if let Some(page) = page { ui.fill(&page) }
             ui.party_bar().await;
         });
+    }
+    /// Every other second: what's being added or downloaded.
+    async fn show_going(self: &Rc<Self>) {
+        let a = if self.at("app") { simple("tvGoing").await.unwrap_or_default() } else { Value::Null };
+        if a.is_object() { self.going.set_text(&match a["part"].as_f64() { Some(p) if !text(&a, "words").contains('%') => format!("{} · {}%", text(&a, "words"), (p * 100.0) as u32), _ => text(&a, "words") }) }
+        self.going.set_visible(a.is_object());
     }
     /// The watch party this is in, or could be in; and its video, when that comes on.
     async fn party_bar(self: &Rc<Self>) {

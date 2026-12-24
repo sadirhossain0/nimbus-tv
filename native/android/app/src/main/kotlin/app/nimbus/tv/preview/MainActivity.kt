@@ -211,6 +211,7 @@ private fun Shell(m: Model) {
                     Me(m)
                 }
             }
+            if (m.going != "") Text(m.going, Modifier.align(Alignment.BottomEnd).padding(16.dp).background(Color(0xF52A2636), RoundedCornerShape(50)).padding(14.dp, 7.dp).widthIn(max = 320.dp), fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             m.said?.let {
                 LaunchedEffect(it) { delay(4000); m.said = null }
                 Snackbar(Modifier.align(Alignment.BottomCenter).padding(16.dp)) { Text(it) }
@@ -275,6 +276,7 @@ private fun Me(m: Model) = Box {
 private fun Asked(m: Model) {
     val clipboard = LocalClipboardManager.current
     m.form?.invoke()
+    Files(m)
     m.trouble?.let { t ->
         AlertDialog({ m.trouble = null }, text = { Text(t.text) }, confirmButton = { TextButton({ m.trouble = null }) { Text("OK") } }, dismissButton = { TextButton({ clipboard.setText(AnnotatedString("${t.text}\n${t.details}")) }) { Text("Copy details") } })
     }

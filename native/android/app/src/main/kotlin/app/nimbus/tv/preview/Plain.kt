@@ -1,5 +1,7 @@
 package app.nimbus.tv.preview
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.horizontalScroll
@@ -19,6 +21,9 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.nimbus.tv.core.Engine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 // Pages the engine describes itself: words, lines and buttons (native/core/src/plain.rs says what can be on them).
@@ -37,7 +42,7 @@ internal fun LazyListScope.plain(m: Model, a: JSONObject, big: Boolean = true) {
             p.has("bad") -> item("bad $n") { Text(p.str("bad"), Modifier.padding(LocalSizes.current.side, 4.dp).widthIn(max = 820.dp), MaterialTheme.colorScheme.error, 14.sp) }
             p.has("code") -> item("code") {
                 FlowRow(Modifier.padding(LocalSizes.current.side, 10.dp), Arrangement.spacedBy(28.dp), Arrangement.spacedBy(12.dp)) {
-                    if (p.words("dots").isNotEmpty()) Dots(p.words("dots"), 180.dp)
+                    if (p.words("dots").isNotEmpty()) Dots(p.words("dots"), if (p.words("dots").size > 60) 300.dp else 180.dp)
                     Text(p.str("code"), fontSize = if (p.yes("small")) 15.sp else 38.sp, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 }
             }
@@ -97,7 +102,51 @@ internal fun Model.does(act: JSONObject) {
         ?: act.obj("again")?.let { again(*it.fields()) }
         ?: act.str("copy").takeIf { it != "" }?.let(::copy)
         ?: act.obj("fill")?.let { f -> form = { Filled(this, f) } }
+        ?: act.str("web").takeIf { it.startsWith("https://") }?.let(::browse)
+        ?: act.obj("save")?.let { filing = Filing(it, true) }
+        ?: act.obj("load")?.let { filing = Filing(it, false) }
 }
+private fun Model.browse(at: String) {
+    try { getApplication<android.app.Application>().startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(at)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    catch (e: android.content.ActivityNotFoundException) { said = "There's no browser on this device" }
+}
+/** A file the person keeps, or picks: `call` makes it, or wants it. */
+internal class Filing(val call: JSONObject, val save: Boolean)
+/** What asks where to keep a file, or which one. It's always there: the answer can come after this app was away. */
+@Composable
+internal fun Files(m: Model) {
+    val c = androidx.compose.ui.platform.LocalContext.current
+    var text by remember { mutableStateOf("") }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { to -> if (to != null) m.later { m.guarded {
+        try { withContext(Dispatchers.IO) { c.contentResolver.openOutputStream(to, "wt")!!.use { it.write(text.toByteArray()) } } }
+        catch (e: Exception) { throw Engine.Problem("The file couldn't be saved.", "FILE", false) }
+        m.said = "Saved"
+    } } }
+    var load by remember { mutableStateOf<JSONObject?>(null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> load?.let { call -> if (from != null) m.later {
+        val read = m.guarded {
+            // A larger file isn't one of ours: the engine says so.
+            val now = try { withContext(Dispatchers.IO) { c.contentResolver.openInputStream(from)!!.use { s -> val b = java.io.ByteArrayOutputStream(); val some = ByteArray(16384); while (b.size() <= 200_000) { val n = s.read(some); if (n < 0) break; b.write(some, 0, n) }; if (b.size() > 200_000) "" else b.toString("UTF-8") } } }
+            catch (e: Exception) { throw Engine.Problem("The file couldn't be read.", "FILE", false) }
+            call.put("text", now).put("name", named(c, from))
+        }
+        if (read) m.act(call.str("call"), *call.pairs())
+    } } }
+    LaunchedEffect(m.filing) {
+        val f = m.filing ?: return@LaunchedEffect
+        try {
+            if (f.save) m.guarded {
+                val made = Engine.ask(f.call.str("call"), *f.call.pairs()) as JSONObject
+                text = made.str("text")
+                save.launch(made.str("name"))
+            } else { load = JSONObject(f.call.toString()); pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+        } catch (e: android.content.ActivityNotFoundException) { m.said = "This device has no app for choosing files" }
+        m.filing = null
+    }
+}
+private fun named(c: android.content.Context, at: android.net.Uri): String = runCatching {
+    c.contentResolver.query(at, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+}.getOrNull() ?: ""
 @Composable
 private fun Filled(m: Model, f: JSONObject) {
     val fields = remember(f) { f.all("fields") }

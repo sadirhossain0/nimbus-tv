@@ -83,6 +83,8 @@ public sealed class Page : DockPanel
             var wait = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
             wait.Tick += (_, _) => { wait.Stop(); Call["query"] = Entry.Text; Fill(); };
             Entry.TextChanged += (_, _) => { wait.Stop(); wait.Start(); };
+            // Down from here is the first thing found, wherever it is under the wide field.
+            Entry.PreviewKeyDown += (_, e) => { if (e.Key == Key.Down && Find(this, "card 0") is { } f) { f.Focus(); e.Handled = true; } };
             SetDock(Entry, Dock.Top);
             Children.Add(Entry);
         }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Pages the engine describes itself: words, lines and buttons (native/core/src/plain.rs says what can be on them).
 
@@ -16,9 +17,9 @@ private let symbols = ["cloud": "cloud", "chat": "bubble.left", "done": "checkma
         else if !p.str("say").isEmpty { words(p.str("say"), Color.dim) }
         else if !p.str("bad").isEmpty { words(p.str("bad"), .red) }
         else if !p.str("wait").isEmpty { HStack(spacing: 12) { ProgressView().controlSize(.small); Text(p.str("wait")).foregroundStyle(Color.dim) }.padding(.horizontal, side).padding(.vertical, 8) }
-        else if !p.str("code").isEmpty {
+        else if !p.str("code").isEmpty || !p.words("dots").isEmpty {
             HStack(spacing: 28) {
-                if !p.words("dots").isEmpty { Dots(rows: p.words("dots"), size: 160) }
+                if !p.words("dots").isEmpty { Dots(rows: p.words("dots"), size: p.words("dots").count > 60 ? 320 : 160) }
                 Text(p.str("code")).font(.system(size: p.yes("small") ? 16 : 42, weight: .bold, design: .monospaced)).frame(maxWidth: p.yes("small") ? 380 : nil, alignment: .leading).textSelection(.enabled)
             }.padding(.horizontal, side).padding(.vertical, 10)
         }
@@ -62,6 +63,34 @@ extension Model {
             said = NSPasteboard.general.setString(act.str("copy"), forType: .string) ? "Link copied" : "The link couldn't be copied. Try again"
         }
         else if let f = act.sub("fill") { show(FillForm(model: self, f: f)) }
+        else if let web = URL(string: act.str("web")), web.scheme == "https" { NSWorkspace.shared.open(web) }
+        else if let s = act.sub("save") { save(s) }
+        else if let l = act.sub("load") { load(l) }
+    }
+    private func save(_ call: Told) {
+        Task {
+            var f: Told?
+            guard await guarded({ f = Told(try await Engine.ask(call.str("call"), call.all)) }), let f else { return }
+            let panel = NSSavePanel()
+            (panel.nameFieldStringValue, panel.allowedContentTypes) = (f.str("name"), [.json])
+            guard panel.runModal() == .OK, let to = panel.url else { return }
+            if await guarded({ try Data(f.str("text").utf8).write(to: to, options: .atomic) }) { said = "Saved" }
+        }
+    }
+    private func load(_ call: Told) {
+        let panel = NSOpenPanel()
+        (panel.allowedContentTypes, panel.prompt) = ([.json], "Choose")
+        guard panel.runModal() == .OK, let from = panel.url else { return }
+        Task {
+            var fields = call.all
+            guard await guarded({
+                // A larger file isn't one of ours: the engine says so.
+                let size = try from.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                fields["text"] = size > 200_000 ? "" : String(decoding: try Data(contentsOf: from), as: UTF8.self)
+            }) else { return }
+            fields["name"] = from.lastPathComponent
+            act(call.str("call"), fields)
+        }
     }
 }
 @MainActor struct FillForm: View {

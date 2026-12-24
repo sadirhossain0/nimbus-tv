@@ -129,6 +129,10 @@ impl Tv {
         if g.list.is_none() { g.list = Some(self.kept.get(LIST).unwrap_or_default()) }
         f(&mut g)
     }
+    /// The videos on the list, by file.
+    pub fn download_queue(&self) -> Vec<String> {
+        self.list().queue
+    }
     fn list(&self) -> List {
         self.going(|g| g.list.clone().unwrap_or_default())
     }
@@ -354,7 +358,12 @@ impl Tv {
             done += long;
         }
         self.going(|g| g.now = None);
-        self.relist(|l| l.queue.retain(|k| *k != key));
+        let wanted = self.relist(|l| { let n = l.queue.len(); l.queue.retain(|k| *k != key); l.queue.len() < n });
+        // Taken off just as its last piece came: it goes again.
+        if !wanted {
+            let _ = self.download_drop(&[key]);
+            return self.stir();
+        }
         self.library_moved();
         let _ = self.keep_within(Some(&key));
     }

@@ -17,6 +17,9 @@
 //! - `fill`: `{title, say, yes, fields: [{key, label, was, digits, secret}], ask}`: asks for these first and puts them in the call; with
 //!   `again: true` in this page's own call.
 //! - `copy`: this text goes to the clipboard.
+//! - `web`: an address to open in the browser.
+//! - `save`: a call that answers with a `name` and `text`, for a file the person keeps where they like.
+//! - `load`: a call that wants the `text` and `name` of a file they pick (JSON).
 //!
 //! With `sure` (`{title, say, yes}`) it asks whether that's right before it does it.
 use serde_json::{json, Value};
@@ -57,6 +60,10 @@ impl Plain {
     pub fn code(&mut self, code: &str, link: &str) {
         let dots: Vec<String> = qrcodegen::QrCode::encode_text(link, qrcodegen::QrCodeEcc::Medium).map(|c| (0..c.size()).map(|y| (0..c.size()).map(|x| if c.get_module(x, y) { '1' } else { '0' }).collect()).collect()).unwrap_or_default();
         self.parts.push(json!({ "code": code, "dots": dots }));
+    }
+    /// Only to scan.
+    pub fn dots(&mut self, link: &str) {
+        self.code("", link);
     }
     /// An address to scan or to type.
     pub fn link(&mut self, link: &str) {

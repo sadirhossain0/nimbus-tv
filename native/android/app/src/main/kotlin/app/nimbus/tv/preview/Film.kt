@@ -473,7 +473,8 @@ fun FilmView(f: Film, tiny: Boolean) {
     var used by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf("") }
     val (space, line, upNext) = remember { listOf(FocusRequester(), FocusRequester(), FocusRequester()) }
-    BackHandler { f.here(); if (f.side != null) f.beside(null) else if (f.held == null && bars && s.narrow.not() && d?.on == true && f.trouble == null && view.isInTouchMode.not()) bars = false else f.close() }
+    fun leave() { f.here(); if (f.side != null) f.beside(null) else if (f.held == null && bars && s.narrow.not() && d?.on == true && f.trouble == null && view.isInTouchMode.not()) bars = false else f.close() }
+    BackHandler { leave() }
     DisposableEffect(Unit) {
         val bar = screen?.window?.let { WindowCompat.getInsetsController(it, view) }
         bar?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -491,6 +492,8 @@ fun FilmView(f: Film, tiny: Boolean) {
     fun key(e: KeyEvent): Boolean {
         val down = e.action == KeyEvent.ACTION_DOWN
         if (down && e.repeatCount == 0) f.here()
+        // Left to itself, Back would first only let go of the button the remote is at.
+        if (e.keyCode == KeyEvent.KEYCODE_BACK) { if (!down && !e.isCanceled) leave(); return true }
         if (f.held != null || f.side != null) return false
         val does: (() -> Unit) = when (e.keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> ({ if (e.repeatCount == 0 && !(e.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY && d?.on == true) && !(e.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE && d?.on == false)) f.toggle() })

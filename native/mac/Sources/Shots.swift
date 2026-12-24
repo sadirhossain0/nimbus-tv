@@ -294,6 +294,35 @@ enum Shots {
         if let x = model.here?.answer?.list("cards").first(where: { $0.str("name") == "The Paper Lighthouse" }) { model.open(["call": "tvTitle", "id": x.str("id")]) }
         await at("The Paper Lighthouse")
         await shot("44s-from-sam", after: 1.5)
+        // Friends send videos through a bot; how the library is; the settings kept in Telegram; this version, and a report.
+        func dots() -> Bool { model.here?.answer?.list("plain").contains { !$0.words("dots").isEmpty } == true }
+        func head(_ words: String) -> Bool { model.here?.answer?.list("plain").contains { $0.str("head") == words } == true }
+        _ = try? await Engine.ask("tvUploadsConnect", ["token": "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw8"])
+        model.visit("tvUploads")
+        await until("there's no bot") { act("make") != nil }
+        await shot("44t-bot", after: 0.7)
+        if let x = act("make") { model.does(x) }
+        await at("Make an upload link")
+        await shot("44u-new", after: 0.7)
+        if let x = act("make") { model.does(x) }
+        await until("there's no upload link") { dots() }
+        await shot("44v-link", after: 0.7)
+        model.visit("tvHealth")
+        await until("the library has no health") { act("check") != nil }
+        await shot("44w-health", after: 0.7)
+        model.visit("tvBackup")
+        await until("there's no backup page") { act("now") != nil }
+        if let x = act("now") { model.does(x) }
+        await until("nothing is backed up") { head("Kept in Telegram") }
+        await shot("44x-backup", after: 0.7)
+        model.visit("tvAbout")
+        await until("the version isn't said") { act("report") != nil }
+        if let x = act("check") { model.does(x) }
+        await until("the new version isn't found") { head("Nimbus TV 99.1.0 is out") }
+        await shot("44y-about", after: 0.7)
+        model.visit("tvReport")
+        await until("there's no report") { dots() }
+        await shot("44z-report", after: 0.7)
         model.visit("tvTime")
         await until("there's no year") { (model.here?.answer?.list("months").count ?? 0) == 12 }
         await shot("45-year", after: 1.5)

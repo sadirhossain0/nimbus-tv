@@ -6,6 +6,7 @@
 pub mod adding;
 pub mod from;
 pub mod app;
+pub mod backup;
 #[cfg(feature = "demo")]
 pub mod demo;
 pub mod downloads;
@@ -36,5 +37,7 @@ mod tap;
 pub mod store;
 pub mod tmdb;
 pub mod trakt;
+pub mod upkeep;
+pub mod uploads;
 pub mod versions;
 pub mod watching;

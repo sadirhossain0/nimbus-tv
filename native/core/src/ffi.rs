@@ -165,6 +165,32 @@ enum Call {
     TvSharedJoin { link: String },
     TvSharedLeave { id: String },
     TvSharedCheck,
+    /// Upload links: the bot, the links, and making one (`tvUploadsPick` until `tvUploadsMake`). Without `on`, a link goes.
+    TvUploads,
+    TvUploadsConnect { token: String },
+    TvUploadsDisconnect,
+    TvUploadsCheck,
+    TvUploadsNew { #[serde(default)] turn: u64 },
+    TvUploadsPick { folder: Option<String>, days: Option<i64> },
+    TvUploadsMake,
+    TvUploadsLink { code: String },
+    TvUploadsSet { code: String, on: Option<bool> },
+    /// How the library is doing.
+    TvHealth,
+    TvHealthClear,
+    /// The settings' backup: in Telegram (without `id`, the file that was read), or a file's `name` and `text`.
+    TvBackup,
+    TvBackupNow,
+    TvBackupFile,
+    TvBackupRead { text: String, #[serde(default)] name: String },
+    TvBackupLeave,
+    TvBackupRestore { id: Option<String> },
+    /// This version and new ones, and reporting a problem.
+    TvAbout,
+    TvAboutCheck,
+    TvAboutAuto { on: bool },
+    TvAboutSkip { version: String },
+    TvReport { #[serde(default)] note: String },
     TvRemove { id: String, op: Option<String> },
     TvMove { id: String, to: Cat, op: Option<String> },
     /// The copy this device plays; without `key`, the best one.
@@ -394,6 +420,28 @@ fn run(c: Call) -> Res<Value> {
         Call::TvSharedJoin { link } => done(tv.shared_join(&link)?),
         Call::TvSharedLeave { id } => done(tv.shared_leave(&id)?),
         Call::TvSharedCheck => done(tv.shared_check()?),
+        Call::TvUploads => tv.uploads_page()?,
+        Call::TvUploadsConnect { token } => done(tv.uploads_connect(&token)?),
+        Call::TvUploadsDisconnect => done(tv.uploads_disconnect()?),
+        Call::TvUploadsCheck => done(tv.uploads_check()?),
+        Call::TvUploadsNew { turn } => tv.uploads_new(turn)?,
+        Call::TvUploadsPick { folder, days } => done(tv.uploads_pick(folder, days)),
+        Call::TvUploadsMake => done(tv.uploads_make()?),
+        Call::TvUploadsLink { code } => tv.uploads_link(&code)?,
+        Call::TvUploadsSet { code, on } => done(tv.uploads_set(&code, on)?),
+        Call::TvHealth => tv.health_page()?,
+        Call::TvHealthClear => done(tv.health_clear()?),
+        Call::TvBackup => tv.backup_page()?,
+        Call::TvBackupNow => done(tv.backup_now()?),
+        Call::TvBackupFile => tv.backup_file()?,
+        Call::TvBackupRead { text, name } => done(tv.backup_read(&text, &name)?),
+        Call::TvBackupLeave => done(tv.backup_leave()),
+        Call::TvBackupRestore { id } => done(tv.backup_restore(id.as_deref())?),
+        Call::TvAbout => tv.about_page()?,
+        Call::TvAboutCheck => done(tv.about_check()),
+        Call::TvAboutAuto { on } => done(tv.about_auto(on)?),
+        Call::TvAboutSkip { version } => done(tv.about_skip(&version)?),
+        Call::TvReport { note } => tv.report_page(&note)?,
         Call::TvTmdbCheck => json!(tv.tmdb.check()),
         Call::TvRemote | Call::TvRemoteSet { .. } | Call::TvRemoteCode | Call::TvRemoteWait | Call::TvRemoteShown { .. } => Value::Null,
     })
@@ -429,6 +477,7 @@ pub fn call(request: &str) -> String {
     }
     match name {
         "settings" => {
+            crate::upkeep::this_app();
             if let Some(folder) = path("at").as_ref().and_then(|a| a.parent()) {
                 *lock(&DEVICE) = Some(Store::new(&folder.join("tv")));
             }
@@ -460,12 +509,13 @@ pub fn call(request: &str) -> String {
             let r = r?;
             let (c, tv) = (client()?, tv()?);
             tv.place_copies(&c);
-            wait::<_, Fail>(async { c.keep_chat_copies(); Ok(()) })?;
+            wait::<_, Fail>(async { c.keep_chat_copies(); c.keep_links(); Ok(()) })?;
             if let Some(name) = r["account"]["name"].as_str() {
                 tv.named(name);
             }
             if let Some(id) = r["account"]["id"].as_str() { tv.kept.set("account-id", &id) }
             tv.party_ready();
+            tv.upkeep_begin();
             Ok(r)
         }),
         "refresh" => {

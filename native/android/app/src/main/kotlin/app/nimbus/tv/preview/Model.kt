@@ -58,6 +58,17 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     /** Things to fill in, over the page. */
     var form by mutableStateOf<(@Composable () -> Unit)?>(null)
     var said by mutableStateOf<String?>(null)
+    internal var filing by mutableStateOf<Filing?>(null)
+    /** What's being added or downloaded, over the corner of the pages. */
+    var going by mutableStateOf(""); private set
+    private suspend fun watchGoing() {
+        while (true) {
+            val a = if (stage == Stage.App && !film.on) runCatching { Engine.ask("tvGoing") as? JSONObject }.getOrNull() else null
+            val part = a.num("part")
+            going = a.str("words") + if (part != null && '%' !in a.str("words")) " · ${(part * 100).toInt()}%" else ""
+            delay(2000)
+        }
+    }
     /** Something not in the library: only what it's about. */
     var about by mutableStateOf<JSONObject?>(null)
     var people by mutableStateOf<JSONObject?>(null); private set
@@ -84,6 +95,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
             if (stage == Stage.Loading) signIn()
         }
         viewModelScope.launch(Dispatchers.IO) { listen() }
+        later { watchGoing() }
         // Pictures for videos that came without, one after another, while nothing plays. The made-up ones have theirs.
         if (!demo) later { while (true) { delay(5000); if (stage == Stage.App && !film.on) runCatching { while (makeLooks(app) { film.on }) delay(2000) } } }
         later { while (true) { delay(5 * 60_000); if (stage == Stage.App) refresh() } }

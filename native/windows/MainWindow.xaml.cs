@@ -23,7 +23,7 @@ public partial class MainWindow : Window
     private readonly List<Page> pages = [];
     private readonly List<(Button Button, JsonObject To)> links = [];
     private readonly Button me;
-    private readonly DispatcherTimer often = new() { Interval = TimeSpan.FromMinutes(5) }, bread = new() { Interval = TimeSpan.FromSeconds(4) };
+    private readonly DispatcherTimer often = new() { Interval = TimeSpan.FromMinutes(5) }, work = new() { Interval = TimeSpan.FromSeconds(2) }, bread = new() { Interval = TimeSpan.FromSeconds(4) };
     private string stage = "loading", faces = "";
     private Step step;
     private bool busy, toldKeep, refreshing, listening;
@@ -86,6 +86,8 @@ public partial class MainWindow : Window
             else return;
             e.Handled = true;
         };
+        work.Tick += async (_, _) => await ShowGoing();
+        work.Start();
         often.Tick += (_, _) => { if (At("app")) Refresh(); };
         bread.Tick += (_, _) => { bread.Stop(); Toast.Visibility = Visibility.Collapsed; };
         Loaded += async (_, _) => { ListenToPhones(); await Start(); await WalkIfAsked(); };
@@ -125,6 +127,17 @@ public partial class MainWindow : Window
         Places.Margin = new(side ? Aside.Width : 0, 0, 0, (narrow ? 58 : 0) + (party is JsonObject ? 64 : 0));
         (Party.Visibility, Party.Margin) = (On(party is JsonObject), new(side ? Aside.Width : 0, 0, 0, narrow ? 58 : 0));
         Bar.Margin = new(side ? Aside.Width : 0, 0, 0, 0);
+        Going.Margin = new(0, 0, 20, Places.Margin.Bottom + 18);
+    }
+    /// <summary>What's being added or downloaded, over the corner of the pages.</summary>
+    private async Task ShowGoing()
+    {
+        JsonNode? a = null;
+        if (At("app")) try { a = await Engine.Ask("tvGoing"); } catch (Problem) { }
+        var words = a.Str("words");
+        if (a?.Num("part") is double p && !words.Contains('%')) words += $" · {(int)(p * 100)}%";
+        GoingText.Text = words;
+        Going.Visibility = a is JsonObject ? Visibility.Visible : Visibility.Collapsed;
     }
     /// <summary>The watch party this is in, or could be in, under the pages; and its video, when that comes on.</summary>
     private async Task Together()

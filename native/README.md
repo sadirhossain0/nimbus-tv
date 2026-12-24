@@ -31,4 +31,5 @@ cd native/core && cargo test
 - [x] In the apps: downloads for watching without internet, a phone as the remote (scan the code, nothing to install)
 - [x] Watching together: a small Telegram group keeps everyone's film in step, with people on the web app too
 - [x] Sharing a library: sections or single titles for friends, by an invite link, and friends' libraries in yours
-- [ ] In the apps: the rest of the settings
+- [x] In the apps: upload links for friends, the settings' backup, library health, what's new and new versions, reporting a problem
+- [ ] In the apps: the rest (voice, casting, a small window, play keys, what's left of the settings)

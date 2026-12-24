@@ -41,6 +41,7 @@
             </Border>
             <Border x:Name="Party" VerticalAlignment="Bottom" Height="64" Background="#FF17151F" BorderBrush="#1AFFFFFF" BorderThickness="0,1,0,0" Visibility="Collapsed"><DockPanel x:Name="PartyLine" Margin="24,0,20,0" /></Border>
             <Border x:Name="Low" VerticalAlignment="Bottom" Background="#FA0B0A10" Visibility="Collapsed"><UniformGrid x:Name="LowLinks" Rows="1" /></Border>
+            <Border x:Name="Going" Background="#F52A2636" CornerRadius="16" Padding="14,7" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,20,18" IsHitTestVisible="False" Visibility="Collapsed"><TextBlock x:Name="GoingText" FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="360" /></Border>
             <Border x:Name="Toast" Background="#FF2A2636" CornerRadius="12" Padding="18,10" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,76" Visibility="Collapsed"><TextBlock x:Name="ToastText" FontSize="14" TextWrapping="Wrap" MaxWidth="520" /></Border>
         </Grid>
     </Grid>

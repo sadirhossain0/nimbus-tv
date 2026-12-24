@@ -138,6 +138,7 @@ final class Model: ObservableObject {
     }
     /// Draws again whenever the engine knows something new.
     private func listen() {
+        Task { await watchGoing() }
         guard !listening else { return }
         listening = true
         Task {
@@ -168,6 +169,19 @@ final class Model: ObservableObject {
         }
         if let p = here { await fill(p) }
         await lookForParty()
+    }
+    /// What's being added or downloaded, over the corner of the pages.
+    @Published private(set) var going: String?
+    func watchGoing() async {
+        while !Task.isCancelled {
+            var words: String?
+            if stage == .app, !film.on, let a = Told(try? await Engine.ask("tvGoing")) {
+                words = a.str("words")
+                if let p = a.num("part"), words?.contains("%") == false { words! += " · \(Int(p * 100))%" }
+            }
+            if words != going { going = words }
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+        }
     }
     /// The watch party this is in, or could be in: what's under the pages. And its video, when that comes on.
     @Published private(set) var party: Told?

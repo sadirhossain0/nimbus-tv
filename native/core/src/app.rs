@@ -99,7 +99,10 @@ pub struct Tv {
     pub shares: Mutex<crate::shares::Shares>,
     closed: AtomicBool,
     /// Answers and pictures from elsewhere.
-    told: [std::path::PathBuf; 2],
+    pub told: [std::path::PathBuf; 2],
+    pub upkeep: Mutex<crate::upkeep::Upkeep>,
+    pub making: Mutex<crate::uploads::Making>,
+    pub backup: Mutex<crate::backup::Backup>,
 }
 
 impl Tv {
@@ -135,7 +138,7 @@ impl Tv {
         Arc::new(Tv {
             #[cfg(feature = "demo")]
             demo,
-            trakt, subs, downloads: Default::default(), kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), ends: Mutex::default(), tried: Mutex::default(), adding: Mutex::default(), draft: Mutex::default(), from: Mutex::default(), watching: Mutex::default(), party: Mutex::default(), shares: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
+            trakt, subs, downloads: Default::default(), kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), ends: Mutex::default(), tried: Mutex::default(), adding: Mutex::default(), draft: Mutex::default(), from: Mutex::default(), watching: Mutex::default(), party: Mutex::default(), shares: Mutex::default(), upkeep: Mutex::default(), making: Mutex::default(), backup: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
     }
     /// What goes on by itself while the app is open.
     pub fn begin(self: &Arc<Self>) {
@@ -155,6 +158,7 @@ impl Tv {
             }
             me.trakt_goes_on();
             me.look_for_internet();
+            me.upkeep();
             if !me.playing.load(Relaxed) { me.shares_go_on() }
             if !me.playing.load(Relaxed) {
                 me.file_next();
@@ -334,6 +338,15 @@ impl Tv {
     }
     pub fn active(&self) -> String {
         lock(&self.state).active.clone()
+    }
+    pub fn profile_ids(&self) -> Vec<String> {
+        lock(&self.state).profiles.list.iter().map(|p| p.id.clone()).collect()
+    }
+    /// The settings came from somewhere else.
+    pub fn settings_moved(&self) {
+        self.tmdb.use_key(key(&self.device));
+        self.look_up();
+        self.stir();
     }
     pub fn profiles(&self) -> Res<Value> {
         self.with(|s, _| json!({
@@ -587,8 +600,15 @@ impl Tv {
             add("Share your library", "Movies and shows you pick, for friends to watch in their own Nimbus TV", "tvSharePage");
             add("Shared with you", "Libraries friends share with you: join one, or leave", "tvSharedPage");
         }
+        let grown = self.profile().is_ok_and(|p| !p.is_kid());
+        if grown { add("Upload links", "Friends send you movies and episodes through your own Telegram bot", "tvUploads") }
         add("Phone remote", "Steer it from your phone and type with its keyboard, with nothing to install", "tvRemote");
         add("Subtitles online", "Find them while a video plays, from OpenSubtitles.com", "tvSubsOnline");
+        if grown {
+            add("Library health", "Telegram, missing parts, downloads to sort, and what this device caches", "tvHealth");
+            add("Backup and restore", "Your settings and how long you watched, for a new device", "tvBackup");
+        }
+        add("About", "This version, what's new, and reporting a problem", "tvAbout");
         all
     }
     pub fn set(&self, what: &str, v: &Value) -> Res<()> {

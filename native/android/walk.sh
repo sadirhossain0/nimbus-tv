@@ -32,8 +32,8 @@ on() { for _ in $(seq 10); do [ -n "$(where "$1" focused)" ] && return; sleep 1;
 # A picture with a finger on the middle of the player's bar.
 peek() { see "Position"; adb shell input motionevent DOWN $P; sleep 2; shot 18f-peek 0; adb shell input motionevent UP $P; sleep 1; }
 tap() { see "$1"; adb shell input tap $P; sleep 1; }
-# Something in a menu of the player, whose buttons go away by themselves.
-menu() { for _ in $(seq 8); do P=$(where "$1"); if [ -z "$P" ]; then adb shell input tap 300 150; else adb shell input tap $P; sleep 1; [ -n "$(where "$2")" ] && return; fi; done; fail "no \"$2\" in the menu \"$1\""; }
+# Something in a menu of the player, whose buttons go away by themselves. On a low phone a long menu is scrolled.
+menu() { for _ in $(seq 8); do P=$(where "$1"); if [ -z "$P" ]; then adb shell input tap 300 150; else adb shell input tap $P; sleep 1; [ -n "$(where "$2")" ] && return; adb shell input swipe ${P% *} 200 ${P% *} 60 300; sleep 1; [ -n "$(where "$2")" ] && return; fi; done; fail "no \"$2\" in the menu \"$1\""; }
 # The same, further down a page.
 down() { for _ in $(seq 8); do P=$(where "$1"); [ -n "$P" ] && break; adb shell input swipe 150 480 150 280 400; sleep 1; done; tap "$1"; }
 # Further down with the remote, until it's at this.
@@ -111,6 +111,11 @@ else
   # Another phone as the remote for this one.
   down "Phone remote|"; see "Steer Nimbus TV"; tap "Phone remote|"; see "http://"; shot 16b-remote
   phone; send '{"t":"home"}'; see "Continue watching"; send '{"t":"text","v":"glass harbor"}'; see "Movies & shows"; shot 16c-typed; tap "Settings|"; see "Appearance"
+  # Friends send videos through a bot; how the library is; the settings kept in Telegram; this version, and a report.
+  down "Upload links|"; see "Connect a bot"; tap "Connect a bot"; tap "Token"; type "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw8"; tap "Connect|"; see "@my_uploads_bot"; shot 28l-bot; tap "Make a link"; see "Where should"; shot 28m-new; down "Make link|"; see "Copy link"; shot 28n-link; key BACK; key BACK; see "Appearance"
+  down "Library health|"; see "Connected to Telegram"; shot 28o-health; key BACK; see "Appearance"
+  down "Backup and restore|"; see "Back up to Telegram"; tap "Back up to Telegram"; see "Kept in Telegram"; shot 28p-backup; key BACK; see "Appearance"
+  down "About|"; see "Check for a new version"; tap "Check for a new version"; see "Nimbus TV 99.1.0 is out"; shot 28q-about; tap "Report a problem"; see "Open on GitHub"; shot 28r-report; key BACK; key BACK; see "Appearance"
   # A download is sorted, a channel made and played, the year looked at, and a profile changed.
   down "Sort downloads|"; see "Waiting for a look"; shot 17-sort 2; down "File it in Movies"; adb shell input swipe 150 200 150 500 400; see "Filed 1 of 1"; shot 18-sorted; key BACK
   # An episode from this phone, and its pictures.

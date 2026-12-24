@@ -38,7 +38,7 @@ partial class Parts
                 var letters = new TextBox { Text = a.Str("code"), IsReadOnly = true, BorderThickness = new(0), Background = Brushes.Transparent, Foreground = Brushes.White, FontFamily = new("Consolas"), FontSize = a.Is("small") ? 16 : 42, TextWrapping = TextWrapping.Wrap, MaxWidth = 420, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
                 AutomationProperties.SetName(letters, "Code");
                 if (!a.All("dots").Any()) return letters.At(48, 10);
-                var dots = new Image { Source = MainWindow.Dots([.. a.All("dots").Select(d => (string)d!)]), Width = 166, Height = 166 };
+                var dots = new Image { Source = MainWindow.Dots([.. a.All("dots").Select(d => (string)d!)]), Width = a.All("dots").Count() > 60 ? 320 : 166, Height = a.All("dots").Count() > 60 ? 320 : 166 };
                 RenderOptions.SetEdgeMode(dots, EdgeMode.Aliased);
                 AutomationProperties.SetName(dots, "QR code");
                 return Look.Row(new Border { Background = Brushes.White, CornerRadius = new(12), Padding = new(12), Child = dots }, letters.At(28)).At(48, 10);
@@ -81,6 +81,32 @@ partial class Parts
             try { Clipboard.SetText(words); ui.Say("Link copied"); } catch (System.Runtime.InteropServices.COMException) { ui.Say("The link couldn't be copied. Try again"); }
         }
         else if (Of(act, "fill") is JsonObject f) Fill(f);
+        else if (act.Str("web") is { Length: > 0 } web)
+        {
+            if (Uri.TryCreate(web, UriKind.Absolute, out var u) && u.Scheme == "https")
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); } catch (System.ComponentModel.Win32Exception) { ui.Say("The browser couldn't be opened"); }
+        }
+        else if (Of(act, "save") is JsonObject save) Save(save);
+        else if (Of(act, "load") is JsonObject load) Load((JsonObject)load.Copy()!);
+    }
+    private async void Save(JsonObject call)
+    {
+        JsonNode? f = null;
+        if (!await ui.Guarded(async () => f = await Engine.Ask(call.Str("call"), call))) return;
+        var d = new Microsoft.Win32.SaveFileDialog { FileName = f.Str("name"), Title = "Save", Filter = "Settings|*.json" };
+        if (d.ShowDialog(ui) != true) return;
+        try { await System.IO.File.WriteAllTextAsync(d.FileName, f.Str("text")); ui.Say("Saved"); }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { await ui.Guarded(() => throw new Problem($"The file couldn't be saved: {e.Message}", "DISK")); }
+    }
+    private async void Load(JsonObject call)
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Title = "Choose a file", Filter = "Settings|*.json|All files|*.*" };
+        if (d.ShowDialog(ui) != true) return;
+        // A larger file isn't one of ours: the engine says so.
+        try { call["text"] = new System.IO.FileInfo(d.FileName).Length > 200_000 ? "" : await System.IO.File.ReadAllTextAsync(d.FileName); }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { await ui.Guarded(() => throw new Problem($"The file couldn't be read: {e.Message}", "DISK")); return; }
+        call["name"] = System.IO.Path.GetFileName(d.FileName);
+        ui.Act(call.Str("call"), call);
     }
     private void Fill(JsonObject f)
     {

@@ -1,5 +1,5 @@
 //! Pages the engine describes itself: words, lines and buttons (native/core/src/plain.rs says what can be on them).
-use crate::engine::text;
+use crate::engine::{ask, text, Problem};
 use crate::more::{button, column, line, wide};
 use crate::style::{flowing, image, story, words};
 use crate::window::Ui;
@@ -8,6 +8,8 @@ use gtk::glib;
 use serde_json::{json, Value};
 use std::rc::Rc;
 
+/// A larger file isn't one of ours: the engine says so.
+const LARGEST: i64 = 200_000;
 fn list(v: &Value) -> impl Iterator<Item = &Value> {
     v.as_array().into_iter().flatten()
 }
@@ -34,7 +36,7 @@ impl Ui {
             "plain-code" => {
                 let b = gtk::Box::builder().spacing(28).build();
                 let dots: Vec<String> = list(&a["dots"]).filter_map(|d| Some(d.as_str()?.to_string())).collect();
-                if !dots.is_empty() { b.append(&crate::sign::dotted(190, Rc::new(std::cell::RefCell::new(dots)))) }
+                if !dots.is_empty() { b.append(&crate::sign::dotted(if dots.len() > 60 { 340 } else { 190 }, Rc::new(std::cell::RefCell::new(dots)))) }
                 let w = gtk::Label::builder().label(text(a, "code")).css_classes([if a["small"] == true { "address" } else { "letters" }]).wrap(a["small"] == true).wrap_mode(gtk::pango::WrapMode::WordChar).width_chars(if a["small"] == true { 34 } else { -1 }).max_width_chars(40).xalign(0.0).selectable(true).focusable(false).build();
                 b.append(&w);
                 wide(&b)
@@ -107,6 +109,30 @@ impl Ui {
         else if let Some(o) = act["again"].as_object() { let o = o.clone(); self.again(|q| for (k, v) in o { q[k] = v }) }
         else if let Some(t) = act["copy"].as_str() { self.window.clipboard().set_text(t); self.say("Link copied") }
         else if act["fill"].is_object() { self.fill_in(&act["fill"]) }
+        else if let Some(t) = act["web"].as_str() { gtk::UriLauncher::new(t).launch(Some(&self.window), gtk::gio::Cancellable::NONE, |_| ()) }
+        else if act["save"].is_object() || act["load"].is_object() {
+            let (ui, act) = (self.clone(), act.clone());
+            glib::spawn_future_local(async move {
+                let done = if act["save"].is_object() { ui.save_as(act["save"].clone()).await } else { ui.load_from(act["load"].clone()).await };
+                match done { Ok(()) => ui.redraw(), Err(p) => ui.trouble(p) }
+            });
+        }
+    }
+    async fn save_as(self: &Rc<Self>, call: Value) -> Result<(), Problem> {
+        let f = ask(call).await?;
+        // An error here means the person closed the window without choosing.
+        let Ok(to) = gtk::FileDialog::builder().title("Save").initial_name(text(&f, "name")).build().save_future(Some(&self.window)).await else { return Ok(()) };
+        to.replace_contents_future(text(&f, "text").into_bytes(), None, false, gtk::gio::FileCreateFlags::NONE).await.map_err(|e| Problem::new(&format!("The file couldn't be saved: {}", e.1.message()), "DISK"))?;
+        self.say("Saved");
+        Ok(())
+    }
+    async fn load_from(self: &Rc<Self>, mut call: Value) -> Result<(), Problem> {
+        let Ok(from) = gtk::FileDialog::builder().title("Choose a file").build().open_future(Some(&self.window)).await else { return Ok(()) };
+        let size = from.query_info_future("standard::size", gtk::gio::FileQueryInfoFlags::NONE, glib::Priority::DEFAULT).await.map(|i| i.size()).unwrap_or(0);
+        let bytes = if size > LARGEST { vec![] } else { from.load_contents_future().await.map_err(|e| Problem::new(&format!("The file couldn't be read: {}", e.message()), "DISK"))?.0.to_vec() };
+        call["text"] = json!(String::from_utf8_lossy(&bytes));
+        call["name"] = json!(from.basename().unwrap_or_default().to_string_lossy());
+        ask(call).await.map(|_| ())
     }
     fn fill_in(self: &Rc<Self>, f: &Value) {
         let say = text(f, "say");

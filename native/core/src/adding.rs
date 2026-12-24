@@ -203,7 +203,7 @@ impl Tv {
     pub fn adding_now(&self) -> bool {
         lock(&self.adding).iter().any(|j| !j.over())
     }
-    fn adding(&self) -> Value {
+    pub fn adding(&self) -> Value {
         let all = lock(&self.adding);
         json!(all.iter().map(|j| {
             let sent = j.op.done.load(Relaxed) as f64 / (j.op.total.load(Relaxed).max(1)) as f64;

@@ -4,7 +4,7 @@
 # Needs xvfb, xdotool, imagemagick and dbus. The window's title says where it is.
 set -euo pipefail
 if [ -z "${WALKING:-}" ]; then
-  ALL=(); for PART in 1 2 3 4 5 6; do PART=$PART WALKING=1 xvfb-run -a -s "-screen 0 1280x720x24" dbus-run-session bash "$0" "$@" & ALL+=($!); sleep 1.5; done
+  ALL=(); for PART in 1 2 3 4 5 6 7; do PART=$PART WALKING=1 xvfb-run -a -s "-screen 0 1280x720x24" dbus-run-session bash "$0" "$@" & ALL+=($!); sleep 1.5; done
   for P in "${ALL[@]}"; do wait "$P" || BAD=1; done; exit ${BAD:-0}
 fi
 mkdir -p "$2"; OUT="$(cd "$2" && pwd)"; HOME_DIR=$(mktemp -d)
@@ -46,7 +46,7 @@ key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; sleep 2; key Right Right
 key ctrl+3; at "TV Series"; key Return; at "Harbor Lights"; sleep 2; key Down Down Right Return; sleep 3; shot 52-episode
 key ctrl+6; at "Downloads"; sleep 1; shot 53-downloads; for _ in $(seq 20); do xdotool click 5; done; shot 54-how
 # A phone as the remote, steering it from there: searching, playing, and back Home.
-key ctrl+comma; at "Settings"; sleep 1; for _ in $(seq 17); do key Down; done; key Return; at "Phone remote"; sleep 1; key Return; sleep 1; shot 55-remote
+key ctrl+comma; at "Settings"; sleep 1; for _ in $(seq 18); do key Down; done; key Return; at "Phone remote"; sleep 1; key Return; sleep 1; shot 55-remote
 FILE=$(grep -rl '"token"' "$HOME_DIR/config" | head -1); [ -n "$FILE" ] || fail "the remote isn't on"
 PHONE="http://127.0.0.1:$(sed 's/.*"port":\([0-9]*\).*/\1/' "$FILE")/$(sed 's/.*"token":"\([^"]*\)".*/\1/' "$FILE")"
 curl -sN "$PHONE/events" > "$OUT/told-$PART.txt" & sleep 1; send() { curl -sf -d "$1" "$PHONE/cmd" || fail "the phone isn't heard"; sleep 0.7; }
@@ -64,6 +64,14 @@ key Escape; at "Settings"; sleep 1; key Down Return; at "Share your library"; sl
 key Tab Tab Tab space; sleep 1; key Down Down Down space; sleep 1; key Up Return; shot 71-invite 3; key Escape; at "Share your library"; shot 71b-shared 3
 key Escape; at "Settings"; key slash; at "Search"; key ctrl+comma; at "Settings"; sleep 1; for _ in $(seq 15); do key Down; done; key Return; at "Share your library"; sleep 1
 key Escape; at "Settings"; sleep 1; key Down Return; at "Shared with you"; sleep 1; key Return; sleep 1; shot 72-link 0; xdotool type "https://t.me/+samlibrary"; key Return; shot 73-with-you 2
+elif [ $PART = 7 ]; then
+# Friends send videos through a bot; how the library is; the settings kept in Telegram; this version, and a report.
+row() { key ctrl+comma; at "Settings"; sleep 1; for _ in $(seq "$1"); do key Down; done; key Return; at "$2"; sleep 1; }
+row 17 "Upload links"; shot 80-bot 0; key Return; sleep 1; xdotool type "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw8"; key Return; sleep 2; shot 81-connected 0; key Tab Tab Return; at "Make an upload link"; sleep 1; shot 82-new 0
+for _ in $(seq 8); do key Tab; done; key Return; shot 83-link 1; sleep 3; shot 84-arrived 0
+row 20 "Library health"; shot 85-health 0
+row 21 "Backup and restore"; shot 86-backup 0; key Return; sleep 2; shot 87-backed-up 0
+row 22 "About"; shot 88-about 0; key Return; sleep 3; shot 89-new-version 0; key Tab Return; at "Report a problem"; sleep 1; shot 90-report 0
 elif [ $PART = 4 ]; then
 # With only the keyboard: a download is sorted, a channel made and played, a profile changed, and the year looked at.
 key Down Return; at "Sort downloads"; sleep 2; shot 40-sort; key Down Down Left Return; shot 41-sorted 3
