@@ -510,7 +510,7 @@ impl Tv {
     }
     pub fn settings(&self) -> Value {
         json!({
-            "layout": self.layout(), "autoSort": self.on("auto-sort", true), "tmdb": !self.on("tmdb-off", false), "tmdbKey": !self.text("tmdb-key").is_empty(), "tmdbBuiltIn": built_in().is_some(),
+            "layout": self.layout(), "sound": match self.text("sound").as_str() { "night" => "night", "voices" => "voices", _ => "normal" }, "autoSort": self.on("auto-sort", true), "tmdb": !self.on("tmdb-off", false), "tmdbKey": !self.text("tmdb-key").is_empty(), "tmdbBuiltIn": built_in().is_some(),
             "tmdbStatus": self.tmdb.known().status,
             "autoplay": self.on("autoplay", true), "askStill": self.on("still-watching", true), "autoSkip": self.on("auto-skip", false), "findSkips": self.on("find-skips", true), "skipsFound": self.skips_found(),
         })
@@ -518,6 +518,7 @@ impl Tv {
     pub fn set(&self, what: &str, v: &Value) -> Res<()> {
         let name = match what {
             "layout" => "layout",
+            "sound" => "sound",
             "autoSort" => "auto-sort",
             "autoplay" => "autoplay",
             "askStill" => "still-watching",

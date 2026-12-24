@@ -51,6 +51,8 @@ enum Call {
     TvMarkCredits { key: String, last: Option<f64> },
     /// A button was pressed while this plays.
     TvAwake { id: String, key: String, at: f64, channel: Option<String> },
+    /// How subtitles are drawn, and what can be chosen about it. `key`: the file with them, which can come `by` seconds later.
+    TvCaptions { key: String, by: Option<f64>, #[serde(default)] look: serde_json::Map<String, Value> },
     /// The subtitles ("" for none) or the sound track they picked for this show: its language, or its name.
     TvSpeaks { id: String, sub: Option<String>, audio: Option<String> },
     /// Before the next one starts by itself: whether to ask if anyone's still there. `stopped`: the sleep timer ran out. Then
@@ -165,6 +167,7 @@ fn run(c: Call) -> Res<Value> {
         Call::TvMarkIntro { key, from, to } => tv.mark_intro(&key, from.zip(to))?,
         Call::TvMarkCredits { key, last } => tv.mark_credits(&key, last)?,
         Call::TvAwake { id, key, at, channel } => done(tv.awake(&id, &key, at, channel)),
+        Call::TvCaptions { key, by, look } => tv.captions(&key, by, &look),
         Call::TvSpeaks { id, sub, audio } => done(tv.speaks(&id, sub, audio)),
         Call::TvStill { stopped } => tv.still(stopped)?,
         #[cfg(feature = "demo")]

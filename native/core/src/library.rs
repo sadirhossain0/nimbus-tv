@@ -203,7 +203,7 @@ pub(crate) fn meta(f: &CloudFile) -> Option<&Meta> {
     f.parts.first()?.meta.as_ref()
 }
 /// What an artwork or subtitle file is for.
-fn asset(f: &CloudFile) -> Option<&Meta> {
+pub fn asset(f: &CloudFile) -> Option<&Meta> {
     meta(f)?.get("as")?.as_object()
 }
 fn text<'a>(m: Option<&'a Meta>, k: &str) -> Option<&'a str> {

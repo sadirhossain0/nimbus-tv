@@ -8,6 +8,10 @@ extern "C" {
 /* Free the result with nimbustv_free. Never returns NULL. */
 char *nimbustv_call(const char *request);
 void nimbustv_free(char *result);
+#ifdef __APPLE__
+/* An MTAudioProcessingTap for night mode ("night") or clear voices ("voices"). The caller owns it; NULL if there can't be one. */
+const void *nimbustv_tap(const char *mode);
+#endif
 #ifdef __cplusplus
 }
 #endif

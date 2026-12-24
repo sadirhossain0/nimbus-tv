@@ -143,6 +143,12 @@ enum Shots {
         let trip = Told(try? await Engine.ask("tvTitle", ["id": "series:s:northbound"]))?.list("episodes").first?.str("key") ?? ""
         model.film.open("series:s:northbound", trip, start: true)
         await until("the episode doesn't play", 600) { model.film.deck?.ready == true && (model.film.deck?.long ?? 0) > 0 }
+        // Its sound for the night: the engine gets to work on it.
+        model.film.pick(tone: "night")
+        await until("night mode isn't in the sound's way") { model.film.deck?.player.currentItem?.audioMix != nil }
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        need(model.film.trouble == nil && model.film.deck?.on == true, "it doesn't go on with night mode")
+        model.film.pick(tone: "normal")
         model.film.deck?.jump(20)
         await until("there's no Skip Intro") { model.film.offer == "intro" }
         await shot("44a-skip-intro", after: 0.5)

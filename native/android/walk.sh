@@ -77,6 +77,7 @@ else
   adb shell input swipe 150 500 150 150 500; shot 15-episodes 2
   # An intro is skipped, and the sleep timer is on.
   key BACK; see "TV Series"; tap "Northbound"; tap "Play|"; tap "On 10 seconds"; tap "On 10 seconds"; see "Skip intro"; shot 26-skip-intro; tap "Skip intro"; sleep 1; adb shell input tap 300 150
+  tap "Sound"; see "Clear voices"; shot 26b-night; tap "Night mode: loud scenes quieter"; sleep 1
   tap "Sleep timer"; see "End of episode"; shot 27-sleep; tap "End of episode"; see "At the end"; key BACK; see "Up next"
   tap "Settings|"; see "Appearance"; shot 16-settings
   # A download is sorted, a channel made and played, the year looked at, and a profile changed.

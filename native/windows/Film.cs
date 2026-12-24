@@ -34,6 +34,7 @@ public sealed class FilmPage : Grid
     private List<(string Key, string Name)> known = [];
     private string using_ = "", id = "", key = "";
     private string[] sounds = [];
+    private string tone = "normal";
     private int turn, heard;
     private double speed = 1, watched;
     private DateTime used = DateTime.UtcNow, counted = DateTime.UtcNow;
@@ -41,7 +42,7 @@ public sealed class FilmPage : Grid
     private string? channel;
     private bool setting, stay, blind, converted;
     /// <summary>What tvSkips says about it, once its length is known; and the settings that go with it.</summary>
-    private JsonNode? skips, likes;
+    private JsonNode? skips, likes, look;
     /// <summary>They're watching the credits. It was left at credits that run to its end. The intro was skipped by itself.</summary>
     private bool credits, done, skipped;
     /// <summary>What's in the corner now, and how long the next one has been on offer.</summary>
@@ -84,7 +85,7 @@ public sealed class FilmPage : Grid
         StackPanel Part(HorizontalAlignment side, params UIElement[] all) { var p = Row(all); p.HorizontalAlignment = side; return p; }
         tools.Children.Add(new Grid { Margin = new(20, 0, 20, 14), Children = { Part(HorizontalAlignment.Left, sound, loud), Part(HorizontalAlignment.Center, Act("less", "Back 10 seconds (Left)", () => Skip(-10), 48), play.At(8, 0, 8), Act("more", "On 10 seconds (Right)", () => Skip(10), 48), next), Part(HorizontalAlignment.Right, moon, tracks, subs, fast, more, full) } });
         (said.TextAlignment, said.VerticalAlignment, said.HorizontalAlignment, said.IsHitTestVisible) = (TextAlignment.Center, VerticalAlignment.Bottom, HorizontalAlignment.Center, false);
-        said.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 1, Color = Colors.Black, Opacity = 1 };
+        said.Padding = new(12, 2, 12, 4);
         sorryWords.TextAlignment = TextAlignment.Center;
         sorry = new() { Child = sorryWords, MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
         moon.VerticalAlignment = VerticalAlignment.Center;
@@ -127,12 +128,14 @@ public sealed class FilmPage : Grid
         {
             n = await Engine.Ask("tvPlaying", new { id = id == "" ? null : id, key, channel, at, byItself = itself });
             likes = await Engine.Ask("tvSettings");
+            Looks(new { key = "" });
             s = await Engine.Ask("stream", new { key });
             var set = await Engine.Ask("settings");
             if (mine != turn) return;
             Fast(set.Num("speed") ?? 1);
             // What Windows is good at starts at once. For the rest, a look inside says what has to be converted.
-            if (Path.GetExtension(s.Str("url")).ToLowerInvariant() is not (".mp4" or ".m4v" or ".mov" or ".wmv" or ".asf")) made = await Engine.Ask("convert", new { key });
+            tone = likes.Str("sound") is { Length: > 0 } t ? t : "normal";
+            if (tone != "normal" || Path.GetExtension(s.Str("url")).ToLowerInvariant() is not (".mp4" or ".m4v" or ".mov" or ".wmv" or ".asf")) made = await Engine.Ask("convert", new { key, mode = tone });
         }
         catch (Problem p)
         {
@@ -174,7 +177,7 @@ public sealed class FilmPage : Grid
     {
         var mine = turn;
         JsonNode? made = null;
-        try { made = await Engine.Ask("convert", new { key, again = true }); } catch (Problem) { }
+        try { made = await Engine.Ask("convert", new { key, again = true, mode = tone }); } catch (Problem) { }
         if (mine != turn || Deck != was) return;
         if (made == null)
         {
@@ -358,6 +361,29 @@ public sealed class FilmPage : Grid
         act.Children[0].Focus();
     }
     /// <summary>The sleep timer, and marking what can be skipped.</summary>
+    /// <summary>Night mode and Clear voices. Windows' players don't hand over their sound, so it's converted for them.</summary>
+    public async Task Tone(string what)
+    {
+        if (what == tone) return;
+        tone = what;
+        await Engine.Ask("tvSettings", new { set = new { sound = what } });
+        if (Deck is not { } d || d.Long <= 0) return;
+        var (mine, at) = (turn, d.At);
+        d.Close();
+        wait.Visibility = Visibility.Visible;
+        JsonNode? made = null;
+        try { made = await Engine.Ask("convert", new { key, mode = tone }); } catch (Problem) { }
+        if (mine != turn) return;
+        if (made == null)
+        {
+            // As the film is.
+            await Engine.Ask("convertStop");
+            (converted, sounds, heard) = (false, [], 0);
+            if (what != "normal") ui.Say("This video's sound can't be changed");
+        }
+        var url = (await Engine.Ask("stream", new { key })).Str("url");
+        if (mine == turn) Put(made, url, at);
+    }
     private void PickMore()
     {
         var menu = new ContextMenu { PlacementTarget = more, Placement = PlacementMode.Top };
@@ -372,6 +398,10 @@ public sealed class FilmPage : Grid
         foreach (var n in new[] { 15, 30, 45, 60, 90 }) Add(s, n < 60 ? $"{n} minutes" : n == 60 ? "1 hour" : $"1 hour {n - 60} minutes", () => (sleep, sleepEnd) = (DateTime.UtcNow.AddMinutes(n), false));
         Add(s, now.Is("show") ? "End of episode" : "End of movie", () => (sleep, sleepEnd) = (null, true), sleepEnd);
         menu.Items.Add(s);
+        var tones = new MenuItem { Header = "Night mode and voices" };
+        foreach (var (what, words) in new[] { ("normal", "Normal"), ("night", "Night mode: loud scenes quieter, quiet voices louder"), ("voices", "Clear voices: dialogue lifted over music and effects") })
+            Add(tones, words, () => _ = ui.Guarded(() => Tone(what)), tone == what);
+        menu.Items.Add(tones);
         menu.Items.Add(new Separator());
         string Now(string k, string name) => skips?[k] is JsonObject w ? $"{name}: {Deck.Clock(w.Num("from") ?? 0)}–{Deck.Clock(w.Num("to") ?? 0)} · {w.Str("how")}" : $"{name}: not found yet";
         var can = skips.Is("canMark");
@@ -423,7 +453,10 @@ public sealed class FilmPage : Grid
         play.ToolTip = d.On ? "Pause (Space)" : "Play (Space)";
         AutomationProperties.SetName(play, d.On ? "Pause" : "Play");
         wait.Visibility = waiting && !sorry.IsVisible ? Visibility.Visible : Visibility.Collapsed;
-        said.Text = string.Join("\n", lines.Where(l => l.From <= d.At && d.At < l.To).Select(l => l.Text));
+        var late = look.Num("late") ?? 0;
+        said.Text = string.Join("\n", lines.Where(l => l.From + late <= d.At && d.At < l.To + late).Select(l => l.Text));
+        said.Visibility = said.Text == "" ? Visibility.Collapsed : Visibility.Visible;
+        said.FontSize = Math.Clamp(ActualHeight * (look.Num("part") ?? 0.042), look.Num("least") ?? 18, look.Num("most") ?? 46);
         said.Margin = new(40, 0, 40, tools.IsVisible ? 150 : 48);
         moon.Text = sleepEnd ? "☾ At the end" : sleep is { } t ? $"☾ {Math.Ceiling(Math.Max(0, (t - DateTime.UtcNow).TotalMinutes))} min" : "";
         if (d.On && !waiting && DateTime.UtcNow - used > TimeSpan.FromSeconds(3) && Mouse.Captured == null) Bars(false);
@@ -459,11 +492,46 @@ public sealed class FilmPage : Grid
         }
         menu.IsOpen = true;
     }
-    private void PickSubtitles() => Pick(subs, known.Prepend(("", "Off")).Select(k => (k.Item2, k.Item1 == using_, (Action)(async () => { Speaks(new { id = now?["id"], sub = k.Item1 == "" ? "" : k.Item2 }); await Read(k.Item1); }))));
+    private void PickSubtitles()
+    {
+        var menu = new ContextMenu { PlacementTarget = subs, Placement = PlacementMode.Top };
+        void Add(ItemsControl to, string words, bool on, Action? act)
+        {
+            var m = new MenuItem { Header = words.Replace("_", "__"), IsChecked = on, IsEnabled = act != null };
+            m.Click += (_, _) => act!();
+            to.Items.Add(m);
+        }
+        foreach (var (k, name) in known.Prepend(("", "Off"))) Add(menu, name, k == using_, async () => { Speaks(new { id = now?["id"], sub = k == "" ? "" : name }); await Read(k); });
+        menu.Items.Add(new Separator());
+        if (using_ != "")
+        {
+            Add(menu, "Timing: " + look.Str("words"), false, null);
+            foreach (var (name, by) in new[] { ("Earlier", -0.25), ("Later", 0.25), ("Reset", 0.0) }) Add(menu, name, false, () => Looks(new { key = using_, by }));
+            menu.Items.Add(new Separator());
+        }
+        foreach (var c in look.All("choices"))
+        {
+            var one = new MenuItem { Header = c.Str("name") };
+            foreach (var x in c.All("all")) Add(one, x.Str("name"), x.Str("is") == c.Str("on"), () => Looks(new { key = using_, look = new Dictionary<string, string> { [c.Str("what")] = x.Str("is") } }));
+            menu.Items.Add(one);
+        }
+        menu.IsOpen = true;
+    }
+    /// <summary>How the subtitles look and how late they come; <paramref name="with"/> can change it.</summary>
+    public void Looks(object with)
+    {
+        try { look = Engine.Now("tvCaptions", with); } catch (Problem) { }
+        var bg = look.Str("bg");
+        said.Background = bg == "box" ? new SolidColorBrush(Color.FromArgb(153, 0, 0, 0)) : null;
+        said.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(look.Str("color") is { Length: > 0 } c ? c : "#ffffff"));
+        said.Effect = bg == "shadow" ? new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 8, ShadowDepth = 1, Color = Colors.Black, Opacity = 1 } : null;
+        Draw();
+    }
     private async Task Read(string which)
     {
         var mine = turn;
         (using_, lines) = (which, []);
+        Looks(new { key = which });
         if (which == "") return;
         try
         {

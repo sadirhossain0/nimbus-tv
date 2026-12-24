@@ -8,7 +8,10 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
+use nimbus_tv_core::sound::{Mode, Sound};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const SPEEDS: [f64; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
@@ -16,6 +19,44 @@ const SPEEDS: [f64; 7] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 const WAIT: f64 = 10.0;
 /// Minutes until it stops.
 const SLEEP: [u32; 5] = [15, 30, 45, 60, 90];
+
+/// Night mode and Clear voices, as the engine names them.
+const SOUNDS: [(&str, &str); 3] = [("normal", "Normal"), ("night", "Night mode: loud scenes quieter, quiet voices louder"), ("voices", "Clear voices: dialogue lifted over music and effects")];
+/// Which one is on: read where the sound goes by.
+static SOUND: AtomicUsize = AtomicUsize::new(0);
+/// The sound goes through this after what keeps voices' pitch: the engine works on it here.
+pub fn through(pitch: gst::Element) -> gst::Element {
+    use gst::prelude::*;
+    let made = || -> Option<gst::Element> {
+        let make = |name: &str| gst::ElementFactory::make(name).build().ok();
+        let (turn, form, out) = (make("audioconvert")?, make("capsfilter")?, make("audioconvert")?);
+        form.set_property("caps", gst::Caps::builder("audio/x-raw").field("format", if cfg!(target_endian = "little") { "F32LE" } else { "F32BE" }).field("layout", "interleaved").build());
+        let bin = gst::Bin::new();
+        bin.add_many([&pitch, &turn, &form, &out]).ok()?;
+        gst::Element::link_many([&pitch, &turn, &form, &out]).ok()?;
+        bin.add_pad(&gst::GhostPad::with_target(&pitch.static_pad("sink")?).ok()?).ok()?;
+        bin.add_pad(&gst::GhostPad::with_target(&out.static_pad("src")?).ok()?).ok()?;
+        let sound: Mutex<Option<Sound>> = Mutex::default();
+        form.static_pad("src")?.add_probe(gst::PadProbeType::BUFFER, move |pad, info| {
+            let Ok(mut sound) = sound.lock() else { return gst::PadProbeReturn::Ok };
+            let mode = Mode::of(SOUNDS[SOUND.load(Relaxed)].0);
+            if mode == Mode::Normal { *sound = None; return gst::PadProbeReturn::Ok }
+            let Some(caps) = pad.current_caps() else { return gst::PadProbeReturn::Ok };
+            let Some((rate, channels)) = caps.structure(0).and_then(|s| Some((s.get::<i32>("rate").ok()? as u32, s.get::<i32>("channels").ok()? as usize))) else { return gst::PadProbeReturn::Ok };
+            if !sound.as_ref().is_some_and(|s| (s.mode, s.rate, s.channels) == (mode, rate, channels)) { *sound = Some(Sound::new(mode, rate, channels)) }
+            if let (Some(s), Some(b)) = (sound.as_mut(), info.buffer_mut()) {
+                if let Ok(mut map) = b.make_mut().map_writable() {
+                    // The player's memory is aligned for floats; were it not, the sound would go through unchanged.
+                    let (before, all, _) = unsafe { map.as_mut_slice().align_to_mut::<f32>() };
+                    if before.is_empty() { s.go(all) }
+                }
+            }
+            gst::PadProbeReturn::Ok
+        });
+        Some(bin.upcast())
+    };
+    made().unwrap_or(pitch)
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Sleep { Off, At(Instant), End }
@@ -48,6 +89,8 @@ pub struct Film {
     now: RefCell<Value>,
     /// The subtitles there are: which file, and what it's called.
     names: RefCell<Vec<(String, String)>>,
+    /// How they look, how late they come and what can be chosen.
+    look: RefCell<Value>,
     lines: RefCell<Vec<(f64, f64, String)>>,
     /// Which one was asked for last.
     turn: Cell<u32>,
@@ -146,7 +189,7 @@ impl Film {
         let acts = gio::SimpleActionGroup::new();
         all.insert_action_group("film", Some(&acts));
         let t = Instant::now();
-        Film { all, picture, name, about, said, wait, sorry, sorry_words, top, low, play, next, place, at_words, left_words, loud, subs, fast, full, soon, soon_inside, acts, deck: RefCell::default(), now: RefCell::default(), names: RefCell::default(), lines: RefCell::default(), turn: Cell::new(0), used: Cell::new(t), kept: Cell::new(t), watched: Cell::new(0.0), counted: Cell::new(t), stay: Cell::new(false), credits: Cell::new(false), skips: RefCell::default(), likes: RefCell::default(), offer: RefCell::default(), waited: Cell::new(0.0), count: words("", "kicker"), done: Cell::new(false), skipped: Cell::new(false), heard: Cell::new(false), sleep: Cell::new(Sleep::Off), moon, mark: Cell::new(None), tools, hold, channel: RefCell::default(), awake: Cell::new(0) }
+        Film { all, picture, name, about, said, wait, sorry, sorry_words, top, low, play, next, place, at_words, left_words, loud, subs, fast, full, soon, soon_inside, acts, deck: RefCell::default(), now: RefCell::default(), names: RefCell::default(), look: RefCell::default(), lines: RefCell::default(), turn: Cell::new(0), used: Cell::new(t), kept: Cell::new(t), watched: Cell::new(0.0), counted: Cell::new(t), stay: Cell::new(false), credits: Cell::new(false), skips: RefCell::default(), likes: RefCell::default(), offer: RefCell::default(), waited: Cell::new(0.0), count: words("", "kicker"), done: Cell::new(false), skipped: Cell::new(false), heard: Cell::new(false), sleep: Cell::new(Sleep::Off), moon, mark: Cell::new(None), tools, hold, channel: RefCell::default(), awake: Cell::new(0) }
     }
     fn deck(&self) -> Option<Rc<Deck>> {
         self.deck.borrow().clone()
@@ -185,10 +228,18 @@ impl Film {
         let shows = icon(if d.on.get() { "pause" } else { "play" });
         if let Some(i) = self.play.child().and_downcast::<gtk::Image>() { if i.icon_name().as_deref() != Some(&shows) { i.set_icon_name(Some(&shows)); self.play.set_tooltip_text(Some(if d.on.get() { "Pause (Space)" } else { "Play (Space)" })) } }
         self.wait.set_visible(d.waiting() && !self.sorry.is_visible());
-        let said = self.lines.borrow().iter().filter(|l| l.0 <= at && at < l.1).map(|l| l.2.as_str()).collect::<Vec<_>>().join("\n");
+        let look = self.look.borrow();
+        let late = look["late"].as_f64().unwrap_or(0.0);
+        let said = self.lines.borrow().iter().filter(|l| l.0 + late <= at && at < l.1 + late).map(|l| l.2.as_str()).collect::<Vec<_>>().join("\n");
         self.said.set_visible(!said.is_empty());
         self.said.set_margin_bottom(if self.low.reveals_child() { 150 } else { 48 });
         if self.said.label() != said { self.said.set_label(&said) }
+        let high = (f64::from(self.all.height()) * look["part"].as_f64().unwrap_or(0.042)).clamp(look["least"].as_f64().unwrap_or(18.0), look["most"].as_f64().unwrap_or(46.0));
+        let form = gtk::pango::AttrList::new();
+        form.insert(gtk::pango::AttrSize::new_size_absolute((high * f64::from(gtk::pango::SCALE)) as i32));
+        if self.said.attributes().as_ref() != Some(&form) { self.said.set_attributes(Some(&form)) }
+        for (class, on) in [("boxed", look["bg"] != "shadow" && look["bg"] != "none"), ("shadowed", look["bg"] == "shadow"), ("yellow", look["color"] == "#ffe14d")] { if on != self.said.has_css_class(class) { if on { self.said.add_css_class(class) } else { self.said.remove_css_class(class) } } }
+        drop(look);
         let sleep = match self.sleep.get() { Sleep::Off => String::new(), Sleep::At(t) => format!("☾ {} min", (t.saturating_duration_since(Instant::now()).as_secs() + 59) / 60), Sleep::End => "☾ At the end".into() };
         self.moon.set_visible(!sleep.is_empty());
         if self.moon.label() != sleep { self.moon.set_label(&sleep) }
@@ -254,6 +305,9 @@ impl Ui {
             for x in s["subtitles"].as_array().into_iter().flatten() { let k = text(x, "key"); if !subs.iter().any(|s| s.0 == k) && x["fits"] == true { subs.push((k, text(x, "name"))) } }
             *f.now.borrow_mut() = n;
             let me = Rc::downgrade(&ui);
+            let sound = text(&ui.film.likes.borrow(), "sound");
+            SOUND.store(SOUNDS.iter().position(|s| s.0 == sound).unwrap_or(0), Relaxed);
+            if let Some(a) = ui.film.acts.lookup_action("sound").and_downcast::<gio::SimpleAction>() { a.set_state(&SOUNDS[SOUND.load(Relaxed)].0.to_variant()) }
             let deck = Deck::new(&text(&s, "url"), Some(&f.picture), from, speed, move |w| {
                 let Some(ui) = me.upgrade() else { return };
                 match w {
@@ -426,6 +480,13 @@ impl Ui {
             menu.append_submenu(Some("Sound"), &sound);
             if let Some(a) = f.acts.lookup_action("track").and_downcast::<gio::SimpleAction>() { a.set_state(&d.heard.borrow().to_variant()) }
         }
+        let sound = gio::Menu::new();
+        for (what, name) in SOUNDS {
+            let i = gio::MenuItem::new(Some(name), None);
+            i.set_action_and_target_value(Some("film.sound"), Some(&what.to_variant()));
+            sound.append_item(&i);
+        }
+        menu.append_submenu(Some("Night mode and voices"), &sound);
         let marks = gio::Menu::new();
         if n["show"] == true {
             marks.append(Some(&said("intro", "Intro")), Some("film.none"));
@@ -529,7 +590,32 @@ impl Ui {
             i.set_action_and_target_value(Some("film.subtitles"), Some(&key.to_variant()));
             menu.append_item(&i);
         }
-        f.subs.set_menu_model(Some(&menu));
+        let of = now(json!({ "call": "tvCaptions", "key": on })).unwrap_or_default();
+        let whole = gio::Menu::new();
+        whole.append_section(None, &menu);
+        if !on.is_empty() {
+            let time = gio::Menu::new();
+            for (name, by) in [("Earlier", -0.25), ("Later", 0.25), ("Reset", 0.0)] {
+                let i = gio::MenuItem::new(Some(name), None);
+                i.set_action_and_target_value(Some("film.late"), Some(&f64::to_variant(&by)));
+                time.append_item(&i);
+            }
+            whole.append_section(Some(&format!("Timing: {}", text(&of, "words"))), &time);
+        }
+        let style = gio::Menu::new();
+        for c in of["choices"].as_array().into_iter().flatten() {
+            let one = gio::Menu::new();
+            for x in c["all"].as_array().into_iter().flatten() {
+                let i = gio::MenuItem::new(Some(&text(x, "name")), None);
+                i.set_action_and_target_value(Some(&format!("film.look-{}", text(c, "what"))), Some(&text(x, "is").to_variant()));
+                one.append_item(&i);
+            }
+            if let Some(a) = f.acts.lookup_action(&format!("look-{}", text(c, "what"))).and_downcast::<gio::SimpleAction>() { a.set_state(&text(c, "on").to_variant()) }
+            style.append_submenu(Some(&text(c, "name")), &one);
+        }
+        whole.append_section(Some("Style"), &style);
+        *f.look.borrow_mut() = of;
+        f.subs.set_menu_model(Some(&whole));
         f.subs.set_visible(!all.is_empty());
         if let Some(a) = f.acts.lookup_action("subtitles").and_downcast::<gio::SimpleAction>() { a.set_state(&on.to_variant()) }
     }
@@ -611,6 +697,15 @@ impl Ui {
             ui.act(json!({ "call": "settings", "set": { "speed": r } }), |_| ());
         });
         f.acts.add_action(&a);
+        let a = gio::SimpleAction::new_stateful("sound", Some(glib::VariantTy::STRING), &"normal".to_variant());
+        let me = Rc::downgrade(self);
+        a.connect_activate(move |a, v| if let (Some(ui), Some(v)) = (me.upgrade(), v) {
+            a.set_state(v);
+            let what = v.str().unwrap_or_default();
+            SOUND.store(SOUNDS.iter().position(|s| s.0 == what).unwrap_or(0), Relaxed);
+            ui.act(json!({ "call": "tvSettings", "set": { "sound": what } }), |_| ());
+        });
+        f.acts.add_action(&a);
         let a = gio::SimpleAction::new_stateful("track", Some(glib::VariantTy::STRING), &"".to_variant());
         let me = Rc::downgrade(self);
         a.connect_activate(move |a, v| if let (Some(ui), Some(v)) = (me.upgrade(), v) {
@@ -625,6 +720,27 @@ impl Ui {
             let _ = now(json!({ "call": "tvSpeaks", "id": ui.film.now.borrow()["id"], "audio": what }));
         });
         f.acts.add_action(&a);
+        // Their timing and their look: said to the engine, and drawn as it says.
+        let after = |me: &std::rc::Weak<Ui>, more: Value| {
+            let Some(ui) = me.upgrade() else { return };
+            let key = ui.film.acts.lookup_action("subtitles").and_then(|a| a.state()).and_then(|s| s.get::<String>()).unwrap_or_default();
+            let mut call = json!({ "call": "tvCaptions", "key": key });
+            for (k, v) in more.as_object().into_iter().flatten() { call[k] = v.clone() }
+            let _ = now(call);
+            let all = ui.film.names.borrow().clone();
+            ui.subtitle_menu(&all, &key);
+            ui.film.draw();
+        };
+        let a = gio::SimpleAction::new("late", Some(glib::VariantTy::DOUBLE));
+        let me = Rc::downgrade(self);
+        a.connect_activate(move |_, v| if let Some(by) = v.and_then(|v| v.get::<f64>()) { after(&me, json!({ "by": by })) });
+        f.acts.add_action(&a);
+        for what in ["size", "bg", "color"] {
+            let a = gio::SimpleAction::new_stateful(&format!("look-{what}"), Some(glib::VariantTy::STRING), &"".to_variant());
+            let me = Rc::downgrade(self);
+            a.connect_activate(move |_, v| if let Some(to) = v.and_then(|v| v.get::<String>()) { after(&me, json!({ "look": { what: to } })) });
+            f.acts.add_action(&a);
+        }
         let a = gio::SimpleAction::new_stateful("subtitles", Some(glib::VariantTy::STRING), &"".to_variant());
         let me = Rc::downgrade(self);
         a.connect_activate(move |a, v| if let (Some(ui), Some(v)) = (me.upgrade(), v) {
@@ -633,6 +749,8 @@ impl Ui {
             let key = v.str().unwrap_or_default();
             let name = ui.film.names.borrow().iter().find(|n| n.0 == key).map(|n| n.1.clone()).unwrap_or_default();
             let _ = now(json!({ "call": "tvSpeaks", "id": ui.film.now.borrow()["id"], "sub": name }));
+            let all = ui.film.names.borrow().clone();
+            ui.subtitle_menu(&all, key);
             if !key.is_empty() { ui.read_subtitles(key) }
         });
         f.acts.add_action(&a);
@@ -679,5 +797,43 @@ impl Ui {
         };
         let _ = self.film.acts.activate_action(what, None);
         glib::Propagation::Stop
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gst::prelude::*;
+    /// How loud a quiet tone comes out of it, in dB.
+    fn heard(mode: usize) -> f64 {
+        SOUND.store(mode, Relaxed);
+        let make = |n: &str| gst::ElementFactory::make(n).build().unwrap();
+        let (from, level, end) = (make("audiotestsrc"), make("level"), make("fakesink"));
+        from.set_property("num-buffers", 100i32);
+        from.set_property("freq", 600.0f64);
+        from.set_property("volume", 0.0056f64);
+        let mid = through(make("scaletempo"));
+        assert!(mid.is::<gst::Bin>());
+        let line = gst::Pipeline::new();
+        line.add_many([&from, &mid, &level, &end]).unwrap();
+        gst::Element::link_many([&from, &mid, &level, &end]).unwrap();
+        line.set_state(gst::State::Playing).unwrap();
+        let mut last = 0.0;
+        for m in line.bus().unwrap().iter_timed(gst::ClockTime::from_seconds(20)) {
+            match m.view() {
+                gst::MessageView::Element(e) => if let Some(v) = e.structure().and_then(|s| s.get::<glib::ValueArray>("peak").ok()) { last = v[0].get::<f64>().unwrap() },
+                gst::MessageView::Eos(_) => break,
+                gst::MessageView::Error(e) => panic!("{e:?}"),
+                _ => (),
+            }
+        }
+        line.set_state(gst::State::Null).unwrap();
+        last
+    }
+    #[test]
+    fn quiet_sound_comes_up() {
+        gst::init().unwrap();
+        let (normal, night, voices) = (heard(0), heard(1), heard(2));
+        assert!((normal + 45.0).abs() < 1.0 && (night - normal - 13.0).abs() < 2.0 && (voices - normal - 8.0).abs() < 2.0, "{normal} {night} {voices}");
     }
 }

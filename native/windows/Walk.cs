@@ -243,6 +243,12 @@ public partial class MainWindow
             var trip = (await Engine.Ask("tvTitle", new { id = "series:s:northbound" }))!;
             film.Open("series:s:northbound", trip.All("episodes").First().Str("key"), true);
             await Until(() => At("film") && film.Deck is { Ready: true, Picture: not null }, $"the episode doesn't play: {film.Trouble}", 900);
+            // Its sound for the night, and back: it goes on from where it is.
+            await film.Tone("night");
+            await Until(() => film.Deck is { Ready: true, Picture: not null }, $"night mode doesn't play: {film.Trouble}", 900);
+            await Shot("60-night", 700);
+            await film.Tone("normal");
+            await Until(() => film.Deck is { Ready: true, Picture: not null }, $"it doesn't play after night mode: {film.Trouble}", 900);
             film.Deck!.Jump(20);
             await Until(() => film.Offered == "intro", "there's no Skip intro");
             await Shot("61-skip-intro", 700);

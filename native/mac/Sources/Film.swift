@@ -1,5 +1,6 @@
 import AppKit
 import AVKit
+import MediaToolbox
 import SwiftUI
 
 func clock(_ seconds: Double) -> String {
@@ -26,7 +27,7 @@ final class Deck: ObservableObject {
     private var clock: Any?
     private var watch: [NSObjectProtocol] = []
     private var seen: [NSKeyValueObservation] = []
-    private var kept = Date(), closed = false, broken = false
+    private var kept = Date(), closed = false, broken = false, toned = "normal"
 
     init(_ url: String, from: Double, speed: Float, ended: @escaping @MainActor () -> Void) {
         (at, self.speed) = (from, speed)
@@ -65,6 +66,22 @@ final class Deck: ObservableObject {
         if ready, t.isFinite { set(\.at, t) }
         if ready, was && !on || on && Date().timeIntervalSince(kept) > 5 { kept = Date(); place?(at, long) }
     }
+    /// Night mode or Clear voices, worked in by the engine on the sound's way out. Not for converted films: theirs has it already.
+    func tone(_ mode: String) {
+        guard let item = player.currentItem else { return }
+        toned = mode
+        if mode == "normal" { item.audioMix = nil; return }
+        Task {
+            guard let all = try? await item.asset.loadTracks(withMediaType: .audio), toned == mode, !closed else { return }
+            let mix = AVMutableAudioMix()
+            mix.inputParameters = all.map { track in
+                let one = AVMutableAudioMixInputParameters(track: track)
+                if let t = nimbustv_tap(mode) { one.audioTapProcessor = Unmanaged<MTAudioProcessingTap>.fromOpaque(t).takeRetainedValue() }
+                return one
+            }
+            item.audioMix = mix
+        }
+    }
     func toggle() { if on { player.pause() } else { player.play() } }
     func jump(_ to: Double) {
         at = min(max(0, to), max(0, long - 0.1))
@@ -94,7 +111,10 @@ final class Film: ObservableObject {
     @Published private(set) var known: [(key: String, name: String)] = []
     @Published private(set) var using = ""
     @Published private(set) var lines: [Said] = []
+    /// How they look, how late they come and what can be chosen.
+    @Published private(set) var look = Told()
     @Published private(set) var sounds: [String] = []
+    @Published private(set) var tone = "normal"
     @Published private(set) var sound = 0
     @Published private(set) var speed: Float = 1
     /// "Not now" for the next episode.
@@ -139,13 +159,15 @@ final class Film: ObservableObject {
                 if let at { ask["at"] = at }
                 if !id.isEmpty { ask["id"] = id }
                 if let channel { ask["channel"] = channel }
-                let n = Told(try await Engine.object("tvPlaying", ask)), s = Told(try await Engine.object("stream", ["key": key])), set = Told(try await Engine.object("settings"))
+                let n = Told(try await Engine.object("tvPlaying", ask)), s = Told(try await Engine.object("stream", ["key": key, "mode": tone])), set = Told(try await Engine.object("settings"))
+                let likes = Told(try await Engine.object("tvSettings"))
+                tone = likes.str("sound").isEmpty ? "normal" : likes.str("sound")
                 // What a Mac opens by itself starts at once. For the rest, a look inside says what has to be converted.
                 var made: Told?
                 if !["mp4", "m4v", "mov"].contains((s.str("url") as NSString).pathExtension.lowercased()) { made = Told(try? await Engine.ask("convert", ["key": key])) }
                 guard mine == turn else { return }
-                likes = Told(try await Engine.object("tvSettings"))
-                guard mine == turn else { return }
+                self.likes = likes
+                looks()
                 (now, dozed, speed) = (n, n.sub("dozed"), Float(set.num("speed") ?? 1))
                 known = n.list("subtitles").map { ($0.str("key"), $0.str("language").isEmpty ? "Subtitles" : $0.str("language")) }
                 for x in s.list("subtitles") where x.yes("fits") && !known.contains(where: { $0.key == x.str("key") }) { known.append((x.str("key"), x.str("name"))) }
@@ -167,11 +189,27 @@ final class Film: ObservableObject {
         d.place = { [weak self] at, of in self?.place(at, of, false) }
         d.failed = { [weak self, weak d] in if let d { Task { await self?.mend(d, from) } } }
         deck = d
+        if !converted { d.tone(tone) }
+    }
+    /// Night mode and Clear voices. A converted film's is made anew from where it is.
+    func pick(tone what: String) {
+        guard what != tone else { return }
+        tone = what
+        _ = Engine.value("tvSettings", ["set": ["sound": what]])
+        guard let d = deck else { return }
+        guard converted else { return d.tone(what) }
+        let (mine, at) = (turn, d.at)
+        d.close()
+        Task {
+            let made = Told(try? await Engine.ask("convert", ["key": key, "mode": what]))
+            guard mine == turn else { return }
+            if let made { put(made, "", at) } else { trouble = "This Mac can't play this kind of video." }
+        }
     }
     /// It doesn't play as it is: then it's converted, or more of it is.
     private func mend(_ d: Deck, _ from: Double) async {
         let mine = turn
-        let made = Told(try? await Engine.ask("convert", ["key": key, "again": true]))
+        let made = Told(try? await Engine.ask("convert", ["key": key, "again": true, "mode": tone]))
         guard mine == turn, deck === d else { return }
         guard let made else { trouble = "This Mac can't play this kind of video."; return }
         let at = d.ready ? d.at : from
@@ -301,6 +339,7 @@ final class Film: ObservableObject {
     func fast(_ r: Float) { speed = r; deck?.speed = r; Task { _ = try? await Engine.ask("settings", ["set": ["speed": Double(r)]]) } }
     func read(_ which: String) async {
         (using, lines) = (which, [])
+        looks()
         if which.isEmpty { return }
         let mine = turn
         let a = try? await Engine.ask("subtitles", ["key": which]) as? [[String: Any]]
@@ -324,7 +363,8 @@ final class Film: ObservableObject {
             }
         }
     }
-    func saying(_ t: Double) -> String { lines.filter { $0.from <= t && t < $0.to }.map(\.text).joined(separator: "\n") }
+    func looks(_ change: [String: Any] = [:]) { look = Told(Engine.value("tvCaptions", change.merging(["key": using]) { a, _ in a })) ?? look }
+    func saying(_ now: Double) -> String { let t = now - (look.num("late") ?? 0); return lines.filter { $0.from <= t && t < $0.to }.map(\.text).joined(separator: "\n") }
 }
 
 /// What it says when it stopped by itself, and what goes on from there.
@@ -385,6 +425,22 @@ struct FilmPage: View {
         }
         .font(.system(size: 16)).multilineTextAlignment(.center).padding(32).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black.opacity(0.92))
     }
+    /// The subtitles' timing and look.
+    @ViewBuilder private var captions: some View {
+        if !film.using.isEmpty {
+            Section("Timing: \(film.look.str("words"))") {
+                Button("Earlier") { film.looks(["by": -0.25]) }
+                Button("Later") { film.looks(["by": 0.25]) }
+                Button("Reset") { film.looks(["by": 0]) }
+            }
+        }
+        ForEach(Array(film.look.list("choices").enumerated()), id: \.offset) { _, c in
+            Picker(c.str("name"), selection: Binding(get: { c.str("on") }, set: { film.looks(["look": [c.str("what"): $0]]) })) {
+                ForEach(c.list("all").map { ($0.str("is"), $0.str("name")) }, id: \.0) { Text($0.1).tag($0.0) }
+            }
+            .pickerStyle(.menu)
+        }
+    }
     /// The sleep timer, and marking what can be skipped.
     @ViewBuilder private var more: some View {
         Menu("Sleep Timer") {
@@ -392,6 +448,12 @@ struct FilmPage: View {
             ForEach([15, 30, 45, 60, 90], id: \.self) { n in Button(n < 60 ? "\(n) minutes" : n == 60 ? "1 hour" : "1 hour \(n - 60) minutes") { film.sleep(for: n) } }
             Button(film.now.yes("show") ? "End of episode" : "End of movie") { film.sleepAtEnd() }
         }
+        Picker("Night Mode and Voices", selection: Binding(get: { film.tone }, set: { film.pick(tone: $0) })) {
+            Text("Normal").tag("normal")
+            Text("Night mode: loud scenes quieter, quiet voices louder").tag("night")
+            Text("Clear voices: dialogue lifted over music and effects").tag("voices")
+        }
+        .pickerStyle(.menu)
         let s = film.skips ?? Told()
         if film.now.yes("show") {
             Section(known(s, "intro", "Intro")) {
@@ -416,7 +478,7 @@ struct FilmPage: View {
             VStack(alignment: .leading, spacing: 1) { Text(film.now.str("name")).font(.system(size: 19, weight: .heavy)); Text([film.now.str("line"), film.now.str("channel")].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Color.dim) }.lineLimit(1)
             Spacer()
             if film.sounds.count > 1 { choose("waveform", "Sound") { Picker("Sound", selection: Binding(get: { film.sound }, set: { film.pick(sound: $0) })) { ForEach(Array(film.sounds.enumerated()), id: \.offset) { Text($0.element).tag($0.offset) } }.pickerStyle(.inline) } }
-            if !film.known.isEmpty { choose("captions.bubble", "Subtitles") { Picker("Subtitles", selection: Binding(get: { film.using }, set: { film.pick(subtitles: $0) })) { Text("Off").tag(""); ForEach(film.known, id: \.key) { Text($0.name).tag($0.key) } }.pickerStyle(.inline) } }
+            if !film.known.isEmpty { choose("captions.bubble", "Subtitles") { Picker("Subtitles", selection: Binding(get: { film.using }, set: { film.pick(subtitles: $0) })) { Text("Off").tag(""); ForEach(film.known, id: \.key) { Text($0.name).tag($0.key) } }.pickerStyle(.inline); captions } }
             choose("speedometer", "Speed") { Picker("Speed", selection: Binding(get: { film.speed }, set: { film.fast($0) })) { ForEach(speeds, id: \.self) { Text(speedWords($0)).tag($0) } }.pickerStyle(.inline) }
             if !film.sleeps.isEmpty { Label(film.sleeps, systemImage: "moon.fill").font(.system(size: 13, weight: .bold)) }
             choose("slider.horizontal.3", "Sleep Timer and Skipping") { more }
@@ -468,13 +530,19 @@ struct FilmPage: View {
 private struct Watching: View {
     @ObservedObject var film: Film
     @ObservedObject var deck: Deck
+    @State private var high = 640.0
     var body: some View {
         ZStack {
             Screen(player: deck.player)
             if deck.filling, film.trouble == nil { ProgressView().allowsHitTesting(false) }
+            GeometryReader { g in Color.clear.onAppear { high = g.size.height }.onChange(of: g.size.height) { high = $0 } }.allowsHitTesting(false)
             let words = film.saying(deck.at)
             if !words.isEmpty {
-                Text(words).font(.system(size: 27, weight: .semibold)).multilineTextAlignment(.center).shadow(color: .black, radius: 3, y: 1).shadow(color: .black, radius: 1)
+                let look = film.look, bg = look.str("bg")
+                Text(words).font(.system(size: min(max(high * (look.num("part") ?? 0.042), look.num("least") ?? 18), look.num("most") ?? 46), weight: .semibold))
+                    .foregroundColor(look.str("color") == "#ffe14d" ? Color(red: 1, green: 0.88, blue: 0.3) : .white).multilineTextAlignment(.center)
+                    .shadow(color: .black.opacity(bg == "shadow" ? 1 : bg == "none" ? 0.55 : 0), radius: bg == "shadow" ? 4 : 2, y: 1)
+                    .padding(.horizontal, 12).padding(.vertical, 2).background(Color.black.opacity(bg == "box" ? 0.6 : 0)).clipShape(RoundedRectangle(cornerRadius: 8))
                     .padding(.horizontal, 40).padding(.bottom, 96).frame(maxHeight: .infinity, alignment: .bottom).allowsHitTesting(false)
             }
         }

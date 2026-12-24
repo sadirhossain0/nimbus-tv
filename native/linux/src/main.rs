@@ -18,6 +18,7 @@ fn main() -> glib::ExitCode {
     let demo = std::env::args().any(|a| a == "--demo");
     let app = adw::Application::builder().application_id(engine::ID).build();
     app.connect_startup(|app| {
+        let _ = deck::THROUGH.set(film::through);
         style::begin();
         for (action, keys) in [("win.search", &["<Ctrl>f", "slash"][..]), ("win.settings", &["<Ctrl>comma"]), ("win.refresh", &["<Ctrl>r", "F5"]), ("win.back", &["<Alt>Left"]), ("window.close", &["<Ctrl>w", "<Ctrl>q"])] {
             app.set_accels_for_action(action, keys);

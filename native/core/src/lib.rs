@@ -19,6 +19,10 @@ pub mod pages;
 pub mod people;
 pub mod skips;
 pub mod sort;
+mod captions;
+pub mod sound;
+#[cfg(target_os = "macos")]
+mod tap;
 pub mod store;
 pub mod tmdb;
 pub mod versions;

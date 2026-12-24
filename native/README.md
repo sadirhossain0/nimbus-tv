@@ -25,5 +25,5 @@ cd native/core && cargo test
 - [x] Every screen's contents, sorting downloads, kids' profiles, channels: `core/tests/live.rs` goes through an evening with them on a made-up account
 - [x] `linux`, `windows`, `mac` and `android` (phones and Android TV): signing in, who's watching, Home, titles, search, lists with filters, playing with subtitles, and keeping your place
 - [x] In the four apps: sorting downloads, channels, your year, editing profiles, finding the right info, the TMDB key
-- [x] In the four apps: Home's four looks, skipping intros and credits (found by comparing episodes, or marked by hand), the sleep timer, "Are you still watching?" and "Did you doze off?"
+- [x] In the four apps: Home's four looks, skipping intros and credits (found by comparing episodes, or marked by hand), the sleep timer, "Are you still watching?" and "Did you doze off?", night mode and clear voices, how subtitles look and their timing, and the languages picked for each show
 - [ ] In the apps: the rest of the settings, adding videos, offline copies, Trakt, watching together, the phone as a remote

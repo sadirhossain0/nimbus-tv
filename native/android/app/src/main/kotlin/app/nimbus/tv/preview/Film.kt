@@ -1,5 +1,8 @@
 package app.nimbus.tv.preview
 
+import android.media.audiofx.DynamicsProcessing
+import android.os.Build
+import androidx.annotation.RequiresApi
 import android.app.Activity
 import android.app.Application
 import android.content.pm.ActivityInfo
@@ -7,6 +10,7 @@ import android.view.KeyEvent
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -80,6 +84,30 @@ class Deck(app: Application, url: String, name: String, line: String, private va
         player.prepare()
         player.play()
     }
+    /** Night mode or Clear voices, on the sound's way out (Android 9 and newer). */
+    var tone = "normal"
+        set(v) { field = v; toned() }
+    private var effect: DynamicsProcessing? = null
+    override fun onAudioSessionIdChanged(id: Int) = toned()
+    private fun toned() {
+        runCatching { effect?.release() }
+        effect = null
+        val id = player.audioSessionId
+        // 0 would be the whole device's sound.
+        if (closed || tone == "normal" || id == 0 || id == C.AUDIO_SESSION_ID_UNSET || Build.VERSION.SDK_INT < 28) return
+        // A device that refuses it plays the sound as it is.
+        effect = runCatching { made(id, tone == "voices") }.getOrNull()
+    }
+    @RequiresApi(28)
+    private fun made(id: Int, voices: Boolean): DynamicsProcessing {
+        val set = DynamicsProcessing.Config.Builder(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, voices, if (voices) 4 else 0, true, 1, false, 0, true).build()
+        if (voices) listOf(200f to -6f, 1000f to 0f, 4000f to 6f, 20000f to 0f).forEachIndexed { i, (hz, db) -> set.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, hz, db)) }
+        // Up to which Hz, attack and release in ms, ratio, threshold, knee, noise gate, expander, gain before and after: a quiet part
+        // comes up about 13 dB at night and 8 dB with clear voices, a loud one stays put.
+        set.setMbcBandAllChannelsTo(0, if (voices) DynamicsProcessing.MbcBand(true, 20000f, 5f, 250f, 3f, -27f, 12f, -90f, 1f, 0f, 8f) else DynamicsProcessing.MbcBand(true, 20000f, 3f, 250f, 8f, -31f, 12f, -90f, 1f, 0f, 13f))
+        set.setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, -2f, 0f))
+        return DynamicsProcessing(0, id, set).apply { enabled = true }
+    }
     fun look() {
         // Before it's ready the player is at the start, whatever it was asked.
         if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_ENDED) at = player.currentPosition / 1000.0
@@ -87,7 +115,7 @@ class Deck(app: Application, url: String, name: String, line: String, private va
     }
     fun toggle() { if (on) player.pause() else player.play() }
     fun jump(to: Double) { player.seekTo((to.coerceIn(0.0, maxOf(0.0, long - 0.1)) * 1000).toLong()); at = player.currentPosition / 1000.0 }
-    fun close() { closed = true; session.release(); player.release() }
+    fun close() { closed = true; toned(); session.release(); player.release() }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { on = playWhenReady && player.playbackState != Player.STATE_ENDED }
     override fun onPlaybackStateChanged(state: Int) {
@@ -138,6 +166,9 @@ class Film(private val app: Application, private val m: Model) {
     var known by mutableStateOf<List<Pair<String, String>>>(emptyList()); private set
     var using by mutableStateOf(""); private set
     var lines by mutableStateOf<List<Said>>(emptyList()); private set
+    /** How they look, how late they come and what can be chosen. */
+    var look by mutableStateOf<JSONObject?>(null); private set
+    fun looks(vararg change: Pair<String, Any?>) { val key = using; m.later { runCatching { val a = Engine.ask("tvCaptions", "key" to key, *change) as JSONObject; if (key == using) look = a } } }
     /** "Not now" for the next episode; and "Watch credits". */
     var stay by mutableStateOf(false)
     var credits by mutableStateOf(false)
@@ -186,11 +217,14 @@ class Film(private val app: Application, private val m: Model) {
                 val s = Engine.ask("stream", "key" to key) as JSONObject
                 val set = Engine.ask("settings") as JSONObject
                 if (mine != turn) return@later
+                tone = likes.str("sound").ifEmpty { "normal" }
                 speed = set.num("speed")?.toFloat() ?: 1f
                 now = n
                 dozed = n.obj("dozed")
+                looks()
                 known = n.all("subtitles").map { it.str("key") to it.str("language").ifEmpty { "Subtitles" } } + s.all("subtitles").filter { x -> x.yes("fits") && n.all("subtitles").none { it.str("key") == x.str("key") } }.map { it.str("key") to it.str("name") }
                 deck = Deck(app, s.str("url"), n.str("name"), listOf(n.str("line"), n.str("channel")).filter { it != "" }.joinToString(" · "), if (start && at == null) 0.0 else n.num("from") ?: 0.0, speed, n.obj("speaks").str("audio"), { speaks("audio" to it) }, ::ended)
+                deck?.tone = tone
                 tick(mine)
                 // The language they had for this show before, or the last one.
                 n.obj("speaks").words("subs").firstNotNullOfOrNull { w -> known.firstOrNull { it.second == w } }?.let { read(it.first) }
@@ -355,10 +389,13 @@ class Film(private val app: Application, private val m: Model) {
         if (m.guarded { Engine.ask(call, "key" to key, *fields) }) { mark = null; looking = false; m.said = words }
     }
     fun fast(r: Float) { speed = r; deck?.player?.setPlaybackSpeed(r); m.later { runCatching { Engine.ask("settings", "set" to JSONObject().put("speed", r.toDouble())) } } }
+    /** Night mode, Clear voices or neither. */
+    var tone by mutableStateOf("normal"); private set
+    fun toned(what: String) { tone = what; deck?.tone = what; m.later { runCatching { Engine.ask("tvSettings", "set" to JSONObject().put("sound", what)) } } }
     /** What they picked, for the next time. */
     fun speaks(what: Pair<String, Any?>) { val id = now.str("id"); if (id != "") m.later { runCatching { Engine.ask("tvSpeaks", "id" to id, what) } } }
     fun read(which: String) {
-        using = which; lines = emptyList()
+        using = which; lines = emptyList(); looks()
         if (which == "") return
         val mine = turn
         m.later {
@@ -443,10 +480,14 @@ fun FilmView(f: Film, tiny: Boolean) {
     ) {
         if (d != null) key(d) { AndroidView(::SurfaceView, Modifier.aspectRatio(d.shape.coerceIn(.2f, 5f)), onRelease = { d.player.clearVideoSurfaceView(it) }) { d.player.setVideoSurfaceView(it) } }
         val shown = bars && !tiny && f.held == null
-        val said = if (d == null) "" else f.lines.filter { d.at >= it.from && d.at < it.to }.joinToString("\n") { it.text }
+        val look = f.look; val late = look.num("late") ?: 0.0
+        val said = if (d == null) "" else f.lines.filter { d.at - late >= it.from && d.at - late < it.to }.joinToString("\n") { it.text }
+        val high = if (tiny) 10f else (LocalConfiguration.current.screenHeightDp * (look.num("part") ?: .042)).coerceIn(look.num("least") ?: 18.0, look.num("most") ?: 46.0).toFloat()
         if (said != "") Text(
-            said, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp).padding(bottom = if (shown) 128.dp else if (tiny) 4.dp else 32.dp), Color.White, if (tiny) 10.sp else 24.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-            lineHeight = if (tiny) 12.sp else 31.sp, style = TextStyle(shadow = Shadow(Color.Black, blurRadius = 8f)),
+            said, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp).padding(bottom = if (shown) 128.dp else if (tiny) 4.dp else 32.dp)
+                .background(if (look.str("bg") == "box") Color.Black.copy(alpha = .6f) else Color.Transparent, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 2.dp),
+            if (look.str("color") == "#ffe14d") Color(0xFFFFE14D) else Color.White, high.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            lineHeight = (high * 1.3f).sp, style = TextStyle(shadow = if (look.str("bg") == "box") null else Shadow(Color.Black.copy(alpha = if (look.str("bg") == "none") .55f else 1f), blurRadius = if (look.str("bg") == "none") 3f else 10f)),
         )
         if (trouble == null && !f.over && f.held == null && (d == null || d.filling)) CircularProgressIndicator(color = Color.White)
         trouble?.let { Text(it, Modifier.widthIn(max = 460.dp).padding(24.dp), Color.White, 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
@@ -467,8 +508,15 @@ fun FilmView(f: Film, tiny: Boolean) {
                             Round("more", "more", "On 10 seconds", bare = true) { d.jump(d.at + 10) }
                             if (f.now.obj("next") != null) Round("next", "next", "Next episode", bare = true) { f.next() }
                             Text(if (d.silent) "This device can't play this video's sound." else "", Modifier.weight(1f), Dim, 12.sp, textAlign = TextAlign.Center)
-                            Pick("sound", d.sounds.size > 1, menu, { menu = it }, "Sound", d.sounds)
-                            Pick("subs", f.known.isNotEmpty(), menu, { menu = it }, "Subtitles", (listOf("" to "Off") + f.known).map { (k, w) -> Triple(w, k == f.using) { f.speaks("sub" to if (k == "") "" else w); f.read(k) } })
+                            Pick("sound", d.sounds.size > 1 || Build.VERSION.SDK_INT >= 28, menu, { menu = it }, "Sound", (if (d.sounds.size > 1) d.sounds else emptyList())
+                                + if (Build.VERSION.SDK_INT < 28) emptyList() else listOf("normal" to "Normal", "night" to "Night mode: loud scenes quieter", "voices" to "Clear voices: dialogue lifted").map { (k, w) -> Triple(w, k == f.tone) { f.toned(k) } })
+                            Pick("subs", f.known.isNotEmpty(), menu, { menu = it }, "Subtitles", (listOf("" to "Off") + f.known).map { (k, w) -> Triple(w, k == f.using) { f.speaks("sub" to if (k == "") "" else w); f.read(k) } }
+                                // Each press goes on to the next choice, and the menu stays.
+                                + (if (f.using == "") emptyList() else listOf(-.25 to "Earlier", .25 to "Later", 0.0 to "Reset").map { (by, w) -> Triple(if (by == 0.0) "Reset the timing (${f.look.str("words").replaceFirstChar { it.lowercase() }})" else w, false) { f.looks("by" to by); menu = "subs" } })
+                                + f.look.all("choices").map { c ->
+                                    val all = c.all("all"); val n = all.indexOfFirst { it.str("is") == c.str("on") }
+                                    Triple("${c.str("name")}: ${all.getOrNull(n).str("name")}", false) { f.looks("look" to JSONObject().put(c.str("what"), all[(n + 1) % all.size].str("is"))); menu = "subs" }
+                                })
                             if (f.sleep != null || f.sleepEnd) Words(if (f.sleepEnd) "At the end" else "${((f.sleep!! - System.currentTimeMillis()).coerceAtLeast(0) + 59_999) / 60_000} min", 12.sp, FontWeight.Bold)
                             Pick("moon", true, menu, { menu = it }, "Sleep timer", listOf(Triple("Off", f.sleep == null && !f.sleepEnd) { f.sleepFor(null) })
                                 + listOf(15, 30, 45, 60, 90).map { n -> Triple(if (n < 60) "$n minutes" else if (n == 60) "1 hour" else "1 hour ${n - 60} minutes", false) { f.sleepFor(n) } }

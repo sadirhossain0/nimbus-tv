@@ -239,12 +239,31 @@ fn an_evening() {
 
     // The languages picked for a show, and the last ones for the others.
     let speaks = |id: &Value, i: &Value| ask(json!({ "call": "tvPlaying", "id": id, "key": i }))["speaks"].clone();
-    assert_eq!(speaks(&n["id"], &eps[0]), json!({ "subs": ["English"], "audio": null }));
+    let found = ask(json!({ "call": "tvBrowse", "cat": "movies" })).to_string();
+    let start = found.find("glass").map(|i| found[..i].rfind('"').unwrap() + 1).expect("no Glass Harbor");
+    let glass = &found[start..start + found[start..].find('"').unwrap()];
+    let film = ask(json!({ "call": "tvTitle", "id": glass }))["play"]["key"].clone();
+    assert_eq!(ask(json!({ "call": "tvPlaying", "id": glass, "key": film }))["subtitles"][0]["language"], "English");
+    // By its language, which the others may call something else.
+    ask(json!({ "call": "tvSpeaks", "id": glass, "sub": "English" }));
+    let r = ask(json!({ "call": "tvPlaying", "id": glass, "key": film }));
+    assert_eq!(r["speaks"]["subs"][0], "English", "{r}");
+    assert_eq!(speaks(&n["id"], &eps[0])["subs"], json!(["en"]));
     ask(json!({ "call": "tvSpeaks", "id": n["id"], "sub": "Bangla", "audio": "ja" }));
     assert_eq!(speaks(&n["id"], &eps[1]), json!({ "subs": ["Bangla", "Bangla"], "audio": "ja" }));
     ask(json!({ "call": "tvSpeaks", "id": n["id"], "sub": "" }));
     assert_eq!(speaks(&n["id"], &eps[1]), json!({ "subs": [], "audio": "ja" }));
     assert_eq!(speaks(&shift["id"], &key), json!({ "subs": [], "audio": null }));
+
+    // Subtitles: too late by a second and a half, for this file; larger and yellow, for all.
+    let c = ask(json!({ "call": "tvCaptions", "key": "a" }));
+    assert_eq!((&c["words"], &c["part"], &c["bg"], &c["color"], &c["choices"][0]["on"]), (&json!("In sync"), &json!(0.042), &json!("box"), &json!("#ffffff"), &json!("m")));
+    ask(json!({ "call": "tvCaptions", "key": "a", "by": 1.25 }));
+    let c = ask(json!({ "call": "tvCaptions", "key": "a", "by": 0.25, "look": { "size": "l", "color": "yellow", "bg": "plaid" } }));
+    assert_eq!((&c["words"], &c["late"], &c["least"], &c["bg"], &c["color"]), (&json!("1.5 s later"), &json!(1.5), &json!(22), &json!("box"), &json!("#ffe14d")));
+    assert_eq!(ask(json!({ "call": "tvCaptions", "key": "b", "by": -500 }))["words"], "120 s earlier");
+    assert_eq!(ask(json!({ "call": "tvCaptions", "key": "a", "by": 0 }))["words"], "In sync");
+    ask(json!({ "call": "tvCaptions", "key": "", "look": { "size": "m", "color": "white" } }));
 
     // Channels.
     let page = ask(json!({ "call": "tvChannels" }));

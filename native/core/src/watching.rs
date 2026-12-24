@@ -116,14 +116,18 @@ const SHOWS: usize = 300;
 impl Tv {
     /// What somebody picked for this show before, on this device. `subs`: the subtitle languages to look for, the best first;
     /// none when they want none. `audio`: a sound track's language, or its name.
-    pub fn languages(&self, id: &str) -> Value {
+    pub fn languages(&self, id: &str, has: &[Told]) -> Value {
         let mine = self.device.get::<Value>("nimbustv-show-langs").map_or(Value::Null, |mut all| all[id].take());
         let last = self.device.get::<String>("nimbustv-sub-lang");
         let subs: Vec<String> = if mine["sub"] == "" { vec![] } else { mine["sub"].as_str().map(String::from).into_iter().chain(last).collect() };
+        // What this one calls them, when it has them.
+        let subs: Vec<&str> = subs.iter().map(|w| has.iter().find(|h| h.label == *w || h.lang == *w).or_else(|| has.iter().find(|h| spelled(&h.lang).is_some_and(|l| Some(l) == spelled(w)))).map_or(w.as_str(), |h| &h.label)).collect();
         json!({ "subs": subs, "audio": mine["audio"] })
     }
     /// They picked one. `sub`: "" for none.
     pub fn speaks(&self, id: &str, sub: Option<String>, audio: Option<String>) {
+        // Its language, as what they're called changes from one episode to the next.
+        let sub = sub.map(|s| self.titles().ok().and_then(|all| all.iter().filter(|t| t.ids().any(|i| i == id)).flat_map(|t| t.all()).flat_map(subtitles).find(|h| h.label == s && h.lang != "und").map(|h| h.lang)).unwrap_or(s));
         let mut all = self.device.get::<serde_json::Map<String, Value>>("nimbustv-show-langs").unwrap_or_default();
         let mine = all.entry(id).or_insert_with(|| json!({}));
         mine["at"] = json!(now());
@@ -138,6 +142,23 @@ impl Tv {
         }
         self.device.set("nimbustv-show-langs", &all);
     }
+}
+/// One file with subtitles for a video.
+pub struct Told { pub key: String, pub label: String, pub lang: String }
+/// The files beside it, and those that were saved with it.
+pub fn subtitles(v: &Video) -> Vec<Told> {
+    let beside = v.sidecars.iter().map(|s| Told { key: s.file.key.clone(), label: s.language.label.clone(), lang: s.language.lang.clone() });
+    let saved = v.art.subs.iter().map(|f| {
+        let of = |k: &str| crate::library::asset(f).and_then(|m| m.get(k)).and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from);
+        let lang = of("lang").unwrap_or_else(|| "und".into());
+        Told { key: f.key.clone(), label: of("label").or_else(|| spelled(&lang)).unwrap_or_else(|| "Subtitles".into()), lang }
+    });
+    beside.chain(saved).collect()
+}
+/// "English" for "en", "eng" and "English".
+fn spelled(lang: &str) -> Option<String> {
+    let l = crate::names::subtitle_language(&format!("x.{lang}.srt"));
+    (l.lang != "und").then_some(l.label)
 }
 /// The place, and how to say it: "S1:E3 · 12:30", or only the time in the video that's open.
 fn place(titles: &[Title], d: &Doze, title: &str, key: &str) -> Value {
