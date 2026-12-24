@@ -31,7 +31,7 @@ struct NimbusTVApp: App {
     private let keys = BackKeys()
     var body: some Scene {
         Window("Nimbus TV", id: "main") {
-            Main(model: model, film: model.film).frame(minWidth: 760, minHeight: 460).background(Color.night).preferredColorScheme(.dark).tint(Color(0x9D6BFF))
+            Main(model: model, film: model.film).frame(minWidth: 760, minHeight: 460).background(Color.night).preferredColorScheme(.dark).tint(Color(0x9D6BFF)).dialogIcon(Logo.inDialogs)
                 .task { model.phones.listen(); keys.start(may: { model.stage == .app && !model.film.on && model.pages.count > 1 }) { model.back() }; await model.start(); await Shots.takeIfAsked(model) }
         }
         .windowStyle(.hiddenTitleBar)
@@ -51,7 +51,7 @@ struct NimbusTVApp: App {
                 Button("Profiles") { model.visit("tvProfiles") }.disabled(!free || kid)
             }
         }
-        Settings { SettingsView(model: model) }
+        Settings { SettingsView(model: model).dialogIcon(Logo.inDialogs) }
     }
 }
 

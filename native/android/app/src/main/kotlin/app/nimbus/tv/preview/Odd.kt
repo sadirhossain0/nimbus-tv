@@ -83,6 +83,7 @@ class Odd(app: Application, url: String, private val item: MediaItem, from: Doub
             MediaPlayer.Event.LengthChanged -> long = e.lengthChanged
             MediaPlayer.Event.TimeChanged -> { pos = e.timeChanged; if (state == STATE_BUFFERING) state = STATE_READY }
             MediaPlayer.Event.ESAdded, MediaPlayer.Event.ESSelected -> { heard(); return }
+            MediaPlayer.Event.Vout -> { android.util.Log.i("nimbus", "Pictures on the screen: ${e.voutCount}"); return }
             MediaPlayer.Event.EndReached -> { state = STATE_ENDED; if (long > 0) pos = long }
             MediaPlayer.Event.EncounteredError -> wrong = PlaybackException("The film can't be read", null, PlaybackException.ERROR_CODE_DECODING_FAILED)
             else -> return
@@ -128,6 +129,7 @@ class Odd(app: Application, url: String, private val item: MediaItem, from: Doub
         mp.vlcVout.setVideoView(v)
         mp.vlcVout.attachViews { _, _, _, wide, high, a, b ->
             if (gone || wide <= 0 || high <= 0) return@attachViews
+            if (size == VideoSize.UNKNOWN) android.util.Log.i("nimbus", "The film is $wide x $high")
             size = VideoSize(wide, high, if (a > 0 && b > 0) a.toFloat() / b else 1f)
             invalidateState()
         }

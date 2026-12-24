@@ -57,10 +57,15 @@ adb logcat -c || true
 said() { for _ in $(seq 30); do adb logcat -d -s nimbus | grep "$1" >/dev/null && return; sleep 1; done; fail "it never said \"$1\""; }
 start() { adb shell am start -n "$ID/.MainActivity" "$@" >/dev/null; sleep 1; }
 # A film Android can't show by itself: the app's own player does.
+light() { ffmpeg -v error -i "$1" -vf scale=1:1:flags=area -frames:v 1 -f rawvideo -pix_fmt gray - | od -An -tu1 | tr -d ' '; }
 odd() {
   adb exec-in run-as "$ID" sh -c 'cat > odd.mkv' < "$(dirname "$0")/odd.mkv"
   start --es film "file:///data/data/$ID/odd.mkv"; start --es open "play:series:s:northbound"; said "The app's own player: here"
-  start --es film "''"; sleep 6; shot "$1" 0; [ -z "$(where "This device can")" ] || fail "its own player can't, either"
+  start --es film "''"
+  # Its picture is full of colours: a dark screen means that it isn't there.
+  for _ in 1 2 3 4 5 6; do sleep 4; shot "$1" 0; L=$(light "$OUT/$IN-$1.png"); [ "${L:-0}" -gt 40 ] && break; done
+  echo "The film's picture, 0 is black: $L"; adb logcat -d -s nimbus VLC libvlc AndroidRuntime | tail -25 | cut -c1-240
+  [ -z "$(where "This device can")" ] || fail "its own player can't, either"
 }
 adb shell am start -W -n "$ID/.MainActivity" --ez demo true
 if [ -n "$TV" ]; then
@@ -133,7 +138,7 @@ else
   key BACK; see "Cloud Ferry"; key BACK; see "Shared by Sam"; key BACK; up "Appearance"
   # Another phone as the remote for this one.
   down "Phone remote|"; see "Steer Nimbus TV"; tap_last "Phone remote"; see "Scan this with"; shot 16b-remote; seek "http://"
-  phone; send '{"t":"home"}'; see "Continue watching"; send '{"t":"text","v":"glass harbor"}'; see "Movies & shows"; shot 16c-typed; tap "Settings|"; up "Appearance"
+  phone; send '{"t":"home"}'; see "More info"; send '{"t":"text","v":"glass harbor"}'; see "Movies & shows"; shot 16c-typed; tap "Settings|"; up "Appearance"
   # Friends send videos through a bot; how the library is; the settings kept in Telegram; this version, and a report.
   down "Upload links|"; see "Connect a bot"; tap "Connect a bot"; tap "Token"; type "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw8"; tap "Connect|"; see "@my_uploads_bot"; shot 28l-bot; tap "Make a link"; see "Where should"; shot 28m-new; down "Make link|"; see "Copy link"; shot 28n-link; key BACK; key BACK; up "Appearance"
   down "Library health|"; see "Connected to Telegram"; shot 28o-health; key BACK; up "Appearance"
