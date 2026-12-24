@@ -17,6 +17,9 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -51,11 +54,27 @@ private val colours = darkColorScheme(
 /** Sizes: a TV is far away and has few dots to give, a phone is small. */
 class Sizes(val narrow: Boolean, val card: Dp, val poster: Dp, val side: Dp)
 val LocalSizes = staticCompositionLocalOf { Sizes(true, 200.dp, 116.dp, 16.dp) }
+/** With a remote: where there's nothing further that way, it stays where it is. Android itself would start again at some other end of the screen. */
+@Composable
+private fun Modifier.stays(): Modifier {
+    val focus = LocalFocusManager.current
+    val inside = remember { booleanArrayOf(false) }
+    return onFocusChanged { inside[0] = it.hasFocus }.onKeyEvent { e ->
+        val to = when (e.nativeKeyEvent.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> FocusDirection.Up; KeyEvent.KEYCODE_DPAD_DOWN -> FocusDirection.Down
+            KeyEvent.KEYCODE_DPAD_LEFT -> FocusDirection.Left; KeyEvent.KEYCODE_DPAD_RIGHT -> FocusDirection.Right
+            else -> return@onKeyEvent false
+        }
+        if (!inside[0]) return@onKeyEvent false
+        if (e.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) focus.moveFocus(to)
+        true
+    }
+}
 /** The page these things are on, which remembers where the remote was. */
 val LocalPage = compositionLocalOf<Page?> { null }
 
 @Composable
-fun Look(content: @Composable () -> Unit) = MaterialTheme(colours) { CompositionLocalProvider(LocalContentColor provides Color(0xFFF4F2FB)) { BoxWithConstraints(Modifier.fillMaxSize().background(Night)) {
+fun Look(content: @Composable () -> Unit) = MaterialTheme(colours) { CompositionLocalProvider(LocalContentColor provides Color(0xFFF4F2FB)) { BoxWithConstraints(Modifier.stays().fillMaxSize().background(Night)) {
     // Kept while it's as wide as it was: everything would be drawn again.
     val wide = maxWidth
     val s = remember(wide) { when { wide < 700.dp -> Sizes(true, 210.dp, 120.dp, 16.dp); wide < 1100.dp -> Sizes(false, 200.dp, 128.dp, 40.dp); else -> Sizes(false, 256.dp, 168.dp, 48.dp) } }
@@ -195,8 +214,9 @@ fun Face(c: JSONObject, wide: Dp, tall: Boolean, modifier: Modifier) {
 fun Card(m: Model, c: JSONObject, name: String, wide: Dp, tall: Boolean = false, modifier: Modifier = Modifier.width(wide)) {
     var menu by remember { mutableStateOf(false) }
     val has = c.str("id") != "" && !c.yes("collection") && !c.yes("person") && !c.yes("channel")
+    val quick = has && !m.tv && LocalSizes.current.narrow && c.str("play") == "" && !c.isNull("id") && m.film.side == null
     Box(modifier) {
-        Face(c, wide, tall, Modifier.press(name, RoundedCornerShape(if (tall) 14.dp else 18.dp), more = if (has) ({ menu = true }) else null) { m.chosen(c) }.semantics(mergeDescendants = true) { contentDescription = listOf(c.str("name"), c.str("sub")).filter { it != "" }.joinToString(", ") })
+        Face(c, wide, tall, Modifier.press(name, RoundedCornerShape(if (tall) 14.dp else 18.dp), more = if (has) ({ menu = true }) else null) { if (quick) m.glance(c) else m.chosen(c) }.semantics(mergeDescendants = true) { contentDescription = listOf(c.str("name"), c.str("sub")).filter { it != "" }.joinToString(", ") })
         DropdownMenu(menu, { menu = false }) {
             fun close(act: () -> Unit) = { menu = false; act() }
             DropdownMenuItem({ Text("Open") }, close { m.open(want("tvTitle", "id" to c.get("id"))) })

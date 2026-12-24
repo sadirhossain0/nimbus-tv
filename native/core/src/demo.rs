@@ -120,6 +120,8 @@ impl crate::tmdb::Net for Subs {
         std::thread::sleep(std::time::Duration::from_millis(400));
         let Some(q) = url.split_once("/subtitles?") else { return Some((200, json!({ "link": "https://example.com/one.srt", "remaining": 98 }).to_string())) };
         let get = |k: &str| q.1.split('&').find_map(|p| p.strip_prefix(k)?.strip_prefix('=')).and_then(|v| v.parse::<i64>().ok());
+        // Nobody knows the made-up film by its numbers.
+        if !q.1.contains("languages=") { return Some((200, json!({ "data": [] }).to_string())) }
         let langs = q.1.split("languages=").nth(1)?.split('&').next()?.replace("%2C", ",");
         let one = |n: i64, lang: &str, release: &str, exact: bool, machine: bool, used: i64| json!({ "attributes": { "language": lang, "release": release, "download_count": used, "moviehash_match": exact, "ai_translated": machine, "hearing_impaired": n == 2,
             "feature_details": { "tmdb_id": get("tmdb_id"), "parent_tmdb_id": get("parent_tmdb_id"), "season_number": get("season_number"), "episode_number": get("episode_number") }, "files": [{ "file_id": n }] } });

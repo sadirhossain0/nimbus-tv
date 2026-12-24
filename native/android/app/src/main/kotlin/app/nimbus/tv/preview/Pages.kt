@@ -299,6 +299,41 @@ private fun Top(m: Model, t: JSONObject) {
         }
     }
 }
+/** A quick look on a phone: what it is, and Play. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Peek(m: Model, c: JSONObject, t: JSONObject) {
+    val id = t.str("id")
+    val close = { m.peek = null }
+    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = RoundedCornerShape(18.dp, 18.dp), containerColor = Color(0xFF17151F), dragHandle = null) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16 / 9f)) {
+                Picture(t.optJSONArray("pictures"), t.str("name"), 480.dp, Modifier.matchParentSize())
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(.55f to Color.Transparent, 1f to Color(0xFF17151F))))
+                Box(Modifier.align(Alignment.TopEnd).padding(10.dp).background(Color.Black.copy(alpha = .5f), CircleShape)) { Round("close", "close", "Close", act = close) }
+            }
+            Column(Modifier.padding(16.dp, 0.dp, 16.dp, 24.dp), Arrangement.spacedBy(8.dp)) {
+                Words(t.str("name"), 26.sp, FontWeight.Black, lines = 3)
+                Text((listOf(t.str("rating")).filter { it != "" }.map { "★ $it" } + t.words("facts")).joinToString(" · "), color = Dim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                val mine = t.yes("myList")
+                t.obj("play")?.let { p -> Wide("play", p.str("label").ifEmpty { "Play" }, true) { close(); m.film.open(id, p.str("key"), p.yes("start")) } }
+                Wide("info", if (t.yes("show")) "Episodes & info" else "More info") { close(); m.open(want("tvTitle", "id" to c.get("id"))) }
+                Wide(if (mine) "done" else "listadd", if (mine) "Take off My List" else "Add to My List") { m.later { if (m.did("tvMyList", "id" to id, "on" to !mine) && m.peek != null) m.glance(c) } }
+                if (t.str("overview") != "") Text(t.str("overview"), fontSize = 15.sp, lineHeight = 22.sp)
+                if (t.str("starring") != "") Words("Starring: ${t.str("starring")}", 13.sp, colour = Dim, lines = 2)
+                t.all("crew").forEach { w -> Words("${w.str("label")}: ${w.all("people").joinToString { it.str("name") }}", 13.sp, colour = Dim, lines = 2) }
+            }
+        }
+    }
+}
+@Composable
+private fun Wide(icon: String, words: String, main: Boolean = false, act: () -> Unit) {
+    val ink = if (main) Night else Color.White
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (main) Color.White else Color.White.copy(alpha = .1f)).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = act).padding(18.dp, 12.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        Icon(painterResource(icon(icon)), null, Modifier.size(20.dp), ink)
+        Words(words, 16.sp, FontWeight.Bold, ink)
+    }
+}
 /** What's done less often. */
 @Composable
 private fun More(m: Model, t: JSONObject) = Box {

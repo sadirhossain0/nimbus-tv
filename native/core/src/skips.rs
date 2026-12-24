@@ -273,7 +273,7 @@ fn number(b: &[u8], at: usize, id: bool) -> Option<(Option<u64>, usize)> {
     Some(((id || all != (1 << (7 * n)) - 1).then_some(all), n))
 }
 /// What's inside: each part's kind, where its bytes start, and how many there are (more than are here, maybe).
-fn parts(b: &[u8]) -> impl Iterator<Item = (u64, usize, u64)> + '_ {
+pub(crate) fn parts(b: &[u8]) -> impl Iterator<Item = (u64, usize, u64)> + '_ {
     let mut at = Some(0);
     std::iter::from_fn(move || {
         let (id, n) = number(b, at?, true)?;
@@ -283,10 +283,10 @@ fn parts(b: &[u8]) -> impl Iterator<Item = (u64, usize, u64)> + '_ {
         Some((id?, from, size.unwrap_or(u64::MAX)))
     })
 }
-fn inside(b: &[u8], from: usize, size: u64) -> &[u8] {
+pub(crate) fn inside(b: &[u8], from: usize, size: u64) -> &[u8] {
     b.get(from..from.saturating_add(usize::try_from(size).unwrap_or(usize::MAX)).min(b.len())).unwrap_or_default()
 }
-fn whole(b: &[u8]) -> u64 {
+pub(crate) fn whole(b: &[u8]) -> u64 {
     b.iter().take(8).fold(0, |v, x| v << 8 | u64::from(*x))
 }
 fn chapters_in(b: &[u8]) -> Vec<Chapter> {

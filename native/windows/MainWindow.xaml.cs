@@ -87,7 +87,7 @@ public partial class MainWindow : Window
         {
             if (!At("app")) return;
             var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
-            if (e.Key is Key.Escape or Key.BrowserBack || e.Key == Key.System && e.SystemKey == Key.Left) Back();
+            if (e.Key is Key.Escape or Key.BrowserBack || e.Key == Key.Back && Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase and not System.Windows.Controls.PasswordBox || e.Key == Key.System && e.SystemKey == Key.Left) Back();
             else if (ctrl && e.Key == Key.OemComma) Section(new() { ["call"] = "tvSettings" });
             else if (ctrl && e.Key == Key.F || e.Key == Key.BrowserSearch) Search();
             // Ctrl and a number: the places, in the order they're in (each is there twice, for wide and narrow windows).

@@ -408,7 +408,7 @@ public partial class MainWindow
             await Until(() => Here!.Shown.Any(p => p.Kind == "plain-code"), "there's no report");
             await Shot("59z-report", 700);
             Open(new() { ["call"] = "tvKeys" });
-            await Until(() => Here!.Shown.Any(p => p.Data.Str("head") == "Player"), "there are no shortcuts");
+            await Until(() => Here!.Shown.Any(p => p.Id == "plain-line Mute"), "there are no shortcuts");
             await Shot("59zb-keys", 700);
             // An account with nothing in it yet: what's in Telegram already is offered.
             await Engine.Ask("tvEmpty", new { on = true });

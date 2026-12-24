@@ -99,25 +99,27 @@ else
   tap "Movies|"; see "Newest first"; shot 7-movies 2
   tap "Filters|"; see "Watched"; shot 8-filters; tap "Unwatched|"; tap "Done|"; see "Filters (1)"; shot 9-filtered 2
   tap "Search|"; sleep 1; type harbor; see "Movies & shows"; key BACK; shot 10-found 2
-  tap "Glass Harbor"; see "Add to My List"; shot 11-title 2
+  tap "Glass Harbor"; see "More info"; shot 10b-peek 2; tap "More info|"; see "Download"; shot 11-title 2
   tap "Add to My List"; see "Take off My List"; tap "Resume|"; see "Back 10 seconds"; shot 12-film 3
   sleep 6; key BACK; see "Start over"; shot 13-back
   # Kept on this phone, and the page with what's here.
   tap "Download|"; see "Downloaded"; shot 13b-kept; key BACK; see "Movies & shows"; key BACK; see "Newest first"; tap "Downloads|"; see "How it downloads"; shot 13c-downloads 2; key BACK; see "Newest first"
-  tap "Shows|"; see "TV Series"; tap "Harbor Lights"; see "Up next"; shot 14-show 2
+  # The quick look plays it by itself, and leaves the page as it was.
+  down "Glass Harbor"; tap "Resume|"; see "Back 10 seconds"; key BACK; see "Newest first"
+  tap "Shows|"; see "TV Series"; tap "Harbor Lights"; tap "Episodes & info"; see "Up next"; shot 14-show 2
   adb shell input swipe 150 500 150 150 500; shot 15-episodes 2
   # An intro is skipped, and the sleep timer is on.
-  key BACK; see "TV Series"; down "Northbound"; tap "Play|"; tap "On 10 seconds"; tap "On 10 seconds"; see "Skip intro"; shot 26-skip-intro; tap "Skip intro"; sleep 1; adb shell input tap 300 150
+  key BACK; see "TV Series"; down "Northbound"; tap "Episodes & info"; tap "Play|"; tap "On 10 seconds"; tap "On 10 seconds"; see "Skip intro"; shot 26-skip-intro; tap "Skip intro"; sleep 1; adb shell input tap 300 150
   menu "Subtitles" "Find subtitles online"; tap "Find subtitles online"; see "Made for this file"; shot 26a-subtitles; adb shell input swipe 480 280 480 120 400; sleep 1; tap "Use"; see "Found online"
   menu "Sound" "Clear voices"; shot 26b-night; tap "Night mode: loud scenes quieter"; sleep 1
-  menu "Sleep timer" "End of episode"; shot 27-sleep; tap "End of episode"; see "At the end"; key BACK; see "Creator: Oskar Lind"
+  menu "Sleep timer" "End of episode"; shot 27-sleep; tap "End of episode"; see "At the end"; key BACK; see "Resume S1:E1"
   # Watching together: a made-up friend comes in, pauses and plays, and the film follows.
-  tap "Movies|"; see "Newest first"; down "Glass Harbor"; see "Download"; P=$(where "Resume"); [ -n "$P" ] || P=$(where "Play|"); adb shell input tap $P; see "Position"; menu "Watch together" "Start a watch party"; shot 28-party; tap "Start a watch party"; see "Copy link"; shot 28b-link 1
+  tap "Movies|"; see "Newest first"; down "Glass Harbor"; tap "More info|"; see "Download"; P=$(where "Resume"); [ -n "$P" ] || P=$(where "Play|"); adb shell input tap $P; see "Position"; menu "Watch together" "Start a watch party"; shot 28-party; tap "Start a watch party"; see "Copy link"; shot 28b-link 1
   see "You and Sam"; sleep 7; shot 28c-paused 0; sleep 7; tap "Close"; shot 28d-goes-on 0; key BACK; see "Watch party: Glass Harbor"; shot 28e-bar; tap "End the party"; tap "End|"; sleep 2; shot 28f-ended; key BACK
   tap "Settings|"; see "Appearance"; shot 16-settings
   # Sharing: a section for a friend, and the friend's library here.
-  down "Share your library|"; see "New share"; tap "New share"; see "Whole sections"; tap "Anime"; sleep 1; shot 28g-choosing; down "Share|"; see "Copy link"; shot 28h-invite; key BACK; see "Up to date"; shot 28i-shared; key BACK; see "Appearance"
-  down "Shared with you|"; see "Nothing yet"; tap "Join with a link"; tap "https"; type "https://t.me/+samlibrary"; tap "Join|"; see "Shared by Sam"; shot 28j-with-you; tap "See its titles"; see "The Paper Lighthouse"; tap "The Paper Lighthouse"; see "From Sam"; shot 28k-from-sam 2
+  down "Share your library|"; see "New share"; tap "New share"; see "Whole sections"; tap "Anime"; sleep 1; shot 28g-choosing; down "Share|"; see "Copy link"; shot 28h-invite; key BACK; see "2 titles · Up to date"; shot 28i-shared; key BACK; see "Appearance"
+  down "Shared with you|"; see "Nothing yet"; tap "Join with a link"; tap "https"; type "https://t.me/+samlibrary"; tap "Join|"; see "Shared by Sam"; shot 28j-with-you; tap "See its titles"; see "The Paper Lighthouse"; tap "The Paper Lighthouse"; tap "More info|"; see "From Sam"; shot 28k-from-sam 2
   key BACK; see "Cloud Ferry"; key BACK; see "Shared by Sam"; key BACK; see "Appearance"
   # Another phone as the remote for this one.
   down "Phone remote|"; see "Steer Nimbus TV"; tap "Phone remote|"; see "http://"; shot 16b-remote
@@ -133,7 +135,7 @@ else
   down "Sort downloads|"; see "Waiting for a look"; shot 17-sort 2; down "File it in Movies"; adb shell input swipe 150 200 150 500 400; see "Filed 1 of 1"; shot 18-sorted; key BACK
   # An episode from this phone, and its pictures.
   down "Add movies & shows|"; see "Choose videos"; shot 18b-add; adb shell am start -n "$ID/.MainActivity" --ez try true >/dev/null; see "Add 1 video"; shot 18c-picked; tap "Add 1 video"; see "Its pictures are there"; shot 18d-added
-  key BACK; tap "Shows|"; tap "Paper Lanterns"; see "The Long Way"; shot 18e-title 2; tap "Play|"; see "Back 10 seconds"; sleep 2
+  key BACK; tap "Shows|"; tap "Paper Lanterns"; tap "Episodes & info"; see "The Long Way"; shot 18e-title 2; tap "Play|"; see "Back 10 seconds"; sleep 2
   # Its small pictures, over the bar: they show while a finger is on it.
   peek; key BACK; see "The Long Way"; key BACK; tap "Settings|"; see "Appearance"
   # What's in Telegram already: from Nimbus, and what's ticked can be copied.

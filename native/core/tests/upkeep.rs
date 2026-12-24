@@ -36,6 +36,17 @@ fn looking_after_it() {
     ok(json!({ "call": "refresh" }));
     ok(json!({ "call": "tvProfile", "id": "main" }));
 
+    // A video whose name says nothing, but whose tags do: it's looked into while the rest goes on.
+    let bytes: Vec<u8> = (0..300_000u32).map(|i| (i * 7 % 251) as u8).collect();
+    let atom = |k: &[u8], d: &[u8]| [&(d.len() as u32 + 8).to_be_bytes()[..], k, d].concat();
+    let d = |k: &[u8], v: &[u8]| atom(k, &atom(b"data", &[&[0; 8][..], v].concat()));
+    let list = atom(b"ilst", &[d(b"tvsh", b"Harbor Lights"), d(b"tvsn", &[2]), d(b"tves", &[7])].concat());
+    let film = [atom(b"ftyp", b"isom"), atom(b"mdat", &bytes), atom(b"moov", &atom(b"udta", &atom(b"meta", &[&[0; 4][..], &list].concat())))].concat();
+    let films = room.join("films");
+    std::fs::create_dir_all(&films).unwrap();
+    std::fs::write(films.join("v.mp4"), film).unwrap();
+    ok(json!({ "call": "upload", "path": films.join("v.mp4"), "name": "VID_20260101_101010.mp4", "folder": "/Downloads", "op": "v" }));
+
     // What Android TV's own home screen gets.
     let n = page("tvPlayNext");
     assert!(n[0]["title"].is_string() && n[0]["seen"].as_i64() > Some(0) && n.as_array().unwrap().iter().any(|x| x["show"] == true && x["e"].is_i64()), "{n}");
@@ -136,6 +147,30 @@ fn looking_after_it() {
     let before = n(&p);
     ok(act(&p, "gone")["ask"].clone());
     until("one version less", || n(&page("tvCopies")) == before - 2);
+    // The same file sent three times: one stays, and it's one that played here.
+    for n in ["Tin.Sparrow.2012.1080p.WEB.mp4", "Tin.Sparrow.2012.1080p.WEB (1).mp4", "Tin.Sparrow.2012.1080p.WEB (2).mp4"] {
+        let at = films.join(n);
+        std::fs::write(&at, &bytes).unwrap();
+        ok(json!({ "call": "upload", "path": at, "name": n, "folder": "/Movies/Tin Sparrow (2012)", "op": n }));
+    }
+    let sparrows = || page("tvCopies")["plain"].as_array().unwrap().iter().filter(|x| x["about"].to_string().contains("Tin.Sparrow")).count();
+    until("three of it", || sparrows() == 3);
+    let p = page("tvCopies");
+    let gone = p["plain"].as_array().unwrap().iter().find(|x| x["id"] == "exact").unwrap_or_else(|| panic!("no exact copies in {p}"));
+    assert!(gone["title"].as_str().unwrap().starts_with("2 exact copies"), "{gone}");
+    let plays = p["plain"].as_array().unwrap().iter().find(|x| x["about"].to_string().contains("Tin.Sparrow") && x["about"].to_string().contains("Plays on this device")).unwrap()["id"].clone();
+    let other = |x: &Value| x["id"].as_str().is_some_and(|i| i.starts_with("copy ")) && !x["about"].to_string().contains("Tin.Sparrow");
+    let others = p["plain"].as_array().unwrap().iter().filter(|x| other(x)).count();
+    ok(act(&p, "same")["ask"].clone());
+    until("one of it", || sparrows() == 0);
+    // It's no longer more than once: the one left is in the library, and nothing else went.
+    let s = ok(json!({ "call": "tvSearch", "query": "Tin Sparrow" })).to_string();
+    let key = plays.as_str().unwrap().strip_prefix("copy ").unwrap();
+    assert!(s.contains("Tin Sparrow"), "{s}");
+    let t = ok(json!({ "call": "tvTitle", "id": serde_json::from_str::<Value>(&s).unwrap()["titles"].as_array().or(serde_json::from_str::<Value>(&s).unwrap()["cards"].as_array()).unwrap()[0]["id"] })).to_string();
+    assert!(t.contains(key), "{key} isn't the one left: {t}");
+    assert_eq!(page("tvCopies")["plain"].as_array().unwrap().iter().filter(|x| other(x)).count(), others);
+
     // The bot that downloads.
     assert!(page("tvBot").to_string().contains("NIMBUS_FOLDER=Movies"));
     ok(json!({ "call": "tvBotAllow", "username": "@my_downloader_bot" }));
@@ -152,5 +187,7 @@ fn looking_after_it() {
     let p = ok(json!({ "call": "tvReport", "note": "It said no" }));
     let web = act(&p, "open")["web"].as_str().unwrap().to_string();
     assert!(web.starts_with("https://github.com/sadirhossain0/nimbus-tv/issues/new?") && web.contains("It%20said%20no"), "{web}");
+    let seventh = || ok(json!({ "call": "tvTitle", "id": "series:s:harbor lights", "season": 2 }))["episodes"].as_array().unwrap().iter().any(|e| e["n"] == 7);
+    until("filed by its tags", || { std::thread::sleep(Duration::from_millis(150)); seventh() });
     let _ = std::fs::remove_dir_all(room);
 }

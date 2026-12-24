@@ -12,7 +12,7 @@ pub fn page(film: bool) -> Value {
     let (find, places, new, set) = (with("F"), with("1 to 6"), with("R"), with(","));
     let list = if MAC { with("/") } else { "?".into() };
     let mut round: Vec<(&str, Vec<&str>)> = vec![("Move between items", vec!["← ↑ → ↓"]), ("Open or press", vec!["Enter"])];
-    round.push(("Back", if MAC { vec!["⌘ ["] } else { vec!["Esc", "Alt + ←", "Mouse back button"] }));
+    round.push(("Back", if MAC { vec!["Esc", "Delete", "⌘ [", "Two fingers to the right"] } else { vec!["Esc", "Backspace", "Alt + ←", "Mouse back button"] }));
     round.push(("Search", if MAC { vec![&find] } else { vec![&find, "/"] }));
     round.push(("Home, Movies and the other places", vec![&places]));
     round.push(("Look for new videos", if MAC { vec![&new] } else { vec![&new, "F5"] }));

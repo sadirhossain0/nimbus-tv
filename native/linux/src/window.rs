@@ -186,7 +186,9 @@ impl Ui {
         keys.connect_key_pressed(move |_, key, _, state| {
             let Some(ui) = me.upgrade() else { return glib::Propagation::Proceed };
             if ui.at("film") { return ui.film_key(key) }
-            if key == gtk::gdk::Key::Escape && ui.at("app") { ui.back(); return glib::Propagation::Stop }
+            // (A field that's typed in uses Backspace itself, so it doesn't get here.)
+            let back = key == gtk::gdk::Key::Escape || key == gtk::gdk::Key::BackSpace && !gtk::prelude::GtkWindowExt::focus(&ui.window).is_some_and(|w| w.is::<gtk::Text>());
+            if back && ui.at("app") { ui.back(); return glib::Propagation::Stop }
             // Not while something is being typed: a field keeps its own keys, and an accelerator wouldn't leave it this one.
             if key == gtk::gdk::Key::question && ui.at("app") && ui.window.visible_dialog().is_none() {
                 if ui.pages.borrow().last().is_none_or(|p| p.call.borrow()["call"] != "tvKeys") { ui.open(json!({ "call": "tvKeys" })) }

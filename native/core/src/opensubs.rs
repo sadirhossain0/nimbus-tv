@@ -219,6 +219,11 @@ impl Tv {
         all.sort_by_key(|f| std::cmp::Reverse((i64::from(f.exact) * 4 + i64::from(!f.machine) * 2 + i64::from(f.trusted), f.downloads)));
         Ok(all)
     }
+    /// Which movie or episode this very file is, by its numbers. An error: ask again later.
+    pub(crate) fn subs_match(&self, v: &Video) -> Result<Option<crate::within::Match>, String> {
+        let Some(h) = self.file_sum(v) else { return Ok(None) };
+        Ok(crate::within::matched(&self.subs_ask(&format!("/subtitles?{}", query(vec![("moviehash", h)])), None)?))
+    }
     fn file_sum(&self, v: &Video) -> Option<String> {
         const N: u64 = 65_536;
         let size = u64::try_from(v.file.size).ok().filter(|s| *s >= N * 2)?;

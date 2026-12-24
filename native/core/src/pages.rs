@@ -421,6 +421,7 @@ impl Tv {
             "season": show.then_some(cur), "seasons": if show && t.seasons.len() > 1 { t.seasons.clone() } else { vec![] }, "episodes": if show { these.iter().map(|v| line(v)).collect() } else { vec![] },
             "file": (!show && t.videos[0].versions.is_empty()).then_some(&t.videos[0].file.name), "versions": if !show && !t.videos[0].versions.is_empty() { versions(&t, &t.videos[0], &chosen) } else { Value::Null },
             "collection": collection.as_ref().filter(|c| c["parts"].as_array().is_some_and(|p| p.len() > 1)).map(|c| { let (films, have) = lib.films(c, Some(&t)); json!({ "id": c["id"], "name": c["name"], "count": film_count(have, films.len()), "films": films }) }),
+            "starring": i.map(|i| i.cast.iter().take(3).map(|p| p.name.as_str()).collect::<Vec<_>>().join(", ")),
             "cast": i.filter(|_| !kid).map(|i| i.crew.iter().map(|p| person(p, p.job.as_ref())).chain(i.cast.iter().map(|p| person(p, p.character.as_ref()))).collect::<Vec<_>>()).unwrap_or_default(),
             "more": Alike::new(&all, |t| lib.info(t)).more(&t).into_iter().map(|t| lib.placed(t)).collect::<Vec<_>>(),
         }))

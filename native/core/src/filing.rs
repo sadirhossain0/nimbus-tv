@@ -24,6 +24,18 @@ pub struct Filing {
     one: Mutex<()>,
     searches: Mutex<HashMap<String, Vec<Found>>>,
     seasons: Mutex<HashMap<i64, Vec<Season>>>,
+    /// What was found inside files (kept on this device: reading them again would take as long).
+    within: Mutex<Option<Vec<Within>>>,
+}
+const WITHIN: &str = "nimbustv-within";
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct Within {
+    key: String,
+    titles: crate::within::Titles,
+    /// OpenSubtitles was asked, and what it knew.
+    asked: bool,
+    known: Option<crate::within::Match>,
 }
 #[derive(Default)]
 struct At {
@@ -144,12 +156,54 @@ impl Tv {
     fn asking(&self) -> bool {
         self.tmdb.on() && self.known().status != Status::BadKey
     }
-    /// From its name, then from the message it came with.
-    fn work_out(&self, v: &Video) -> Result<Option<Guess>, String> {
+    /// What's written in the file, kept from when it was read. `read`: now, when it wasn't yet.
+    fn within(&self, v: &Video, read: bool) -> Option<Within> {
+        if let Some(w) = self.known_within(&v.file.key) { return Some(w) }
+        let c = client().ok().filter(|_| read)?;
+        let size = u64::try_from(v.file.size).ok()?;
+        let titles = crate::within::titles(&v.file.name, size, |a, b| wait(c.read(&v.file.key, a, b)).ok())?;
+        let w = Within { key: v.file.key.clone(), titles, ..Default::default() };
+        self.remember_within(w.clone());
+        Some(w)
+    }
+    fn known_within(&self, key: &str) -> Option<Within> {
+        lock(&self.filing.within).get_or_insert_with(|| self.device.get(WITHIN).unwrap_or_default()).iter().find(|w| w.key == key).cloned()
+    }
+    fn remember_within(&self, w: Within) {
+        let mut all = lock(&self.filing.within);
+        let all = all.get_or_insert_with(Vec::new);
+        all.retain(|x| x.key != w.key);
+        all.push(w);
+        if all.len() > 1000 { all.drain(..all.len() - 1000); }
+        self.device.set(WITHIN, &*all);
+    }
+    /// Not sure from its name, and what's inside wasn't looked at yet.
+    fn unread(&self, key: &str) -> bool {
+        self.known_within(key).is_none_or(|w| !w.asked && self.subs_there())
+    }
+    /// From its name, then from what's written inside it, the message it came with, and its fingerprint. `read`: the file is looked
+    /// into, which takes a moment; otherwise only what's known from an earlier look counts.
+    fn work_out(&self, v: &Video, read: bool) -> Result<Option<Guess>, String> {
         let once = Once(self);
         let ask: Option<&dyn Ask> = if self.asking() { Some(&once) } else { None };
         let mut best = identify(&v.file.name, ask, How::default())?;
-        if best.as_ref().is_none_or(|g| !g.sure) {
+        let unsure = |b: &Option<Guess>| b.as_ref().is_none_or(|g| !g.sure);
+        // One that's found inside is worth more than the name's when it's sure, or when only it is known to TMDB.
+        let better = |best: &mut Option<Guess>, g: Option<Guess>, via: String| if let Some(g) = g {
+            if best.as_ref().is_none_or(|b| !b.sure && (g.sure || (b.tm.is_none() && g.tm.is_some()))) { *best = Some(Guess { via: Some(via), ..g }) }
+        };
+        let within = if unsure(&best) { self.within(v, read) } else { None };
+        let inside = How { trusted: true, need_tmdb: false };
+        if let Some(t) = within.as_ref().map(|w| &w.titles) {
+            if let (Some(show), Some(e)) = (&t.show, t.episode) {
+                let name = format!("{show} S{:02}E{e:02}{}", t.season.unwrap_or(1), t.episode_name.as_ref().map(|n| format!(" {n}")).unwrap_or_default());
+                better(&mut best, identify(&name, ask, inside)?, "the file's own show and episode tags".into());
+            }
+            if let Some(title) = t.title.as_ref().filter(|_| unsure(&best)) {
+                better(&mut best, identify(title, ask, inside)?, format!("the title inside the file (“{}”)", title.chars().take(60).collect::<String>()));
+            }
+        }
+        if unsure(&best) {
             let hn = v.file.parts.first().and_then(|p| p.meta.as_ref()?.get("hn")?.as_str()).unwrap_or_default();
             let (chat, topic, line) = hint(hn);
             let line = clean_line(&line);
@@ -168,6 +222,22 @@ impl Tv {
                 if best.as_ref().is_some_and(|g| g.sure) {
                     break;
                 }
+            }
+        }
+        if let Some(w) = within.filter(|_| unsure(&best)) {
+            let mut known = w.known;
+            if !w.asked && read && self.subs_there() {
+                // No answer (too many questions, say): asked again later.
+                if let Ok(m) = self.subs_match(v) {
+                    self.remember_within(Within { asked: true, known: m.clone(), key: w.key, titles: w.titles });
+                    known = m;
+                }
+            }
+            if let Some(m) = known {
+                let name = if m.show { format!("{} S{:02}E{:02}", m.title, m.season.unwrap_or(1), m.episode.unwrap_or(1)) } else { format!("{}{}", m.title, m.year.map(|y| format!(" ({y})")).unwrap_or_default()) };
+                // It names the very title at TMDB: sure when TMDB's answer is the same one, or isn't there.
+                let g = identify(&name, ask, inside)?.map(|g| Guess { sure: g.sure || (m.tm.is_some() && (g.tm.is_none() || g.tm == m.tm)), tm: g.tm.or(m.tm), episode_name: g.episode_name.clone().or(m.episode_name), ..g });
+                better(&mut best, g, "its fingerprint (OpenSubtitles)".into());
             }
         }
         Ok(best.map(|g| Guess { checked: ask.is_some(), ..g }))
@@ -197,17 +267,25 @@ impl Tv {
             let fresh = |v: &&&Video| at.failed.get(&v.file.key).is_none_or(|f| *f < now() - 600_000) && !at.held.contains(&v.file.key);
             let sure = |v: &&&Video| matches!(settled.get(&v.file.key), Some(Some(g)) if g.sure);
             let new = |v: &&&Video| match settled.get(&v.file.key) { None => true, Some(Some(g)) => asking && !g.checked, _ => false };
-            list.iter().filter(fresh).find(|v| auto && sure(v)).or_else(|| list.iter().filter(fresh).find(new)).copied()
+            // The rest is known from their names: now a look into those that didn't say.
+            let deep = |v: &&&Video| settled.get(&v.file.key).is_some_and(|g| g.as_ref().is_none_or(|g| !g.sure)) && self.unread(&v.file.key);
+            list.iter().filter(fresh).find(|v| auto && sure(v)).or_else(|| list.iter().filter(fresh).find(new)).or_else(|| list.iter().filter(fresh).find(deep)).copied()
         };
         let Some(v) = target else { return };
         let key = v.file.key.clone();
         let known = settled.get(&key).cloned().flatten().filter(|g| g.sure && (g.checked || !asking));
+        let deep = settled.contains_key(&key);
         let work = || -> Result<(), Fail> {
             let g = match known {
                 Some(g) => Some(g),
                 None => {
-                    let g = self.work_out(v).map_err(|e| Fail::from(e.as_str()))?;
-                    lock(&self.filing.at).guesses.insert(key.clone(), g.clone());
+                    let g = self.work_out(v, deep).map_err(|e| Fail::from(e.as_str()))?;
+                    {
+                        let mut at = lock(&self.filing.at);
+                        at.guesses.insert(key.clone(), g.clone());
+                        // It couldn't be read, or OpenSubtitles didn't answer: the others first.
+                        if deep && g.as_ref().is_none_or(|g| !g.sure) && self.unread(&key) { at.failed.insert(key.clone(), now()); }
+                    }
                     self.stir();
                     let known = self.known();
                     g.map(|g| settle(g, &titles, &known.matches))
@@ -279,7 +357,7 @@ impl Tv {
                 continue;
             }
             // Offline: tried again when the page is opened again.
-            if let Ok(g) = self.work_out(v) {
+            if let Ok(g) = self.work_out(v, false) {
                 lock(&self.filing.at).guesses.insert(v.file.key.clone(), g);
                 self.stir();
             }
@@ -356,7 +434,7 @@ impl Tv {
         for v in &videos {
             // Still being worked out: that first, rather than count it as "no guess".
             if cat.is_none() && !guesses.contains_key(&v.file.key) {
-                let g = self.work_out(v).map_err(|e| Fail::from(e.as_str()))?;
+                let g = self.work_out(v, false).map_err(|e| Fail::from(e.as_str()))?;
                 lock(&self.filing.at).guesses.insert(v.file.key.clone(), g.clone());
                 guesses.insert(v.file.key.clone(), g);
             }

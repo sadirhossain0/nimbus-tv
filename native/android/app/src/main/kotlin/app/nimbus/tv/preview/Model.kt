@@ -55,6 +55,8 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf(false); private set
     var trouble by mutableStateOf<Trouble?>(null)
     var sure by mutableStateOf<Sure?>(null)
+    /** A phone's quick look at a title: its card, and what its page says. */
+    var peek by mutableStateOf<Pair<JSONObject, JSONObject>?>(null)
     /** Things to fill in, over the page. */
     var form by mutableStateOf<(@Composable () -> Unit)?>(null)
     var said by mutableStateOf<String?>(null)
@@ -381,6 +383,13 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         c.yes("collection") -> open(want("tvCollection", "id" to c.get("id")))
         c.isNull("id") -> about = c
         else -> open(want("tvTitle", "id" to c.get("id")))
+    }
+    /** On a phone a poster opens a sheet first, with Play in it. What isn't sorted yet goes to its page. */
+    fun glance(c: JSONObject) = later {
+        guarded {
+            val t = Engine.ask("tvTitle", "id" to c.get("id")) as JSONObject
+            if (t.str("cat") == "unsorted" || t.str("cat") == "") open(want("tvTitle", "id" to c.get("id"))) else peek = c to t
+        }
     }
     /** The film is over: the pages again, as they are now. */
     fun played() { here?.wants = true; redraw() }

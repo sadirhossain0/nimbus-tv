@@ -308,6 +308,7 @@ private fun Asked(m: Model) {
     m.sure?.let { q ->
         AlertDialog({ m.sure = null }, title = { Text(q.title) }, text = { Text(q.about) }, confirmButton = { TextButton({ m.sure = null; q.act() }) { Text(q.yes) } }, dismissButton = { TextButton({ m.sure = null }) { Text("Cancel") } })
     }
+    m.peek?.let { (c, t) -> Peek(m, c, t) }
     m.about?.let { c ->
         AlertDialog({ m.about = null }, title = { Text(c.str("name")) }, text = { Text(listOf(c.str("sub"), c.str("overview"), "It isn't in your library.").filter { it != "" }.joinToString("\n\n")) }, confirmButton = { TextButton({ m.about = null }) { Text("Close") } })
     }

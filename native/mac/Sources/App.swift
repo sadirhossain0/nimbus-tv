@@ -28,10 +28,11 @@ struct NimbusTVApp: App {
     }
     private var free: Bool { model.stage == .app && !model.film.on && model.form == nil }
     private var kid: Bool { model.kid }
+    private let keys = BackKeys()
     var body: some Scene {
         Window("Nimbus TV", id: "main") {
             Main(model: model, film: model.film).frame(minWidth: 760, minHeight: 460).background(Color.night).preferredColorScheme(.dark).tint(Color(0x9D6BFF))
-                .task { model.phones.listen(); await model.start(); await Shots.takeIfAsked(model) }
+                .task { model.phones.listen(); keys.start(may: { model.stage == .app && !model.film.on && model.pages.count > 1 }) { model.back() }; await model.start(); await Shots.takeIfAsked(model) }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1280, height: 760)
