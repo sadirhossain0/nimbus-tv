@@ -60,6 +60,8 @@ struct State {
     /// Places and marks that aren't in Telegram yet, by profile and file.
     waiting: HashMap<String, Positions>,
     trouble: Option<(String, bool)>,
+    /// The last try didn't get through to Telegram.
+    away: bool,
     refreshing: bool,
 }
 
@@ -77,6 +79,7 @@ pub struct Tv {
     pub filing: Filing,
     pub trakt: crate::trakt::Trakt,
     pub subs: crate::opensubs::Subs,
+    pub downloads: crate::downloads::Downloads,
     state: Mutex<State>,
     changed: AtomicU64,
     sending: Mutex<()>,
@@ -103,7 +106,8 @@ impl Tv {
         // Someone who had subtitles on the last time.
         #[cfg(feature = "demo")]
         if demo && device.get::<String>("nimbustv-sub-lang").is_none() { device.set("nimbustv-sub-lang", &"English") }
-        let kept = Store::new(&cache.join("tv"));
+        // Not in the cache: systems empty that when they need room.
+        let kept = Store::new(&nimbus_core::about::home().filter(|_| !demo).map_or_else(|| cache.join("tv"), |h| h.join("tv-account")));
         let active = kept.get("nimbustv-profile").unwrap_or_else(|| MAIN.to_string());
         let latest: Positions = kept.get(&positions_name(&active)).unwrap_or_default();
         let answers = Store::new(&cache.join("tmdb"));
@@ -129,10 +133,17 @@ impl Tv {
         Arc::new(Tv {
             #[cfg(feature = "demo")]
             demo,
-            trakt, subs, kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), ends: Mutex::default(), tried: Mutex::default(), adding: Mutex::default(), draft: Mutex::default(), from: Mutex::default(), watching: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
+            trakt, subs, downloads: Default::default(), kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), ends: Mutex::default(), tried: Mutex::default(), adding: Mutex::default(), draft: Mutex::default(), from: Mutex::default(), watching: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
     }
     /// What goes on by itself while the app is open.
     pub fn begin(self: &Arc<Self>) {
+        let me = Arc::downgrade(self);
+        std::thread::spawn(move || loop {
+            std::thread::sleep(Duration::from_millis(500));
+            let Some(me) = me.upgrade() else { return };
+            if me.closed() { return }
+            me.downloads_go_on();
+        });
         let me = Arc::downgrade(self);
         std::thread::spawn(move || loop {
             std::thread::sleep(Duration::from_secs(3));
@@ -141,6 +152,7 @@ impl Tv {
                 return;
             }
             me.trakt_goes_on();
+            me.look_for_internet();
             if !me.playing.load(Relaxed) {
                 me.file_next();
                 me.find_skips();
@@ -151,6 +163,7 @@ impl Tv {
     }
     pub fn stop(&self) {
         self.closed.store(true, Relaxed);
+        self.downloads_stop();
         self.stir();
     }
     pub fn closed(&self) -> bool {
@@ -178,6 +191,7 @@ impl Tv {
     /// Waits until it's another one than `seen`, half a minute at most.
     pub fn changes(&self, seen: u64) -> u64 {
         for _ in 0..120 {
+            self.downloads_tell();
             if self.version() != seen || self.closed.load(Relaxed) {
                 break;
             }
@@ -200,14 +214,32 @@ impl Tv {
         self.stir();
     }
     /// `trouble`: what went wrong, and whether signing in again is what helps.
-    pub fn refreshed(self: &Arc<Self>, trouble: Option<(String, bool)>) {
+    pub fn refreshed(self: &Arc<Self>, trouble: Option<(String, bool)>, away: bool) {
         {
             let mut s = lock(&self.state);
             s.refreshing = false;
             s.trouble = trouble;
+            // Without internet, the copy that's on the device plays.
+            if s.away != away { (s.away, s.turn) = (away, s.turn + 1) }
         }
         self.stir();
         self.send_soon();
+    }
+    /// No internet, as far as is known.
+    pub fn away(&self) -> bool {
+        lock(&self.state).away
+    }
+    /// Without it, looks every half a minute whether it's back.
+    fn look_for_internet(self: &Arc<Self>) {
+        static LAST: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+        if !self.away() || now() - LAST.load(Relaxed) < 30_000 { return }
+        LAST.store(now(), Relaxed);
+        let Ok(c) = client() else { return };
+        if nimbus_core::ffi::wait(c.refresh(&nimbus_core::client::Op::default())).is_ok() { self.refreshed(None, false) }
+    }
+    /// Something came to this device, or went.
+    pub fn library_moved(&self) {
+        self.touch(&mut lock(&self.state));
     }
     pub fn standing(&self) -> (bool, Option<(String, bool)>) {
         let s = lock(&self.state);
@@ -261,7 +293,7 @@ impl Tv {
                 return b.titles.clone();
             }
             let files: Vec<File> = c.every().into_iter().map(Arc::new).collect();
-            let o = Options { chosen: self.device.get("nimbustv-versions").unwrap_or_default(), can_hevc: true, kept: None, offline: false, profile: s.active.clone() };
+            let o = Options { chosen: self.device.get("nimbustv-versions").unwrap_or_default(), can_hevc: true, kept: s.away.then(|| c.all_here().into_keys().collect()), offline: s.away, profile: s.active.clone() };
             let titles = Arc::new(build(&files, &s.shown, &o));
             s.built = Some(Built { of, titles: titles.clone() });
             titles
@@ -376,7 +408,9 @@ impl Tv {
     pub fn position(self: &Arc<Self>, key: &str, at: f64, of: f64, done: bool) {
         let at = if lock(&self.ends).as_ref().is_some_and(|e| e.0 == key && at >= e.1) { of } else { at };
         let p = Progress { t: (at.max(0.0) * 10.0).round() / 10.0, d: (of.max(0.0) * 10.0).round() / 10.0, at: now() };
+        let new = done && p.finished() && !lock(&self.state).shown.get(key).is_some_and(|b| b.finished());
         self.keep([(key.to_string(), p)], done);
+        if new { self.finished_now(vec![key.into()]) }
         if done {
             let who = self.active();
             lock(&self.state).waiting.entry(who).or_default().insert(key.into(), p);
@@ -413,7 +447,9 @@ impl Tv {
         }
         let who = self.active();
         lock(&self.state).waiting.entry(who).or_default().extend(marks.iter().cloned());
+        let done = if on { marks.iter().map(|m| m.0.clone()).collect() } else { vec![] };
         self.keep(marks, true);
+        self.finished_now(done);
         self.keep_waiting();
         self.send_soon();
     }
@@ -541,6 +577,7 @@ impl Tv {
     fn more_settings(&self) -> Vec<Value> {
         let mut all = vec![];
         let mut add = |title: &str, about: &str, call: &str| all.push(json!({ "title": title, "about": about, "open": { "call": call } }));
+        add("Downloads", "Movies and episodes kept on this device, to watch without internet", "tvDownloads");
         if self.trakt_there() { add("Trakt", "What you watch, your watched marks and your watchlist, in step with trakt.tv", "tvTrakt") }
         add("Subtitles online", "Find them while a video plays, from OpenSubtitles.com", "tvSubsOnline");
         all

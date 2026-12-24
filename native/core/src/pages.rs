@@ -83,9 +83,9 @@ fn play_label(t: &Title) -> String {
 }
 
 /// A page's view of the library.
-struct Lib<'a> {
-    titles: &'a [Title],
-    known: &'a Known,
+pub(crate) struct Lib<'a> {
+    pub titles: &'a [Title],
+    pub known: &'a Known,
 }
 impl<'a> Lib<'a> {
     fn info(&self, t: &Title) -> Option<&'a Info> {
@@ -108,7 +108,7 @@ impl<'a> Lib<'a> {
         c
     }
     /// One that plays when it's chosen.
-    fn plays(&self, t: &Title, v: &Video, sub: String) -> Value {
+    pub fn plays(&self, t: &Title, v: &Video, sub: String) -> Value {
         let mut c = self.card(t, Some(v), sub);
         c["play"] = json!(v.file.key);
         c
@@ -119,6 +119,9 @@ impl<'a> Lib<'a> {
     fn by_tmdb(&self) -> HashMap<i64, &'a Title> {
         self.titles.iter().filter(|t| t.cat != Cat::Unsorted).filter_map(|t| Some((self.known.matches.get(&t.id)?.as_ref().filter(|m| m.kind == Sort::Movie)?.id, t))).collect()
     }
+}
+pub(crate) fn cat_words(t: &Title) -> String {
+    meta_line(t)
 }
 fn row(id: &str, title: impl Into<String>, style: &str, cards: Vec<Value>, more: Option<Value>) -> Option<Value> {
     (!cards.is_empty()).then(|| json!({ "id": id, "title": title.into(), "style": style, "cards": cards, "more": more }))
@@ -170,6 +173,7 @@ impl Tv {
             let state = if trouble.is_some() { "failed" } else if busy || !c.fresh() { "loading" } else { "empty" };
             return Ok(json!({ "state": state, "trouble": trouble, "kid": kid, "rows": [] }));
         }
+        let away = self.away().then_some("You're offline: your downloads play; other videos need internet.");
         self.tmdb.resolve_all(&all);
         let layout = self.layout();
         let pills = self.pills(&all)?;
@@ -196,6 +200,7 @@ impl Tv {
         });
 
         let mut rows: Vec<Option<Value>> = vec![];
+        if self.away() { rows.push(row("downloads", "Downloads", "wide", self.download_cards()?, None)) }
         if layout == "top10" && top.len() >= 3 {
             rows.push(row("top", if week { "Top 10 in your library this week" } else { "Top 10 in your library" }, "numbers", top.iter().map(|t| lib.plain(t)).collect(), None));
         }
@@ -234,7 +239,7 @@ impl Tv {
         let loose: Vec<_> = titles.iter().filter(|t| t.cat == Cat::Unsorted).collect();
         rows.push(row("unsorted", "Unsorted · from your downloads", "wide", loose.iter().take(ROW).map(|t| lib.card(t, None, "Open to sort into Movies, TV Series or Anime".into())).collect(), see_all(loose.len(), json!({ "browse": "unsorted" }))));
         Ok(json!({
-            "state": "ready", "layout": layout, "pills": pills, "pill": pill, "kid": kid, "trouble": trouble, "busy": busy, "hero": hero, "empty": titles.is_empty(),
+            "state": "ready", "away": away, "layout": layout, "pills": pills, "pill": pill, "kid": kid, "trouble": trouble, "busy": busy, "hero": hero, "empty": titles.is_empty(),
             "toSort": if waiting > 0 { json!(if waiting == 1 { "1 download to sort".into() } else { format!("{waiting} downloads to sort") }) } else { Value::Null }, "rows": rows.into_iter().flatten().collect::<Vec<_>>(),
         }))
     }
@@ -372,7 +377,7 @@ impl Tv {
                 "key": v.file.key, "n": v.episode, "name": e.map(|e| &e.name).filter(|n| !n.is_empty()).unwrap_or(&v.name), "overview": e.map(|e| &e.overview).filter(|o| !o.is_empty()),
                 "pictures": e.and_then(|e| e.still.as_ref()).map(|s| format!("tmdb:w300{s}")).into_iter().chain(own_pictures(v, false)).collect::<Vec<_>>(),
                 "progress": far(v), "watched": v.finished(), "facts": facts.into_iter().filter(|f| !f.is_empty()).collect::<Vec<_>>().join(" · "),
-                "versions": if v.versions.is_empty() { Value::Null } else { versions(&t, v, &chosen) },
+                "versions": if v.versions.is_empty() { Value::Null } else { versions(&t, v, &chosen) }, "download": self.download_act(&t, &[v], ""),
             })
         };
         let today = info::today();
@@ -387,7 +392,7 @@ impl Tv {
             "next": (show && how != How::Done).then(|| format!("{}: {} · {}", if how == How::Resume { "Resume" } else { "Up next" }, up.label(), up.name)),
             "left": up.progress.filter(|_| how == How::Resume).map(|p| json!({ "progress": p.t / p.d, "text": format!("{} left", duration((p.d - p.t).max(60.0))) })),
             "play": { "label": play_label(&t), "key": up.file.key, "start": how == How::Done }, "startOver": (how == How::Resume).then_some(&up.file.key), "shuffle": show && t.videos.len() > 1,
-            "extras": self.extras(&t), "myList": my, "watched": { "on": done, "label": format!("Mark {what}{}", if done { "unwatched" } else { "watched" }), "keys": these.iter().map(|v| &v.file.key).collect::<Vec<_>>() },
+            "extras": self.extras(&t), "download": self.download_act(&t, &these, &if show { if t.seasons.len() > 1 { format!("season {cur}") } else { "all episodes".into() } } else { String::new() }), "myList": my, "watched": { "on": done, "label": format!("Mark {what}{}", if done { "unwatched" } else { "watched" }), "keys": these.iter().map(|v| &v.file.key).collect::<Vec<_>>() },
             "trailer": i.and_then(|i| i.trailer.as_ref()).map(|t| json!({ "name": t.name, "url": format!("https://www.youtube.com/watch?v={}", t.key) })),
             "hidden": (t.last_watched != 0 && matches!(how, How::Resume | How::Next)).then_some(hidden),
             "unsorted": !kid && t.cat == Cat::Unsorted && mine > 0,

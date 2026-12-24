@@ -40,11 +40,12 @@ pub struct Ui {
     made: Cell<u32>,
 }
 
-const LINKS: [(&str, &str, &str); 5] = [("home", "Home", ""), ("movies", "Movies", "movies"), ("shows", "Shows", "series"), ("anime", "Anime", "anime"), ("list", "My List", "")];
+const LINKS: [(&str, &str, &str); 6] = [("home", "Home", ""), ("movies", "Movies", "movies"), ("shows", "Shows", "series"), ("anime", "Anime", "anime"), ("list", "My List", ""), ("downloaded", "Downloads", "")];
 fn place(name: &str, cat: &str) -> Value {
     match name {
         "home" => json!({ "call": "tvHome" }),
         "list" => json!({ "call": "tvMyListPage" }),
+        "downloaded" => json!({ "call": "tvDownloads" }),
         _ => json!({ "call": "tvBrowse", "cat": cat }),
     }
 }
@@ -82,6 +83,8 @@ impl Ui {
             bar.pack_start(&b);
             wide.push(b.clone().upcast());
             links.push((b, place(icon, cat)));
+            // No room for a sixth one at the bottom; Settings leads there.
+            if icon == "downloaded" { continue }
             let inside = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
             inside.append(&image(icon, 24));
             inside.append(&gtk::Label::new(Some(name)));

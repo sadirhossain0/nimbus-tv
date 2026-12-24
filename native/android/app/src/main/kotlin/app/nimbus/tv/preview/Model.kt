@@ -104,6 +104,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         false
     }
     private fun enter() {
+        watchNet()
         stage = Stage.App
         section(want("tvHome"))
         refresh()
@@ -135,8 +136,29 @@ class Model(private val app: Application) : AndroidViewModel(app) {
                 if (now == seen) { yield(); continue }
                 seen = now
             } catch (e: Engine.Problem) { seen = 0; delay(1000) } // Signed out: it starts again with the next account.
-            withContext(Dispatchers.Main) { redraw() }
+            withContext(Dispatchers.Main) { redraw(); goesOn() }
             delay(250)
+        }
+    }
+    private var told = false
+    /** A download, also one that began by itself, goes on behind other apps: the service says so. It can only start from the front. */
+    private fun goesOn() = later {
+        val on = runCatching { Engine.ask("tvGoing") as? JSONObject }.getOrNull() != null
+        if (on && !told) runCatching { app.startForegroundService(android.content.Intent(app, Adding::class.java)) }.onSuccess { told = true }
+        if (!on) told = false
+    }
+    private var watching = false
+    /** Whether the connection costs by the megabyte: nothing downloads by itself then. */
+    private fun watchNet() {
+        val net = app.getSystemService(android.net.ConnectivityManager::class.java)
+        fun tell(metered: Boolean) { later { runCatching { Engine.ask("tvNet", "metered" to metered) } } }
+        tell(net.isActiveNetworkMetered)
+        if (watching) return
+        watching = true
+        runCatching {
+            net.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(n: android.net.Network, c: android.net.NetworkCapabilities) = tell(!c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+            })
         }
     }
     fun redraw() {

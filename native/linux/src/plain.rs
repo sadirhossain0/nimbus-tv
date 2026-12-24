@@ -16,6 +16,7 @@ pub fn parts(a: &Value) -> Vec<(String, Value)> {
         if let Some(t) = p["big"].as_str() { return ("title head".into(), t.into()) }
         if let Some(t) = p["head"].as_str() { return (format!("title {t}"), t.into()) }
         if let Some(t) = p["say"].as_str() { return (format!("words {t}"), t.into()) }
+        if let Some(id) = p["row"].as_str() { return (format!("row {id}"), p.clone()) }
         let id = match p["id"].as_str() { Some(id) => format!("plain-line {id}"), _ if p["wait"].is_string() => "plain-wait".into(), _ if p["bad"].is_string() => "plain-bad".into(), _ if p["code"].is_string() => "plain-code".into(), _ => format!("plain-acts {n}") };
         (id, p.clone())
     }).collect()

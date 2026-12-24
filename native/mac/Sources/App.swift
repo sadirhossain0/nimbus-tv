@@ -14,8 +14,8 @@ final class Starting: NSObject, NSApplicationDelegate {
     }
 }
 
-private let icons = ["Home": "house.fill", "Movies": "film", "Shows": "tv", "Anime": "star", "My List": "bookmark"]
-private let places: [(name: String, to: [String: Any])] = [("Home", ["call": "tvHome"]), ("Movies", ["call": "tvBrowse", "cat": "movies"]), ("Shows", ["call": "tvBrowse", "cat": "series"]), ("Anime", ["call": "tvBrowse", "cat": "anime"]), ("My List", ["call": "tvMyListPage"])]
+private let icons = ["Home": "house.fill", "Movies": "film", "Shows": "tv", "Anime": "star", "My List": "bookmark", "Downloads": "arrow.down.circle"]
+private let places: [(name: String, to: [String: Any])] = [("Home", ["call": "tvHome"]), ("Movies", ["call": "tvBrowse", "cat": "movies"]), ("Shows", ["call": "tvBrowse", "cat": "series"]), ("Anime", ["call": "tvBrowse", "cat": "anime"]), ("My List", ["call": "tvMyListPage"]), ("Downloads", ["call": "tvDownloads"])]
 
 @main
 struct NimbusTVApp: App {

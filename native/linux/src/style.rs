@@ -4,7 +4,7 @@ use gtk::glib;
 use gtk::gdk;
 
 macro_rules! icons { ($($n:literal),*) => { &[$(($n, include_str!(concat!("../icons/tv-", $n, "-symbolic.svg")))),*] } }
-const ICONS: &[(&str, &str)] = icons!("search", "home", "movies", "shows", "anime", "list", "listadd", "settings", "play", "pause", "back", "less", "more", "next", "info", "shuffle", "again", "done", "notdone", "subs", "sound", "muted", "full", "unfull", "trailer", "menu", "star", "people", "lock", "sort", "filter", "close", "add", "download", "small", "into", "chat", "cloud");
+const ICONS: &[(&str, &str)] = icons!("downloaded", "downloading", "search", "home", "movies", "shows", "anime", "list", "listadd", "settings", "play", "pause", "back", "less", "more", "next", "info", "shuffle", "again", "done", "notdone", "subs", "sound", "muted", "full", "unfull", "trailer", "menu", "star", "people", "lock", "sort", "filter", "close", "add", "download", "small", "into", "chat", "cloud");
 
 const CSS: &str = r#"
 @define-color accent_color #b794ff; @define-color accent_bg_color #6f4ee0; @define-color accent_fg_color #fff;

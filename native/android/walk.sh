@@ -63,7 +63,7 @@ if [ -n "$TV" ]; then
   adb shell input keyevent --longpress DPAD_CENTER; see "Add to My List"; shot 15-long-press; key BACK
   key BACK; see "Play"; shot 16-home-again
   # The look with the places beside the pages.
-  key DPAD_UP DPAD_UP DPAD_UP; on "Home"; key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; see "Appearance"; key DPAD_CENTER; see "Sidebar"; key DPAD_DOWN DPAD_DOWN DPAD_CENTER; see "SOURCES"; shot 17-sidebar
+  key DPAD_UP DPAD_UP DPAD_UP; on "Home"; key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; see "Appearance"; key DPAD_CENTER; see "Sidebar"; key DPAD_DOWN DPAD_DOWN DPAD_CENTER; see "SOURCES"; shot 17-sidebar
   key BACK; see "Continue watching"; shot 18-sidebar-home 2
 else
   see "Sign in to Nimbus TV"; shot 1-sign-in
@@ -80,6 +80,8 @@ else
   tap "Glass Harbor"; see "Add to My List"; shot 11-title 2
   tap "Add to My List"; see "Take off My List"; tap "Resume|"; see "Back 10 seconds"; shot 12-film 3
   sleep 6; key BACK; see "Start over"; shot 13-back
+  # Kept on this phone, and the page with what's here.
+  tap "Download|"; see "Downloaded"; shot 13b-kept; key BACK; see "Newest first"; tap "Downloads|"; see "How it downloads"; shot 13c-downloads 2; key BACK; see "Newest first"
   tap "Shows|"; see "TV Series"; tap "Harbor Lights"; see "Up next"; shot 14-show 2
   adb shell input swipe 150 500 150 150 500; shot 15-episodes 2
   # An intro is skipped, and the sleep timer is on.

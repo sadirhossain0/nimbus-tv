@@ -205,7 +205,7 @@ internal suspend fun makeLooks(c: Context, busy: () -> Boolean): Boolean {
     return !left
 }
 
-/** Keeps adding while another app is in front, or the screen is off. Android wants a notification for that. */
+/** Keeps adding and downloading while another app is in front, or the screen is off. Android wants a notification for that. */
 class Adding : Service() {
     private val scope = MainScope()
     private var awake: PowerManager.WakeLock? = null
@@ -213,21 +213,21 @@ class Adding : Service() {
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         val all = getSystemService(NotificationManager::class.java)
         try {
-            all.createNotificationChannel(NotificationChannel("adding", "Adding videos", NotificationManager.IMPORTANCE_LOW))
-            if (Build.VERSION.SDK_INT >= 29) startForeground(1, notice("Adding videos", null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(1, notice("Adding videos", null))
+            all.createNotificationChannel(NotificationChannel("adding", "Adding and downloading", NotificationManager.IMPORTANCE_LOW))
+            if (Build.VERSION.SDK_INT >= 29) startForeground(1, notice("Nimbus TV", null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(1, notice("Nimbus TV", null))
         } catch (e: RuntimeException) { stopSelf(); return START_NOT_STICKY }
         scope.coroutineContext.cancelChildren()
         scope.launch {
             var seen = ""
             while (true) {
-                val job = runCatching { Engine.ask("tvAddPage") as JSONObject }.getOrNull()?.all("jobs")?.firstOrNull { !it.yes("done") && !it.yes("failed") } ?: break
-                val now = job.str("name") + job.str("words")
+                val job = runCatching { Engine.ask("tvGoing") as? JSONObject }.getOrNull() ?: break
+                val now = "${job.str("words")} ${job.num("part")}"
                 // Stuck for ten minutes: then the device may sleep.
                 if (now != seen) {
                     seen = now
                     awake = awake ?: getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nimbustv:adding").apply { setReferenceCounted(false) }
                     awake?.acquire(600_000)
-                    all.notify(1, notice("${job.str("words")}: ${job.str("name")}", job.num("part")))
+                    all.notify(1, notice(job.str("words"), job.num("part")))
                 }
                 delay(1000)
             }

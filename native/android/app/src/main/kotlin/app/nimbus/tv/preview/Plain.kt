@@ -1,6 +1,7 @@
 package app.nimbus.tv.preview
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,7 +21,7 @@ import org.json.JSONObject
 
 // Pages the engine describes itself: words, lines and buttons (native/core/src/plain.rs says what can be on them).
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal fun LazyListScope.plain(m: Model, a: JSONObject, big: Boolean = true) {
     // The remote starts at the first thing there is to press.
     var first = true
@@ -41,6 +42,7 @@ internal fun LazyListScope.plain(m: Model, a: JSONObject, big: Boolean = true) {
             p.has("wait") -> item("wait $n") {
                 Row(Modifier.padding(LocalSizes.current.side, 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Words(p.str("wait"), colour = Dim) }
             }
+            p.has("row") -> { val at = p.str("row"); item("row $at") { Row(m, at, p.str("title"), p.str("style"), p.all("cards"), null, LocalBringIntoViewSpec.current) } }
             id == "" -> {
                 val all = p.all("acts").map { it to name("act ${it.str("id")}") }
                 item("acts $n") {

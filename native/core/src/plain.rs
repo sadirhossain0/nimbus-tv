@@ -4,6 +4,7 @@
 //! - `{big}` `{head}` `{say}` `{bad}`: the page's name, a heading, words, and words about a problem.
 //! - `{wait}`: something is being read.
 //! - `{code, dots}`: letters to type somewhere else, big; with `dots`, a QR code as rows of dots ("1" is a dark one).
+//! - `{row, title, style, cards}`: cards next to each other, like a row of Home. `row` is its id.
 //! - `{acts: [act]}`: buttons next to each other; with `chips: true`, choices of which one is `on`.
 //! - `{id, title, about: [..], icon, part, acts, on, tap}`: a line. `part`: how far it is. `on` with `tap`: a box to tick, or with
 //!   `switch: true` a switch; the act `tap` is done when it's changed.
@@ -66,6 +67,9 @@ impl Plain {
         (l["id"], l["title"]) = (json!(id), json!(title));
         l["about"] = json!(about.iter().filter(|a| !a.is_empty()).collect::<Vec<_>>());
         self.parts.push(l);
+    }
+    pub fn row(&mut self, id: &str, title: &str, cards: Vec<Value>) {
+        self.parts.push(json!({ "row": id, "title": title, "style": "wide", "cards": cards }));
     }
     pub fn done(self) -> Value {
         json!({ "name": self.name, "plain": self.parts })

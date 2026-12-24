@@ -265,6 +265,21 @@ public partial class MainWindow
             film.Peek(400);
             await Shot("59b-peek", 200);
             film.Close();
+            // Kept on this computer: a film, and the page with what's here. Without internet it's what Home starts with.
+            Section(new() { ["call"] = "tvBrowse", ["cat"] = "movies" });
+            await Press("Glass Harbor", true);
+            await On("Glass Harbor");
+            await Press("Download");
+            await Until(() => Under<Button>(Here!).Any(b => AutomationProperties.GetName(b) == "Downloaded"), "it isn't downloaded", 600);
+            await Shot("59e-kept");
+            Section(new() { ["call"] = "tvDownloads" });
+            await Until(() => Here!.Shown.Any(p => p.Kind == "row"), "what's downloaded isn't there");
+            await Shot("59f-downloads", 1500);
+            await Engine.Ask("tvAway", new { on = true });
+            Section(new() { ["call"] = "tvHome" });
+            await Until(() => Here!.Shown.Any(p => p.Kind == "words"), "Home doesn't say it's offline");
+            await Shot("59g-offline", 1500);
+            await Engine.Ask("tvAway", new { on = false });
             // What's in Telegram already: from Nimbus, and what's ticked can be copied.
             Open(new() { ["call"] = "tvFrom", ["cat"] = "series" });
             await Until(() => Here!.Shown.Any(p => p.Id == "title Chats"), "the chats aren't there");

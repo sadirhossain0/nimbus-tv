@@ -148,6 +148,7 @@ private struct Contents: View {
         default:
             if let h = a.sub("hero") { Hero(model: model, h: h, size: size) }
             if a.list("pills").count > 1 { Flow { ForEach(a.list("pills"), id: \.key) { p in Chip(p.str("name"), on: a.str("pill") == p.str("id")) { model.again("pill", p.str("id")) } } }.padding(.horizontal, side).padding(.top, 14) }
+            if !a.str("away").isEmpty { Text(a.str("away")).font(.system(size: 14)).foregroundStyle(Color.dim).padding(.horizontal, side).padding(.top, 12) }
             if !a.str("toSort").isEmpty { Worded("tray.full", a.str("toSort")) { model.open(["call": "tvSort"]) }.padding(.horizontal, side).padding(.top, 12) }
             ForEach(Array(a.list("rows").enumerated()), id: \.element.key) { _, r in VStack(alignment: .leading, spacing: 0) { row(r.str("title"), r.str("style"), r.list("cards"), more: r.sub("more")) } }
         }
@@ -182,7 +183,7 @@ extension Told {
     var key: String { str("key").isEmpty ? str("id").isEmpty ? str("name") + str("title") : str("id") : str("key") }
 }
 
-private struct Row: View {
+struct Row: View {
     let model: Model, style: String, cards: [Told], more: Told?
     @State private var over = false
     @State private var at = 0
@@ -273,6 +274,7 @@ private struct Title: View {
         let mine = t.yes("myList")
         Round(mine ? "checkmark" : "plus", mine ? "Take Off My List" : "Add to My List", on: mine) { model.act("tvMyList", ["id": id, "on": !mine]) }
         if let w = t.sub("watched"), !w.words("keys").isEmpty { Round("eye", w.str("label"), on: w.yes("on")) { model.act("tvMark", ["id": id, "keys": w.words("keys"), "on": !w.yes("on")]) } }
+        if let d = t.sub("download") { Worded(d.saved, d.str("words")) { model.does(d) }.help(d.str("tip")) }
         if let url = URL(string: t.sub("trailer")?.str("url") ?? ""), url.scheme == "https" { Round("film", "Watch the Trailer") { NSWorkspace.shared.open(url) } }
         Menu { more(id) } label: { RoundIcon(icon: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("More")
     }
@@ -303,14 +305,21 @@ private struct Title: View {
         }
     }
 }
+extension Told { var saved: String { ["done": "checkmark.circle.fill", "busy": "hourglass"][str("state")] ?? "arrow.down.circle" } }
 private extension Told { var crew: String { "\(str("label")): \(list("people").map { $0.str("name") }.joined(separator: ", "))" } }
 
 private struct Episode: View {
     let model: Model, of: String, e: Told
     @State private var over = false
     var body: some View {
+        HStack(spacing: 6) {
+            line
+            if let d = e.sub("download") { Round(d.saved, d.str("state") == "none" ? d.str("tip") : d.str("words"), on: d.str("state") == "done") { model.does(d) } }
+        }.padding(.horizontal, side - 10).padding(.vertical, 2)
+    }
+    private var line: some View {
         let key = e.str("key"), n = e.num("n").map { "\(Int($0)). " } ?? ""
-        Button { model.film.open(of, key, start: false) } label: {
+        return Button { model.film.open(of, key, start: false) } label: {
             HStack(spacing: 18) {
                 Picture(from: e.words("pictures"), name: e.str("name"), wide: 208).frame(width: 208, height: 117)
                     .overlay(alignment: .topTrailing) { if e.yes("watched") { Tick() } }.overlay(alignment: .bottom) { if let p = e.num("progress") { Far(of: p) } }.clipShape(RoundedRectangle(cornerRadius: 16))
@@ -323,7 +332,7 @@ private struct Episode: View {
             }
             .padding(10).background(.white.opacity(over ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 18)).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).onHover { over = $0 }.padding(.horizontal, side - 10).padding(.vertical, 2).accessibilityElement(children: .combine)
+        .buttonStyle(.plain).onHover { over = $0 }.accessibilityElement(children: .combine)
         .contextMenu {
             Button("Play From the Start") { model.film.open(of, key, start: true) }
             Button(e.yes("watched") ? "Mark as Not Watched" : "Mark as Watched") { model.act("tvMark", ["id": of, "keys": [key], "on": !e.yes("watched")]) }

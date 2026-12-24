@@ -202,6 +202,20 @@ enum Shots {
         await shot("44c-asleep", after: 0.5)
         model.film.close()
         await until("the episode doesn't close") { !model.film.on }
+        // Kept on this Mac: a film, and the page with what's here. Without internet it's what Home starts with.
+        model.open(["call": "tvTitle", "id": film.str("id")])
+        await until("the film can't be downloaded") { model.here?.answer?.sub("download") != nil }
+        if let d = model.here?.answer?.sub("download") { model.does(d) }
+        await until("it isn't downloaded", 600) { model.here?.answer?.sub("download")?.str("state") == "done" }
+        await shot("44d-kept", after: 1)
+        model.section(["call": "tvDownloads"])
+        await until("what's downloaded isn't there") { model.here?.answer?.list("plain").contains { !$0.str("row").isEmpty } == true }
+        await shot("44e-downloads", after: 1.5)
+        _ = try? await Engine.ask("tvAway", ["on": true])
+        model.section(["call": "tvHome"])
+        await until("Home doesn't say it's offline") { model.here?.answer?.str("away").isEmpty == false }
+        await shot("44f-offline", after: 1.5)
+        _ = try? await Engine.ask("tvAway", ["on": false])
         model.visit("tvTime")
         await until("there's no year") { (model.here?.answer?.list("months").count ?? 0) == 12 }
         await shot("45-year", after: 1.5)

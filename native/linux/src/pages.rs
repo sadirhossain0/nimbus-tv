@@ -598,6 +598,15 @@ impl Ui {
         if list(&seen["keys"]).next().is_some() {
             turn(if seen["on"] == true { "done" } else { "notdone" }, &text(seen, "label"), seen["on"] == true, json!({ "call": "tvMark", "id": id, "keys": seen["keys"], "on": seen["on"] != true }));
         }
+        if t["download"].is_object() {
+            let (d, on) = (t["download"].clone(), t["download"]["state"] == "done");
+            let p = worded(match d["state"].as_str() { Some("done") => "downloaded", Some("busy") => "downloading", _ => "download" }, &text(&d, "words"), "other");
+            p.set_tooltip_text(d["tip"].as_str());
+            if on { p.add_css_class("on") }
+            p.set_widget_name("title download");
+            self.pressed(&p, move |ui| ui.does(&d));
+            act.append(&p);
+        }
         if let Some(url) = t["trailer"]["url"].as_str() {
             let p = round("trailer", "Watch the trailer", 22);
             let url = url.to_string();
@@ -702,7 +711,18 @@ impl Ui {
             press.connect_pressed(move |_, _, _, _| if let Some(ui) = me.upgrade() { ui.act(what.clone(), |ui| ui.again(|_| ())) });
             x.add_controller(press);
             x.set_tooltip_text(Some(if e["watched"] == true { "Right-click: not watched yet" } else { "Right-click: watched" }));
-            all.append(&x);
+            x.set_hexpand(true);
+            let l = line(6);
+            l.append(&x);
+            if e["download"].is_object() {
+                let d = e["download"].clone();
+                let p = round(match d["state"].as_str() { Some("done") => "downloaded", Some("busy") => "downloading", _ => "download" }, &text(&d, if d["state"] == "none" { "tip" } else { "words" }), 20);
+                if d["state"] == "done" { p.add_css_class("on") }
+                p.set_widget_name(&format!("download {}", text(e, "key")));
+                self.pressed(&p, move |ui| ui.does(&d));
+                l.append(&p);
+            }
+            all.append(&l);
         }
         all.upcast()
     }
@@ -794,6 +814,7 @@ fn parts(kind: &str, a: &Value) -> Vec<(String, Value)> {
             }
             if a["hero"].is_object() { out.push(("hero".into(), a["hero"].clone())) }
             if list(&a["pills"]).count() > 1 { out.push(("pills".into(), json!({ "on": a["pill"], "list": a["pills"] }))) }
+            if a["away"].is_string() { out.push(("words away".into(), a["away"].clone())) }
             if a["toSort"].is_string() { out.push(("note".into(), json!({ "text": a["toSort"], "to": { "call": "tvSort" } }))) }
             out.extend(list(&a["rows"]).map(|r| (format!("row {}", text(r, "id")), r.clone())));
         }

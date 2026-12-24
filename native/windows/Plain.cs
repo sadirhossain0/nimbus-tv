@@ -21,6 +21,7 @@ partial class Parts
             if (p.Str("big") is { Length: > 0 } big) all.Add(new("big", big));
             else if (p.Str("head") is { Length: > 0 } head) all.Add(new($"title {head}", head));
             else if (p.Str("say") is { Length: > 0 } say) all.Add(new("words", say));
+            else if (p.Str("row") is { Length: > 0 } row) all.Add(new($"row {row}", p));
             else if (p.Str("id") is { Length: > 0 } id) all.Add(new($"plain-line {id}", p));
             else all.Add(new(Of(p, "code") != null ? "plain-code" : Of(p, "wait") != null ? "plain-wait" : Of(p, "bad") != null ? "plain-bad" : $"plain-acts {n}", p));
         }

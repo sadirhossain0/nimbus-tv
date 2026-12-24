@@ -28,4 +28,4 @@ cd native/core && cargo test
 - [x] In the four apps: Home's four looks, skipping intros and credits (found by comparing episodes, or marked by hand), the sleep timer, "Are you still watching?" and "Did you doze off?", night mode and clear voices, how subtitles look and their timing, and the languages picked for each show
 - [x] In the apps: adding videos from the device, with previews and subtitles
 - [x] In the apps: adding what's in Telegram already (Nimbus, chats), small pictures while seeking, Trakt, subtitles from OpenSubtitles
-- [ ] In the apps: the rest of the settings, offline copies, watching together, the phone as a remote
+- [ ] In the apps: the rest of the settings, watching together, the phone as a remote

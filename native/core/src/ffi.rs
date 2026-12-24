@@ -109,6 +109,22 @@ enum Call {
     TvTraktLeave,
     TvTraktSet { scrobble: Option<bool>, history: Option<bool> },
     TvTraktSync,
+    /// What's kept on this device, what's on its way, and how it downloads.
+    TvDownloads,
+    TvDownload { id: String, keys: Vec<String> },
+    /// Off the device, or off the list.
+    TvDownloadDrop { keys: Vec<String> },
+    TvDownloadPause { on: bool },
+    TvDownloadAgain { key: String },
+    /// `limit`: in GB, 0 for none.
+    TvDownloadSet { limit: Option<i64>, per_show: Option<usize>, auto: Option<bool>, ahead: Option<usize> },
+    /// Whether the connection costs by the megabyte: then nothing downloads by itself.
+    TvNet { metered: bool },
+    /// What goes on that shouldn't stop when another app is in front: its `words`, and how far (`part`). Null: nothing.
+    TvGoing,
+    /// For trying it: without internet.
+    #[cfg(feature = "demo")]
+    TvAway { on: bool },
     TvTraktWant { id: String, on: bool },
     TvRemove { id: String, op: Option<String> },
     TvMove { id: String, to: Cat, op: Option<String> },
@@ -297,6 +313,16 @@ fn run(c: Call) -> Res<Value> {
         Call::TvTraktLeave => done(tv.trakt_leave()),
         Call::TvTraktSet { scrobble, history } => done(tv.trakt_set(scrobble, history)),
         Call::TvTraktSync => done(tv.trakt_sync()),
+        Call::TvDownloads => tv.downloads_page()?,
+        Call::TvDownload { id, keys } => done(tv.download(&id, &keys)?),
+        Call::TvDownloadDrop { keys } => done(tv.download_drop(&keys)?),
+        Call::TvDownloadPause { on } => done(tv.download_pause(on)),
+        Call::TvDownloadAgain { key } => done(tv.download_again(&key)),
+        Call::TvDownloadSet { limit, per_show, auto, ahead } => done(tv.download_set(limit, per_show, auto, ahead)?),
+        Call::TvNet { metered } => { tv.downloads.metered.store(metered, std::sync::atomic::Ordering::Relaxed); Value::Null }
+        Call::TvGoing => json!(tv.adding_said().or_else(|| tv.download_now())),
+        #[cfg(feature = "demo")]
+        Call::TvAway { on } => { nimbus_core::demo::AWAY.store(on, std::sync::atomic::Ordering::Relaxed); Value::Null }
         Call::TvTraktWant { id, on } => done(tv.trakt_want(&tv.title(&id)?, on)?),
         Call::TvTmdbCheck => json!(tv.tmdb.check()),
     })
@@ -355,7 +381,10 @@ pub fn call(request: &str) -> String {
         }
         // The shared one also starts what only Nimbus does by itself.
         "ready" => shared::answered(request, || {
-            let r = wait(client()?.ready())?;
+            let r = wait(client()?.ready());
+            // Starting without internet: the library is the one of last time.
+            if let (Err(e), Ok(tv)) = (&r, tv()) { if e.code == "OFFLINE" { tv.refreshed(Some((e.text.clone(), false)), true) } }
+            let r = r?;
             let (c, tv) = (client()?, tv()?);
             tv.place_copies(&c);
             wait::<_, Fail>(async { c.keep_chat_copies(); Ok(()) })?;
@@ -368,7 +397,7 @@ pub fn call(request: &str) -> String {
             let Ok(tv) = tv() else { return shared::call(request) };
             tv.refresh_begins();
             let answer = pass(request);
-            tv.refreshed(trouble(&answer));
+            tv.refreshed(trouble(&answer), answer["code"] == "OFFLINE");
             answer.to_string()
         }
         "signOut" => {

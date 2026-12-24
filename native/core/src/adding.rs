@@ -103,6 +103,12 @@ pub(crate) fn id() -> String {
 }
 
 impl Tv {
+    /// The one being added now, for a system that wants to be told.
+    pub fn adding_said(&self) -> Option<Value> {
+        let j = self.adding();
+        let j = j.as_array()?.iter().find(|j| j["done"] != true && j["failed"] != true)?;
+        Some(json!({ "words": format!("{}: {}", j["words"].as_str()?, j["name"].as_str()?), "part": j["part"] }))
+    }
     /// The page: what's picked and not added yet, and what's on its way.
     pub fn add_page(&self) -> Res<Value> {
         if self.profile()?.is_kid() { return Err("Kids can't add videos.".into()) }

@@ -40,9 +40,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         film = new(this) { Visibility = Visibility.Collapsed };
         Stages.Children.Add(film);
-        foreach (var (icon, name, cat) in new[] { ("home", "Home", ""), ("movies", "Movies", "movies"), ("shows", "Shows", "series"), ("anime", "Anime", "anime"), ("list", "My List", "list") })
+        foreach (var (icon, name, cat) in new[] { ("home", "Home", ""), ("movies", "Movies", "movies"), ("shows", "Shows", "series"), ("anime", "Anime", "anime"), ("list", "My List", "list"), ("downloaded", "Downloads", "down") })
         {
-            JsonObject to = cat switch { "" => new() { ["call"] = "tvHome" }, "list" => new() { ["call"] = "tvMyListPage" }, _ => new() { ["call"] = "tvBrowse", ["cat"] = cat } };
+            JsonObject to = cat switch { "" => new() { ["call"] = "tvHome" }, "list" => new() { ["call"] = "tvMyListPage" }, "down" => new() { ["call"] = "tvDownloads" }, _ => new() { ["call"] = "tvBrowse", ["cat"] = cat } };
             foreach (var low in new[] { false, true })
             {
                 var words = Text(name, low ? 11 : 15, FontWeights.SemiBold);
@@ -51,11 +51,12 @@ public partial class MainWindow : Window
                 var b = Bare(low ? Column(Look.Icon(icon, 20).At(0, 0, 0, 3), words, line) : Column(words.At(0, 3), line), name, () => Section(to));
                 b.Padding = low ? new(0, 6, 0, 4) : new(12, 4, 12, 3);
                 b.VerticalAlignment = VerticalAlignment.Center;
-                (low ? (Panel)LowLinks : Links).Children.Add(b);
+                // No room for a sixth one at the bottom; Settings leads there.
+                if (!low || cat != "down") (low ? (Panel)LowLinks : Links).Children.Add(b);
                 links.Add((b, to));
             }
         }
-        foreach (var (icon, name, n) in new[] { ("home", "Home", 0), ("movies", "Movies", 1), ("shows", "Shows", 2), ("anime", "Anime", 3), ("list", "My List", 4) })
+        foreach (var (icon, name, n) in new[] { ("home", "Home", 0), ("movies", "Movies", 1), ("shows", "Shows", 2), ("anime", "Anime", 3), ("list", "My List", 4), ("downloaded", "Downloads", 5) })
         {
             var to = links[n * 2].To;
             var b = Beside(icon, name, null, () => Section(to));

@@ -22,6 +22,10 @@ private let symbols = ["cloud": "cloud", "chat": "bubble.left", "done": "checkma
                 Text(p.str("code")).font(.system(size: 42, weight: .bold, design: .monospaced)).textSelection(.enabled)
             }.padding(.horizontal, side).padding(.vertical, 10)
         }
+        else if !p.str("row").isEmpty {
+            Text(p.str("title")).font(.system(size: 20, weight: .heavy)).padding(.horizontal, side).padding(.top, 20).padding(.bottom, 10)
+            Row(model: model, style: p.str("style"), cards: p.list("cards"), more: nil)
+        }
         else if p.str("id").isEmpty { Flow { ForEach(p.list("acts"), id: \.id) { x in if p.yes("chips") { Chip(x.str("words"), on: x.yes("on")) { model.does(x) } } else { button(x) } } }.padding(.horizontal, side).padding(.vertical, 6) }
         else { line(p) }
     }

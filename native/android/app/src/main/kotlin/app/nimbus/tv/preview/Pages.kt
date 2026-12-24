@@ -125,6 +125,7 @@ private fun LazyListScope.parts(m: Model, p: Page, a: JSONObject, plain: BringIn
                 a.obj("hero")?.let { h -> item("hero") { Hero(m, h) } }
                 val pills = a.all("pills")
                 if (pills.size > 1) item("pills") { Box(Modifier.padding(top = 6.dp)) { Line(plain, 8.dp) { items(pills.size) { i -> val x = pills[i]; Chip("pill ${x.str("id")}", x.str("name"), a.str("pill") == x.str("id")) { m.again("pill" to x.str("id")) } } } } }
+                if (a.str("away") != "") item("away") { Text(a.str("away"), Modifier.padding(LocalSizes.current.side, 10.dp), Gold, 14.sp) }
                 if (a.str("toSort") != "") item("note") { Box(Modifier.padding(LocalSizes.current.side, 12.dp)) { Worded("note", "sort", a.str("toSort")) { m.open(want("tvSort")) } } }
                 a.all("rows").forEach { r -> row(r.str("id"), r.str("title"), r.str("style"), r.all("cards"), r.obj("more")) }
             }
@@ -181,7 +182,7 @@ private fun Line(plain: BringIntoViewSpec, space: Dp = 14.dp, content: LazyListS
 }
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Row(m: Model, id: String, title: String, style: String, cards: List<JSONObject>, more: JSONObject?, plain: BringIntoViewSpec) = Column(Modifier.padding(top = 12.dp)) {
+internal fun Row(m: Model, id: String, title: String, style: String, cards: List<JSONObject>, more: JSONObject?, plain: BringIntoViewSpec) = Column(Modifier.padding(top = 12.dp)) {
     val s = LocalSizes.current
     val tall = style == "posters" || style == "numbers"
     val wide = if (tall) s.poster else s.card
@@ -288,6 +289,7 @@ private fun Top(m: Model, t: JSONObject) {
                     val mine = t.yes("myList")
                     Round("my list", if (mine) "done" else "listadd", if (mine) "Take off My List" else "Add to My List", mine) { m.act("tvMyList", "id" to id, "on" to !mine) }
                     t.obj("watched")?.takeIf { it.words("keys").isNotEmpty() }?.let { w -> Round("watched", "done", w.str("label"), w.yes("on")) { m.act("tvMark", "id" to id, "keys" to w.getJSONArray("keys"), "on" to !w.yes("on")) } }
+                    t.obj("download")?.let { d -> Worded("download", saved(d), d.str("words")) { m.does(d) } }
                     t.obj("trailer").str("url").takeIf { it.startsWith("https://") }?.let { url ->
                         Round("trailer", "trailer", "Watch the trailer") { try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: ActivityNotFoundException) { m.said = "There's no app on this device to show it with." } }
                     }
@@ -324,13 +326,15 @@ private fun More(m: Model, t: JSONObject) = Box {
         }
     }
 }
+private fun saved(d: JSONObject) = when (d.str("state")) { "done" -> "downloaded"; "busy" -> "downloading"; else -> "download" }
 @Composable
 private fun Episode(m: Model, of: String, e: JSONObject) {
     val s = LocalSizes.current
     var menu by remember { mutableStateOf(false) }
     val key = e.str("key")
     val n = e.num("n")?.toInt()
-    Box(Modifier.padding(horizontal = (s.side - 10.dp).coerceAtLeast(6.dp), vertical = 2.dp)) {
+    Row(Modifier.padding(horizontal = (s.side - 10.dp).coerceAtLeast(6.dp), vertical = 2.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
         Row(Modifier.fillMaxWidth().press("episode $key", RoundedCornerShape(14.dp), 1.01f, { menu = true }) { m.film.open(of, key, false) }.padding(10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             val wide = if (s.narrow) 128.dp else 176.dp
             Box(Modifier.width(wide).aspectRatio(16 / 9f).clip(RoundedCornerShape(12.dp))) {
@@ -348,6 +352,8 @@ private fun Episode(m: Model, of: String, e: JSONObject) {
             DropdownMenuItem({ Text("Play from the start") }, { menu = false; m.film.open(of, key, true) })
             DropdownMenuItem({ Text(if (e.yes("watched")) "Mark as not watched" else "Mark as watched") }, { menu = false; m.act("tvMark", "id" to of, "keys" to JSONArray().put(key), "on" to !e.yes("watched")) })
         }
+        }
+        e.obj("download")?.let { d -> Round("download $key", saved(d), if (d.str("state") == "none") d.str("tip") else d.str("words"), d.str("state") == "done", bare = d.str("state") == "none") { m.does(d) } }
     }
 }
 

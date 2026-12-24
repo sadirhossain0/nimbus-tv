@@ -54,7 +54,7 @@ public sealed class Page : DockPanel
     public bool Under { get; private set; }
     public string Title { get; private set; } = "";
     public TextBox? Entry { get; }
-    public bool HasSomething => parts.Count > 2;
+    public bool HasSomething => parts.Any(p => p.Kind is not ("gap" or "wait"));
     public IReadOnlyList<Part> Shown => parts;
     /// <summary>In the narrow panel beside a film, which has its name and its edges.</summary>
     public bool Beside { get; init; }

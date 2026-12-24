@@ -34,6 +34,7 @@ public sealed partial class Parts(MainWindow ui)
                 }
                 if (a!["hero"] is JsonObject h) Add("hero", h);
                 if (a.All("pills").Skip(1).Any()) Add("pills", new JsonObject { ["on"] = a!["pill"].Copy(), ["list"] = a["pills"].Copy() });
+                if (a.Str("away") is { Length: > 0 } away) Add("words", away);
                 if (a.Str("toSort") is { Length: > 0 } s) Add("note", new JsonObject { ["text"] = s, ["to"] = new JsonObject { ["call"] = "tvSort" } });
                 foreach (var r in a.All("rows")) Add($"row {r.Str("id")}", r);
                 break;
@@ -135,6 +136,7 @@ public sealed partial class Parts(MainWindow ui)
         e.Children.Add(b);
         return e;
     }
+    private static string Saved(JsonNode d) => d.Str("state") switch { "done" => "downloaded", "busy" => "downloading", _ => "download" };
     private Button Note(JsonNode? a)
     {
         var b = Worded("sort", a.Str("text"), false, () => ui.Open(a!["to"].Copy()!.AsObject()));
@@ -332,6 +334,7 @@ public sealed partial class Parts(MainWindow ui)
         var mine = t.Is("myList");
         Add(Round(mine ? "added" : "listadd", mine ? "Take off My List" : "Add to My List", () => ui.Act("tvMyList", new { id, on = !mine }), mine).Named("my list"));
         if (t["watched"].All("keys").Any()) { var w = t["watched"]!; Add(Round("done", w.Str("label"), () => ui.Act("tvMark", new { id, keys = w["keys"], on = !w.Is("on") }), w.Is("on")).Named("watched")); }
+        if (t["download"] is JsonObject d) { var b = Worded(Saved(d), d.Str("words"), false, () => Do(d)); (b.ToolTip, b.Background) = (d.Str("tip"), d.Str("state") == "done" ? Purple : b.Background); Add(b.Named("download")); }
         if (t["trailer"].Str("url") is { Length: > 0 } url && Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == "https") Add(Round("trailer", "Watch the trailer", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose()).Named("trailer"));
         Button more = null!;
         more = Round("menu", "More", () => { var m = More(t); (m.PlacementTarget, m.Placement, m.IsOpen) = (more, PlacementMode.Bottom, true); });
@@ -390,7 +393,7 @@ public sealed partial class Parts(MainWindow ui)
         }
         return all;
     }
-    private Button Episode(JsonNode? e)
+    private FrameworkElement Episode(JsonNode? e)
     {
         var f = new Grid { Width = 208, Height = 117, Clip = new RectangleGeometry(new(0, 0, 208, 117), 16, 16) };
         var picture = new Border();
@@ -405,9 +408,17 @@ public sealed partial class Parts(MainWindow ui)
         words.VerticalAlignment = VerticalAlignment.Center;
         var d = new DockPanel { Children = { f, words } };
         var b = Bare(d, $"{e.Num("n")}. {e.Str("name")}{(e.Is("watched") ? ", watched" : "")}", () => ui.Play(e.Str("of"), e.Str("key"), false)).Named($"episode {e.Str("key")}");
-        (b.Padding, b.Margin, b.HorizontalContentAlignment) = (new(10), new(38, 2, 38, 2), HorizontalAlignment.Left);
+        (b.Padding, b.HorizontalContentAlignment) = (new(10), HorizontalAlignment.Left);
         b.ContextMenu = Menu(("Play from the start", () => ui.Play(e.Str("of"), e.Str("key"), true)), (e.Is("watched") ? "Mark as not watched" : "Mark as watched", () => ui.Act("tvMark", new { id = e["of"], keys = new[] { e.Str("key") }, on = !e.Is("watched") })));
-        return b;
+        var line = new DockPanel { Margin = new(38, 2, 38, 2) };
+        if (e["download"] is JsonObject save)
+        {
+            var x = Round(Saved(save), save.Str(save.Str("state") == "none" ? "tip" : "words"), () => Do(save), save.Str("state") == "done").At(6).Named($"download {e.Str("key")}");
+            DockPanel.SetDock(x, Dock.Right);
+            line.Children.Add(x);
+        }
+        line.Children.Add(b);
+        return line;
     }
 
     // ---- a list of titles --------------------------------------------------------------------------

@@ -4,7 +4,7 @@
 # Needs xvfb, xdotool, imagemagick and dbus. The window's title says where it is.
 set -euo pipefail
 if [ -z "${WALKING:-}" ]; then
-  ALL=(); for PART in 1 2 3 4; do PART=$PART WALKING=1 xvfb-run -a -s "-screen 0 1280x720x24" dbus-run-session bash "$0" "$@" & ALL+=($!); sleep 1.5; done
+  ALL=(); for PART in 1 2 3 4 5; do PART=$PART WALKING=1 xvfb-run -a -s "-screen 0 1280x720x24" dbus-run-session bash "$0" "$@" & ALL+=($!); sleep 1.5; done
   for P in "${ALL[@]}"; do wait "$P" || BAD=1; done; exit ${BAD:-0}
 fi
 mkdir -p "$2"; OUT="$(cd "$2" && pwd)"; HOME_DIR=$(mktemp -d)
@@ -40,6 +40,11 @@ key Escape; at "Glass Harbor"; shot 26-title-again
 # An intro is skipped, the next one is on offer and starts by itself, and closing keeps the place in that one.
 key ctrl+f; at "Search"; sleep 1; xdotool type "northbound"; sleep 2; key Down Return; at "Northbound"; sleep 1; key Return; sleep 4; key Right Right; shot 27-skip-intro 1; key Return; shot 28-skipped 1
 for _ in $(seq 37); do xdotool key Right; sleep 0.2; done; shot 29-next 2; sleep 10; key space; shot 29b-goes-on 1; key Escape; at "Northbound"; shot 29c-watched 2
+elif [ $PART = 5 ]; then
+# A film and an episode are kept on this computer, and the page with what's here.
+key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; sleep 2; key Right Right Right Right Return; sleep 3; shot 51-kept
+key ctrl+3; at "TV Series"; key Return; at "Harbor Lights"; sleep 2; key Down Down Right Return; sleep 3; shot 52-episode
+key ctrl+6; at "Downloads"; sleep 1; shot 53-downloads; for _ in $(seq 20); do xdotool click 5; done; shot 54-how
 elif [ $PART = 4 ]; then
 # With only the keyboard: a download is sorted, a channel made and played, a profile changed, and the year looked at.
 key Down Return; at "Sort downloads"; sleep 2; shot 40-sort; key Down Down Left Return; shot 41-sorted 3
@@ -47,7 +52,7 @@ key ctrl+comma; at "Settings"; sleep 1; key Down Down Down Down Down Return; at 
 key Up Return; at "F(ern|ox)"; shot 44-on-air 5; key Escape; at "Channels"; key Escape; at "Settings"; sleep 1; key Down Return; at "Profiles"; sleep 1; shot 45-profiles; key Return; shot 46-profile; key Escape; key Escape; at "Settings"
 sleep 1; key Down Return; at "Your 2"; shot 47-year 2
 # The other looks of Home.
-key ctrl+comma; at "Settings"; sleep 1; key Return Down Down Return; key ctrl+1; at "Home"; shot 48-sidebar 2; click 100 350; at "From"; shot 49-source
+key ctrl+comma; at "Settings"; sleep 1; key Return Down Down Return; key ctrl+1; at "Home"; shot 48-sidebar 2; click 100 380; at "From"; shot 49-source
 key ctrl+comma; at "Settings"; sleep 1; key Return Down End Return; key ctrl+1; at "Home"; sleep 2; click 380 477; shot 50-pills 2
 key ctrl+2; at "Movies"
 else
@@ -67,7 +72,7 @@ key ctrl+comma; at "Settings"; sleep 1; key Down Down Down Return; at "Add movie
 key Down space; sleep 1; key Down space; sleep 1; shot 33i-taken
 key Escape; at "Add from"; key Escape; at "Add movies"; key Escape; at "Settings"
 # Trakt: a code to type on a phone, then connected.
-key Down Down Down Down Down Down Down Down Down; sleep 1; shot 33j-more; key Return; at "Trakt"; sleep 1; key Return; sleep 2; shot 33k-code; sleep 5; shot 33l-connected; key Escape; at "Settings"
+key Down Down Down Down Down Down Down Down Down Down; sleep 1; shot 33j-more; key Return; at "Trakt"; sleep 1; key Return; sleep 2; shot 33k-code; sleep 5; shot 33l-connected; key Escape; at "Settings"
 key ctrl+1; at "Home"; sleep 1; key End; sleep 1; shot 33m-watchlist
 key ctrl+3; at "TV Series"; click 1127 35; click 1040 86; sleep 1; shot 34-who; key Right Right Return; shot 35-kids 3; key ctrl+2; at "Movies"; shot 36-kids-movies 2
 fi

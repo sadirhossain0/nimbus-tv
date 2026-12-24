@@ -58,6 +58,102 @@ fn start(at: &std::path::Path, saved: &str) {
 }
 
 /// Adding a film from this device. It needs ffmpeg and a real MKV with two subtitle tracks (ADD_FILM).
+/// Kept on this device: the list, a stop, no room, no internet, and the next episodes by themselves.
+fn downloads() {
+    let page = || ask(json!({ "call": "tvDownloads" }));
+    let words = || page().to_string();
+    let act = |cat: &str, name: &str| title(cat, name)["download"].clone();
+    let does = |a: &Value| ask(a["ask"].clone());
+    let state = |cat: &str, name: &str, is: &str| act(cat, name)["state"] == is;
+    let episode = |n: usize| title("series", "Northbound")["episodes"][n].clone();
+    assert_eq!(act("movies", "Glass Harbor")["words"], "Download");
+    assert!(words().contains("Download movies and episodes") && ask(json!({ "call": "tvGoing" })).is_null());
+
+    // Paused, both wait; one is taken off, and the other one comes.
+    ask(json!({ "call": "tvDownloadPause", "on": true }));
+    does(&act("movies", "Glass Harbor"));
+    does(&act("movies", "Copper Valley"));
+    assert!(words().contains("Downloading 2") && words().contains("\"Paused\"") && act("movies", "Glass Harbor")["words"] == "Waiting…", "{}", page());
+    does(&act("movies", "Copper Valley"));
+    assert!(state("movies", "Copper Valley", "none"));
+    press(&page(), "pause");
+    until("Glass Harbor", || state("movies", "Glass Harbor", "done"));
+    let p = page();
+    assert!(p.to_string().contains("1 video on this device") && list(&p["plain"]).iter().any(|r| r["row"] == "movies" && names(&r["cards"]) == ["Glass Harbor"]), "{p}");
+
+    // An episode by its own button, then the rest of its season.
+    assert_eq!(act("series", "Harbor Lights")["words"], "Download season 2");
+    does(&episode(0)["download"]);
+    until("the episode", || episode(0)["download"]["state"] == "done");
+    let n = list(&title("series", "Northbound")["episodes"]).len();
+    assert!(act("series", "Northbound")["words"].as_str().unwrap().ends_with(&format!("(1 of {n} done)")), "{}", act("series", "Northbound"));
+    does(&act("series", "Northbound"));
+    until("the season", || state("series", "Northbound", "done"));
+
+    // No more than three of a show stay; only watched ones go, the first one first.
+    let keys: Vec<Value> = list(&title("series", "Northbound")["episodes"]).iter().map(|e| e["key"].clone()).collect();
+    let was: Vec<bool> = list(&title("series", "Northbound")["episodes"]).iter().map(|e| e["watched"] == true).collect();
+    let here = || list(&title("series", "Northbound")["episodes"]).iter().map(|e| e["download"]["state"] == "done").collect::<Vec<_>>();
+    let id = title("series", "Northbound")["id"].clone();
+    ask(json!({ "call": "tvMark", "id": id, "keys": keys, "on": false }));
+    ask(json!({ "call": "tvDownloadSet", "perShow": n - 1 }));
+    assert_eq!(here().iter().filter(|h| **h).count(), n, "one that nobody watched went");
+    ask(json!({ "call": "tvMark", "id": id, "keys": keys[..2], "on": true }));
+    ask(json!({ "call": "tvDownloadSet", "perShow": n - 1 }));
+    assert!(!here()[0] && here()[1..].iter().all(|h| *h), "{:?}", here());
+    ask(json!({ "call": "tvDownloadSet", "perShow": 0 }));
+
+    // Without internet: what's here plays, and Home begins with it. The rest has no button.
+    ask(json!({ "call": "tvAway", "on": true }));
+    no(json!({ "call": "refresh" }));
+    let h = home("");
+    assert_eq!((h["rows"][0]["id"].as_str(), h["state"].as_str()), (Some("downloads"), Some("ready")));
+    assert!(h["away"].as_str().unwrap().starts_with("You're offline: your downloads play"), "{}", h["away"]);
+    assert!(act("movies", "Copper Valley").is_null() && state("movies", "Glass Harbor", "done"));
+    let key = act("movies", "Glass Harbor")["ask"]["keys"][0].clone();
+    ask(json!({ "call": "tvPlaying", "key": key }));
+    ask(json!({ "call": "stream", "key": key }));
+    ask(json!({ "call": "tvDownloadDrop", "keys": [keys[1]] }));
+    ask(json!({ "call": "tvAway", "on": false }));
+    ask(json!({ "call": "refresh" }));
+    assert!(home("")["away"].is_null() && row(&home(""), "downloads").is_null());
+
+    // Off by itself in the middle of one: it says so, and goes on.
+    ask(json!({ "call": "tvAway", "on": true }));
+    ask(json!({ "call": "tvDownload", "id": id, "keys": [keys[0]] }));
+    until("it says why", || words().contains("Waiting for internet"));
+    ask(json!({ "call": "tvAway", "on": false }));
+    ask(json!({ "call": "tvDownloadPause", "on": false }));
+    until("it goes on", || here()[0]);
+
+    // The next one by itself, but not when it costs by the megabyte; it goes when it's watched, one that was asked for doesn't.
+    ask(json!({ "call": "tvDownloadDrop", "keys": keys[1..] }));
+    ask(json!({ "call": "tvMark", "id": id, "keys": keys, "on": false }));
+    ask(json!({ "call": "tvDownloadSet", "auto": true, "ahead": 1 }));
+    ask(json!({ "call": "tvNet", "metered": true }));
+    let end = |k: &Value| ask(json!({ "call": "tvPosition", "key": k, "at": 480.0, "of": 480.0, "done": true }));
+    end(&keys[0]);
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    assert!(here()[0] && !here()[1]);
+    ask(json!({ "call": "tvNet", "metered": false }));
+    until("the next one", || here()[1]);
+    end(&keys[1]);
+    until("the one after", || here()[2]);
+    assert!(here()[0] && here()[1], "the one just watched may still be open");
+    end(&keys[2]);
+    until("the first one that came by itself goes", || !here()[1]);
+    assert!(here()[0] && here()[2]);
+    ask(json!({ "call": "tvDownloadSet", "auto": false, "ahead": 2 }));
+
+    // Everything as it was.
+    ask(json!({ "call": "tvDownloadDrop", "keys": keys }));
+    ask(json!({ "call": "tvDownloadDrop", "keys": [key] }));
+    assert!(words().contains("Download movies and episodes"), "{}", page());
+    ask(json!({ "call": "tvMark", "id": id, "keys": keys, "on": false }));
+    let seen: Vec<&Value> = keys.iter().zip(&was).filter(|k| *k.1).map(|k| k.0).collect();
+    ask(json!({ "call": "tvMark", "id": id, "keys": seen, "on": true }));
+}
+
 #[test]
 #[ignore]
 fn a_film_is_added() {
@@ -428,6 +524,7 @@ fn an_evening() {
     assert_eq!(ask(json!({ "call": "tvCaptions", "key": "a", "by": 0 }))["words"], "In sync");
     ask(json!({ "call": "tvCaptions", "key": "", "look": { "size": "m", "color": "white" } }));
 
+    downloads();
     trakt();
 
     // Subtitles from elsewhere: the one made for this file first, one language more, and kept with the video.

@@ -7,6 +7,7 @@ pub mod from;
 pub mod app;
 #[cfg(feature = "demo")]
 pub mod demo;
+pub mod downloads;
 pub mod ffi;
 pub mod filing;
 pub mod find;

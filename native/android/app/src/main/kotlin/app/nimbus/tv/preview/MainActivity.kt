@@ -169,7 +169,7 @@ private fun Who(m: Model) {
 
 // ---- the pages and what's around them ------------------------------------------------------------
 
-private val places = listOf(Triple("home", "Home", want("tvHome")), Triple("movies", "Movies", want("tvBrowse", "cat" to "movies")), Triple("shows", "Shows", want("tvBrowse", "cat" to "series")), Triple("anime", "Anime", want("tvBrowse", "cat" to "anime")), Triple("list", "My List", want("tvMyListPage")))
+private val places = listOf(Triple("home", "Home", want("tvHome")), Triple("movies", "Movies", want("tvBrowse", "cat" to "movies")), Triple("shows", "Shows", want("tvBrowse", "cat" to "series")), Triple("anime", "Anime", want("tvBrowse", "cat" to "anime")), Triple("list", "My List", want("tvMyListPage")), Triple("downloaded", "Downloads", want("tvDownloads")))
 
 @Composable
 private fun Shell(m: Model) {
@@ -202,6 +202,8 @@ private fun Shell(m: Model) {
                         }
                     } }
                     Spacer(Modifier.weight(1f))
+                    // No room for a sixth one at the bottom of a phone.
+                    if (s.narrow && m.pages.size == 1) Round("downloads", "downloaded", "Downloads", bare = true) { m.open(want("tvDownloads")) }
                     Round("search", "search", "Search", bare = true) { if (p.kind != "tvSearch") m.open(want("tvSearch", "query" to "")) }
                     if (!side && m.me?.yes("kid") != true) Round("settings", "settings", "Settings", bare = true) { if (p.kind != "tvSettings") m.open(want("tvSettings")) }
                     Me(m)
@@ -212,7 +214,7 @@ private fun Shell(m: Model) {
                 Snackbar(Modifier.align(Alignment.BottomCenter).padding(16.dp)) { Text(it) }
             }
         }
-        if (s.narrow) NavigationBar(containerColor = Paper) { places.forEach { (icon, name, to) -> NavigationBarItem(on(to), { m.section(to) }, { Icon(painterResource(icon(icon)), null, Modifier.size(24.dp)) }, label = { Text(name, maxLines = 1) }) } }
+        if (s.narrow) NavigationBar(containerColor = Paper) { places.take(5).forEach { (icon, name, to) -> NavigationBarItem(on(to), { m.section(to) }, { Icon(painterResource(icon(icon)), null, Modifier.size(24.dp)) }, label = { Text(name, maxLines = 1) }) } }
     }
     }
 }
