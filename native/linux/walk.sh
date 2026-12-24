@@ -84,7 +84,12 @@ row 21 "Versions"; shot 85b-versions 0; row 22 "Downloader bot"; shot 85c-downlo
 row 23 "Backup and restore"; shot 86-backup 0; key Return; sleep 2; shot 87-backed-up 0
 row 25 "About"; shot 88-about 0; key Return; sleep 3; shot 89-new-version 0; key Tab Return; at "Report a problem"; sleep 1; shot 90-report 0
 # The new version is fetched, and "Restart" opens Nimbus TV again.
-key Escape; at "About"; sleep 1; for _ in $(seq 6); do key Down; done; shot 90a-to-install 0
+key Escape; at "About"; sleep 1; click 99 400; shot 91a-getting 0; sleep 4.5; shot 91b-ready 0; click 99 478; sleep 3
+kill -0 $APP 2>/dev/null && fail "it didn't restart"
+# This part's own: the others run the same program.
+APP=""; for P in $(pgrep -u "$(id -u)" -f -- "$(basename "$1") --demo"); do tr '\0' '\n' 2>/dev/null < "/proc/$P/environ" | grep -qxF "XDG_CONFIG_HOME=$XDG_CONFIG_HOME" && APP=$P; done
+[ -n "$APP" ] || fail "it didn't come back"
+at "Nimbus TV"; shot 91c-restarted
 elif [ $PART = 8 ]; then
 # It offers what's in Telegram already, and copies what stays ticked.
 shot 91-looking 0; sleep 3; shot 92-found 0; xdotool mousemove 640 500; for _ in 1 2 3 4 5 6; do xdotool click 5; done; shot 93-ticked
