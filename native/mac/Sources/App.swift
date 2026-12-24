@@ -59,24 +59,50 @@ struct Main: View {
     @ObservedObject var model: Model
     @ObservedObject var film: Film
     var body: some View {
-        Group {
-            switch model.stage {
-            case .loading: ProgressView()
-            case .signIn: SignIn(model: model).id(model.step)
-            case .who: Who(model: model)
-            case .app: ZStack { Shell(model: model).opacity(film.on ? 0 : 1).disabled(film.on).accessibilityHidden(film.on); if film.on { FilmPage(film: film).environment(\.overFilm, true) } }
+        stage.frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(.white)
+            .ignoresSafeArea()
+            .navigationTitle(title)
+            .modifier(Asked(model: model))
+    }
+    private var title: String {
+        if film.on { return film.now.str("name") }
+        return model.stage == .app ? model.here?.title ?? "Nimbus TV" : "Nimbus TV"
+    }
+    @ViewBuilder private var stage: some View {
+        switch model.stage {
+        case .loading: ProgressView()
+        case .signIn: SignIn(model: model).id(model.step)
+        case .who: Who(model: model)
+        case .app: app
+        }
+    }
+    private var app: some View {
+        ZStack {
+            Shell(model: model).opacity(film.on ? 0 : 1).disabled(film.on).accessibilityHidden(film.on)
+            if film.on { FilmPage(film: film).environment(\.overFilm, true) }
+        }
+    }
+}
+/// What's asked or told over everything.
+private struct Asked: ViewModifier {
+    @ObservedObject var model: Model
+    private var trouble: Binding<Bool> { Binding(get: { model.trouble != nil }, set: { if !$0 { model.trouble = nil } }) }
+    private var sure: Binding<Bool> { Binding(get: { model.sure != nil }, set: { if !$0 { model.sure = nil } }) }
+    private var about: Binding<Bool> { Binding(get: { model.about != nil }, set: { if !$0 { model.about = nil } }) }
+    private var tells: String {
+        guard let c = model.about else { return "" }
+        let all: [String] = [c.str("sub"), c.str("overview"), "It isn't in your library."]
+        return all.filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+    func body(content: Content) -> some View {
+        content
+            .alert(model.trouble?.text ?? "", isPresented: trouble, presenting: model.trouble) { t in
+                Button("OK") {}.keyboardShortcut(.defaultAction)
+                Button("Copy Details") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString("\(t.text)\n\(t.details)", forType: .string) }
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(.white)
-        .ignoresSafeArea()
-        .navigationTitle(film.on ? film.now.str("name") : model.stage == .app ? model.here?.title ?? "Nimbus TV" : "Nimbus TV")
-        .alert(model.trouble?.text ?? "", isPresented: Binding(get: { model.trouble != nil }, set: { if !$0 { model.trouble = nil } }), presenting: model.trouble) { t in
-            Button("OK") {}.keyboardShortcut(.defaultAction)
-            Button("Copy Details") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString("\(t.text)\n\(t.details)", forType: .string) }
-        }
-        .sheet(item: $model.form) { $0.view.preferredColorScheme(.dark) }
-        .confirmationDialog(model.sure?.title ?? "", isPresented: Binding(get: { model.sure != nil }, set: { if !$0 { model.sure = nil } }), presenting: model.sure) { q in Button(q.yes, role: .destructive) { q.act() } } message: { Text($0.about) }
-        .alert(model.about?.str("name") ?? "", isPresented: Binding(get: { model.about != nil }, set: { if !$0 { model.about = nil } }), presenting: model.about) { _ in Button("Close") {} } message: { c in Text([c.str("sub"), c.str("overview"), "It isn't in your library."].filter { !$0.isEmpty }.joined(separator: "\n\n")) }
+            .sheet(item: $model.form) { $0.view.preferredColorScheme(.dark) }
+            .confirmationDialog(model.sure?.title ?? "", isPresented: sure, presenting: model.sure) { q in Button(q.yes, role: .destructive) { q.act() } } message: { Text($0.about) }
+            .alert(model.about?.str("name") ?? "", isPresented: about) { Button("Close") {} } message: { Text(tells) }
     }
 }
 
