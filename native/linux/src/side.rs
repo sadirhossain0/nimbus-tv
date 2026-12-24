@@ -68,6 +68,8 @@ impl Ui {
         *s.call.borrow_mut() = Some(call);
         s.all.set_visible(true);
         s.all.set_reveal_child(true);
+        // What's said stays readable, in the middle of what's left.
+        self.film.said.set_margin_end(40 + 440);
         s.close.grab_focus();
         self.side_fill();
     }
@@ -81,6 +83,7 @@ impl Ui {
         let s = &self.film.side;
         if s.call.take().is_none() { return }
         s.all.set_reveal_child(false);
+        self.film.said.set_margin_end(40);
         s.all.set_visible(false);
         self.side_clear();
         self.film.focus();

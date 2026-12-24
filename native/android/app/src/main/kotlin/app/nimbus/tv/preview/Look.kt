@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import app.nimbus.tv.core.Engine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -182,7 +183,14 @@ fun field(name: String): Brush {
 fun Picture(from: JSONArray?, name: String, wide: Dp, modifier: Modifier) {
     val dots = with(LocalDensity.current) { wide.roundToPx() }
     val key = from?.takeIf { it.length() > 0 }?.toString()
-    val p by produceState(key?.let { Pictures.known(it, dots) }, key, dots) { value = key?.let { Pictures.get(it, dots) } }
+    val p by produceState(key?.let { Pictures.known(it, dots) }, key, dots) {
+        // The internet may have been away for a moment: it's asked for again after 5, 20 and 80 seconds, while it's there.
+        for (wait in listOf(5, 20, 80, 0)) {
+            value = key?.let { Pictures.get(it, dots) }
+            if (key == null || value != null || wait == 0) break
+            delay(wait * 1000L)
+        }
+    }
     val field = remember(name) { field(name) }
     Box(modifier.background(field)) { p?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
 }

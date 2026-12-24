@@ -127,8 +127,15 @@ struct Picture: View {
         let key = Pictures.name(from, Int(wide))
         Rectangle().fill(field(name)).overlay { if let i = of == key ? image : Pictures.known(key) { Image(nsImage: i).resizable().aspectRatio(contentMode: .fill) } }.clipped()
             .task(id: key) {
-                guard !from.isEmpty, let i = await Pictures.get(from, Int(wide)), !Task.isCancelled else { return }
-                (image, of) = (i, key)
+                guard !from.isEmpty else { return }
+                // The internet may have been away for a moment: it's asked for again after 5, 20 and 80 seconds, while it's there.
+                for wait in [5.0, 20, 80, 0] {
+                    let i = await Pictures.get(from, Int(wide))
+                    if Task.isCancelled { return }
+                    if let i { (image, of) = (i, key); return }
+                    if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
+                    if Task.isCancelled { return }
+                }
             }
             .accessibilityHidden(true)
     }

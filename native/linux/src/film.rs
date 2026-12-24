@@ -105,7 +105,7 @@ pub struct Film {
     picture: gtk::Picture,
     name: gtk::Label,
     about: gtk::Label,
-    said: gtk::Label,
+    pub said: gtk::Label,
     wait: gtk::Spinner,
     sorry: gtk::Box,
     sorry_words: gtk::Label,
