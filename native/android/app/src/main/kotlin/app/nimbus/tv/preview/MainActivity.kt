@@ -216,19 +216,21 @@ private fun Shell(m: Model) {
         Box(Modifier.weight(1f)) {
             kept.SaveableStateProvider(p.id) { key(p.id) { PageView(m, p) { scrolled = it } } }
             val under = (p.kind == "tvHome" && p.answer.obj("hero") != null || p.kind == "tvTitle") && !scrolled
-            Row(Modifier.entersAt(chosen.takeIf { !s.narrow && !side && places.any { on(it.third) } }).fillMaxWidth().background(if (under) Brush.verticalGradient(listOf(Night.copy(alpha = .8f), Color.Transparent)) else Brush.verticalGradient(listOf(Night, Night.copy(alpha = .97f)))).statusBarsPadding().height(if (s.narrow) 56.dp else 60.dp).padding(horizontal = if (s.narrow) 8.dp else s.side - 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Row(Modifier.entersAt(chosen.takeIf { !s.narrow && !side && places.any { on(it.third) } }).fillMaxWidth().background(if (under) Brush.verticalGradient(listOf(Night.copy(alpha = .8f), Color.Transparent)) else Brush.verticalGradient(listOf(Night, Night.copy(alpha = .97f)))).statusBarsPadding().height(if (s.narrow) 56.dp else 60.dp).padding(horizontal = if (s.narrow) 8.dp else s.side - 8.dp), Arrangement.spacedBy(if (s.narrow) 0.dp else 4.dp), Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalPage provides null) {
                     if (m.pages.size > 1 && !m.tv) Round("back", "back", "Back", bare = true) { m.back() } else if (!side) Image(painterResource(R.mipmap.ic_launcher_fg), null, Modifier.size(40.dp))
-                    if (s.narrow) { if (m.pages.size == 1) Words("Nimbus TV", 17.sp, FontWeight.ExtraBold) }
+                    // The name gives way on a small phone, never the buttons after it.
+                    val named = s.narrow && m.pages.size == 1
+                    if (s.narrow) { if (named) Words("Nimbus TV", 17.sp, FontWeight.ExtraBold, modifier = Modifier.weight(1f)) }
                     else if (!side) Row(Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { places.forEach { (_, name, to) ->
                         Column((if (on(to)) Modifier.focusRequester(chosen) else Modifier).press("place $name", RoundedCornerShape(10.dp)) { m.section(to) }.padding(12.dp, 6.dp).width(IntrinsicSize.Max), horizontalAlignment = Alignment.CenterHorizontally) {
                             Words(name, 15.sp, FontWeight.SemiBold, if (on(to)) Color.White else Dim)
                             Box(Modifier.padding(top = 3.dp).height(3.dp).fillMaxWidth().then(if (on(to)) Modifier.background(Warm, RoundedCornerShape(2.dp)) else Modifier))
                         }
                     } }
-                    Spacer(Modifier.weight(1f))
+                    if (!named) Spacer(Modifier.weight(1f))
                     // No room for a sixth one at the bottom of a phone.
-                    if (s.narrow && m.pages.size == 1) Round("downloads", "downloaded", "Downloads", bare = true) { m.open(want("tvDownloads")) }
+                    if (named) Round("downloads", "downloaded", "Downloads", bare = true) { m.open(want("tvDownloads")) }
                     Round("search", "search", "Search", bare = true) { if (p.kind != "tvSearch") m.open(want("tvSearch", "query" to "")) }
                     if (!side && m.me?.yes("kid") != true) Round("settings", "settings", "Settings", bare = true) { if (p.kind != "tvSettings") m.open(want("tvSettings")) }
                     Me(m)

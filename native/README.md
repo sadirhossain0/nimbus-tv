@@ -35,4 +35,4 @@ cd native/core && cargo test
 - [x] In the apps: a small window, play keys and what the system shows about the film, and on computers a page of keyboard shortcuts
 - [x] On Android: voice search, playing on a Chromecast, "Play next" on the TV's own home screen, and a second player for films the phone can't play
 - [x] An empty library offers what's in Telegram already
-- [ ] In the apps: what's left of the settings
+- [x] In the apps: every copy that's here twice, and a downloader bot
