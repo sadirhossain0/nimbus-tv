@@ -144,6 +144,10 @@ jobs:
           gradle -q --no-daemon :app:assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk demo.apk
           rm -rf app/src/main/jniLibs
+          # A film no Android can show by itself: DivX 3, and sound in two languages.
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          ffmpeg -v error -y -f lavfi -i testsrc2=s=640x360:r=24:d=90 -f lavfi -i sine=440:d=90 -f lavfi -i sine=660:d=90 -map 0:v -map 1:a -map 2:a \
+            -c:v msmpeg4v3 -b:v 400k -c:a ac3 -b:a 96k -metadata:s:a:0 language=eng -metadata:s:a:1 language=fre odd.mkv
       - name: Let the emulator use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

@@ -185,6 +185,7 @@ final class Film: ObservableObject {
     /// The next one starts by itself after this many seconds on offer.
     private let wait = 10.0
     weak var model: Model?
+    private lazy var outside = Outside(self)
     /// The channel it's on, which also says what comes next.
     private var channel: String?
     private var key = "", turn = 0, converted = false, began = Date(), watched = 0.0
@@ -213,6 +214,7 @@ final class Film: ObservableObject {
                 self.likes = likes
                 looks()
                 (now, dozed, speed) = (n, n.sub("dozed"), Float(set.num("speed") ?? 1))
+                outside.watch(n)
                 known = n.list("subtitles").map { ($0.str("key"), $0.str("language").isEmpty ? "Subtitles" : $0.str("language")) }
                 for x in s.list("subtitles") where x.yes("fits") && !known.contains(where: { $0.key == x.str("key") }) { known.append((x.str("key"), x.str("name"))) }
                 put(made, s.str("url"), start && at == nil ? 0 : n.num("from") ?? 0)
@@ -283,7 +285,10 @@ final class Film: ObservableObject {
         (deck, now, known, using, lines, sounds, sound, converted, watched) = (nil, Told(), [], "", [], [], 0, false, 0)
         if made { _ = try? await Engine.ask("convertStop") }
     }
-    func close() { Task { await leave(); on = false; await model?.redraw() } }
+    /// Whoever watched isn't signed in any more.
+    func gone() async { outside.stop(); await leave(); on = false }
+    func close() { Task { await gone(); await model?.redraw() } }
+    func keys() { beside(["call": "tvKeys", "film": true]) }
     private func ended() {
         // At its very end, wherever the player says it is.
         if let d = deck { place(d.long, d.long, true); d.close() }
@@ -321,6 +326,7 @@ final class Film: ObservableObject {
     /// Twice a second: Skip intro, Skip credits, the next one or something like it, or the way back.
     func moment() {
         inStep()
+        outside.tell()
         guard let d = deck, d.ready, d.long > 0, held == nil, trouble == nil, !now.all.isEmpty else { return }
         if let s = sleep, s <= Date() { sleep = nil; hold(end: false); return }
         if skips == nil { skips = Told(Engine.value("tvSkips", ["id": now.str("id"), "key": key, "of": d.long])) ?? Told() }
@@ -428,6 +434,8 @@ private struct Screen: NSViewRepresentable {
         v.controlsStyle = .floating
         v.showsFullScreenToggleButton = true
         v.allowsPictureInPicturePlayback = true
+        // Outside tells it, with the film's name and picture.
+        v.updatesNowPlayingInfoCenter = false
         v.player = player
         return v
     }

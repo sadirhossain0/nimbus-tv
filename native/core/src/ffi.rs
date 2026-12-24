@@ -187,10 +187,19 @@ enum Call {
     TvBackupRestore { id: Option<String> },
     /// This version and new ones, and reporting a problem.
     TvAbout,
+    TvKeys { #[serde(default)] film: bool },
     TvAboutCheck,
     TvAboutAuto { on: bool },
     TvAboutSkip { version: String },
     TvReport { #[serde(default)] note: String },
+    /// The empty library's offer of what's in Telegram already.
+    TvFindsSet { chat: String },
+    /// For the home screen of Android TV.
+    TvPlayNext,
+    TvFindsGo,
+    TvFindsNo,
+    #[cfg(feature = "demo")]
+    TvEmpty { on: bool },
     TvRemove { id: String, op: Option<String> },
     TvMove { id: String, to: Cat, op: Option<String> },
     /// The copy this device plays; without `key`, the best one.
@@ -395,7 +404,7 @@ fn run(c: Call) -> Res<Value> {
         Call::TvDownloadAgain { key } => done(tv.download_again(&key)),
         Call::TvDownloadSet { limit, per_show, auto, ahead } => done(tv.download_set(limit, per_show, auto, ahead)?),
         Call::TvNet { metered } => { tv.downloads.metered.store(metered, std::sync::atomic::Ordering::Relaxed); Value::Null }
-        Call::TvGoing => json!(tv.adding_said().or_else(|| tv.download_now())),
+        Call::TvGoing => json!(tv.adding_said().or_else(|| tv.download_now()).or_else(|| tv.finds_said())),
         #[cfg(feature = "demo")]
         Call::TvAway { on } => { nimbus_core::demo::AWAY.store(on, std::sync::atomic::Ordering::Relaxed); Value::Null }
         Call::TvTraktWant { id, on } => done(tv.trakt_want(&tv.title(&id)?, on)?),
@@ -420,6 +429,12 @@ fn run(c: Call) -> Res<Value> {
         Call::TvSharedJoin { link } => done(tv.shared_join(&link)?),
         Call::TvSharedLeave { id } => done(tv.shared_leave(&id)?),
         Call::TvSharedCheck => done(tv.shared_check()?),
+        Call::TvPlayNext => tv.play_next()?,
+        Call::TvFindsSet { chat } => done(tv.finds_set(&chat)),
+        Call::TvFindsGo => done(tv.finds_go()?),
+        Call::TvFindsNo => done(tv.finds_no()),
+        #[cfg(feature = "demo")]
+        Call::TvEmpty { on } => { crate::finds::EMPTY.store(on, std::sync::atomic::Ordering::Relaxed); tv.stir(); Value::Null }
         Call::TvUploads => tv.uploads_page()?,
         Call::TvUploadsConnect { token } => done(tv.uploads_connect(&token)?),
         Call::TvUploadsDisconnect => done(tv.uploads_disconnect()?),
@@ -438,6 +453,7 @@ fn run(c: Call) -> Res<Value> {
         Call::TvBackupLeave => done(tv.backup_leave()),
         Call::TvBackupRestore { id } => done(tv.backup_restore(id.as_deref())?),
         Call::TvAbout => tv.about_page()?,
+        Call::TvKeys { film } => crate::keys::page(film),
         Call::TvAboutCheck => done(tv.about_check()),
         Call::TvAboutAuto { on } => done(tv.about_auto(on)?),
         Call::TvAboutSkip { version } => done(tv.about_skip(&version)?),

@@ -157,21 +157,35 @@ impl Tv {
         let all = self.titles()?;
         all.iter().find(|t| t.id == id).or_else(|| all.iter().find(|t| t.ids().any(|i| i == id))).cloned().ok_or_else(gone)
     }
+    /// Android TV's own home screen: what they're in the middle of, and the next episodes (src/watchNext.ts).
+    pub fn play_next(&self) -> Res<Value> {
+        let (all, hidden, known) = (self.titles()?, self.hidden(), self.known());
+        let lib = Lib { titles: &all, known: &known };
+        Ok(continue_watching(&all, |t| lists::is_hidden(&hidden, t)).into_iter().take(12).map(|(t, v, how)| {
+            let (i, show) = (lib.info(t), t.kind == Kind::Show);
+            // The TV reads the picture itself: only one from the internet will do.
+            let at = |size: &str, p: &str| format!("https://image.tmdb.org/t/p/{size}{p}");
+            let wide = i.and_then(|i| i.backdrop.as_ref()).filter(|_| show).map(|p| at("w780", p));
+            let p = v.progress.filter(|_| how == How::Resume);
+            json!({ "id": t.id, "show": show, "next": how == How::Next, "title": t.name, "episode": show.then_some(&v.name), "s": show.then(|| v.season.unwrap_or(1)), "e": v.episode.filter(|_| show), "wide": wide.is_some(),
+                "picture": wide.or_else(|| i.and_then(|i| i.poster.as_ref()).map(|p| at("w500", p))), "at": p.map_or(0, |p| (p.t * 1000.0) as i64), "of": p.map_or(0, |p| (p.d * 1000.0) as i64), "seen": t.last_watched })
+        }).collect::<Vec<_>>().into())
+    }
     fn asking_tmdb(&self) -> bool {
         !matches!(self.known().status, Status::Off | Status::BadKey)
     }
 
     // ---- Home
 
-    pub fn home(&self, pill: &str) -> Res<Value> {
+    pub fn home(self: &std::sync::Arc<Self>, pill: &str) -> Res<Value> {
         let all = self.titles()?;
         let kid = self.profile()?.is_kid();
         let (busy, trouble) = self.standing();
         let trouble = trouble.map(|(text, out)| json!({ "text": text, "signedOut": out }));
         let c = client()?;
-        if all.is_empty() {
+        if all.is_empty() || self.looks_empty() {
             let state = if trouble.is_some() { "failed" } else if busy || !c.fresh() { "loading" } else { "empty" };
-            return Ok(json!({ "state": state, "trouble": trouble, "kid": kid, "rows": [] }));
+            return Ok(json!({ "state": state, "trouble": trouble, "kid": kid, "rows": [], "plain": if state == "empty" && !kid { self.finds_page() } else { json!([]) } }));
         }
         let away = self.away().then_some("You're offline: your downloads play; other videos need internet.");
         self.tmdb.resolve_all(&all);
@@ -602,6 +616,7 @@ impl Tv {
         Ok(json!({
             "channel": on, "id": t.id, "key": v.file.key, "name": t.name, "line": line(v), "show": t.kind == Kind::Show, "from": at.or(from), "dozed": dozed, "like": like, "speaks": self.languages(&t.id, &subs), "together": together.filter(|_| on.is_none()), "findSubs": self.subs_there() && !v.file.src.starts_with("share:"), "length": v.runtime(), "pictures": pictures(t, None, i, true), "poster": poster(i, "w500"),
             "subtitles": subs.iter().map(|s| json!({ "key": s.key, "language": s.label })).collect::<Vec<_>>(),
+            "pictures": lib.plays(t, main, String::new())["pictures"],
             "sheets": v.art.trick.iter().map(|f| &f.key).collect::<Vec<_>>(), "tile": tile(v),
             "next": if on.is_some() { json!(random_one.map(|(t, n)| { let mut c = lib.plays(t, n, format!("{}{}", if n.episode.is_some() { format!("{} · ", n.label()) } else { String::new() }, n.name)); c["name"] = json!(t.name); c["progress"] = Value::Null; c })) }
                 else { json!(after.map(|n| { let mut c = lib.plays(t, n, line(n)); c["name"] = json!(t.name); c })) },

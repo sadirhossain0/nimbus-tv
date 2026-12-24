@@ -12,6 +12,7 @@ mod remote;
 mod side;
 mod sign;
 mod style;
+mod outside;
 mod window;
 
 use adw::prelude::*;

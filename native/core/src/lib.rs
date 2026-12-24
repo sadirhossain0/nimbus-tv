@@ -4,6 +4,7 @@
 //! choices are kept under those ids, so this gives exactly the same answers: tests/same.rs compares them.
 #![recursion_limit = "256"]
 pub mod adding;
+pub mod finds;
 pub mod from;
 pub mod app;
 pub mod backup;
@@ -17,6 +18,7 @@ pub mod info;
 #[cfg(feature = "jni")]
 mod jni_bridge;
 pub mod js;
+pub mod keys;
 pub mod library;
 pub mod lists;
 pub mod mkv;

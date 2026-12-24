@@ -51,7 +51,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.*
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import org.videolan.libvlc.RendererItem
 import androidx.media3.session.MediaSession
 import app.nimbus.tv.core.Engine
 import kotlinx.coroutines.*
@@ -64,22 +66,53 @@ fun clock(seconds: Double): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
-/** One video being played, from the address the engine gives. */
+/** One video being played, from the address the engine gives: by Android's own player, or by the app's when that can't, or on a TV. */
 @OptIn(UnstableApi::class)
-class Deck(app: Application, url: String, name: String, line: String, private val from: Double, speed: Float, private var want: String, private val picked: (String) -> Unit, private val ended: () -> Unit) : Player.Listener {
-    val player: ExoPlayer = ExoPlayer.Builder(app)
-        // Stops for calls and other apps' sound, and when the headphones are pulled out.
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-        .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build()
+class Deck(private val app: Application, private val url: String, private val key: String, name: String, line: String, private val from: Double, private var speed: Float, private var want: String, to: RendererItem?, private val picked: (String) -> Unit, private val ended: () -> Unit) : Player.Listener {
+    private val item = MediaItem.Builder().setUri(url).setMediaMetadata(MediaMetadata.Builder().setTitle(name).setArtist(line).build()).build()
+    /** The videos Android couldn't play last time: they start with the other player at once. */
+    private val odd = app.getSharedPreferences("odd", 0)
+    var player by mutableStateOf(made(from, to != null || odd.getBoolean(key, false), to)); private set
     /** The remote's play keys, headphones, and "OK Google, pause". */
     private val session = MediaSession.Builder(app, player).setId("film").build()
+    private var on2 = to
+    private fun made(from: Double, other: Boolean, to: RendererItem?): Player {
+        if (other) return Odd(app, url, item, from, speed, to) { heard() }
+        return ExoPlayer.Builder(app, DefaultRenderersFactory(app).setEnableDecoderFallback(true).setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON))
+            // Stops for calls and other apps' sound, and when the headphones are pulled out.
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build()
+            .apply { setMediaItem(item, (from * 1000).toLong()); setPlaybackSpeed(speed); prepare() }
+    }
+    /** The other player goes on from here; or a TV does ([to]), or this device again. */
+    private fun swap(other: Boolean, to: RendererItem?, play: Boolean) {
+        val old = player
+        old.removeListener(this)
+        runCatching { effect?.release() }; effect = null
+        on2 = to
+        trouble = null; filling = true; sounds = emptyList()
+        // Started before the old one is let go of: the session is never without one.
+        player = made(at, other, to)
+        session.player = player
+        old.release()
+        player.addListener(this)
+        if (play) player.play() else player.pause()
+        on = play
+        toned()
+    }
+    fun move(to: RendererItem?) = swap(to != null || odd.getBoolean(key, false), to, to != null)
+    /** Android's player can't: the app's own tries, unless it did already. Not inside the player's own call. */
+    private fun other() {
+        val was = player
+        android.os.Handler(android.os.Looper.getMainLooper()).post { if (!closed && player === was && was !is Odd) { look(); odd.edit().putBoolean(key, true).apply(); swap(true, null, was.playWhenReady) } }
+    }
+    fun paced(r: Float) { speed = r; player.setPlaybackSpeed(r) }
     /** The person wants it to play; it may still be waiting for more of the file. */
     var on by mutableStateOf(false); private set
     var filling by mutableStateOf(true); private set
     var at by mutableDoubleStateOf(from); private set
     var long by mutableDoubleStateOf(0.0); private set
     var trouble by mutableStateOf<String?>(null); private set
-    var silent by mutableStateOf(false); private set
     var shape by mutableFloatStateOf(16 / 9f); private set
     /** Its sound tracks: what each is called, and which one is on. */
     var sounds by mutableStateOf<List<Triple<String, Boolean, () -> Unit>>>(emptyList()); private set
@@ -87,9 +120,6 @@ class Deck(app: Application, url: String, name: String, line: String, private va
 
     init {
         player.addListener(this)
-        player.setMediaItem(MediaItem.Builder().setUri(url).setMediaMetadata(MediaMetadata.Builder().setTitle(name).setArtist(line).build()).build(), (from * 1000).toLong())
-        player.setPlaybackSpeed(speed)
-        player.prepare()
         player.play()
     }
     /** Night mode or Clear voices, on the sound's way out (Android 9 and newer). */
@@ -100,7 +130,7 @@ class Deck(app: Application, url: String, name: String, line: String, private va
     private fun toned() {
         runCatching { effect?.release() }
         effect = null
-        val id = player.audioSessionId
+        val id = when (val p = player) { is ExoPlayer -> p.audioSessionId; is Odd -> if (on2 == null) p.session else 0; else -> 0 }
         // 0 would be the whole device's sound.
         if (closed || tone == "normal" || id == 0 || id == C.AUDIO_SESSION_ID_UNSET || Build.VERSION.SDK_INT < 28) return
         // A device that refuses it plays the sound as it is.
@@ -135,33 +165,37 @@ class Deck(app: Application, url: String, name: String, line: String, private va
     }
     override fun onVideoSizeChanged(size: VideoSize) { if (size.height > 0) shape = size.width * size.pixelWidthHeightRatio / size.height }
     override fun onTracksChanged(t: Tracks) {
-        fun cannot(kind: Int) = t.containsType(kind) && !t.isTypeSupported(kind)
-        if (cannot(C.TRACK_TYPE_VIDEO)) { trouble = "This device can't show this kind of video."; player.pause() }
-        silent = cannot(C.TRACK_TYPE_AUDIO)
+        if (t.isEmpty || player is Odd) return
+        // A picture it doesn't know isn't an error to it, nor is a sound: it would play the rest.
+        if (!t.isTypeSupported(C.TRACK_TYPE_VIDEO) || t.containsType(C.TRACK_TYPE_AUDIO) && !t.isTypeSupported(C.TRACK_TYPE_AUDIO)) return other()
         val all = t.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }
         fun lang(g: Tracks.Group) = g.getTrackFormat(0).language?.takeIf { it != "und" } ?: ""
-        val acts = mutableListOf<Triple<String, String, () -> Unit>>()
-        sounds = all.mapIndexed { n, g ->
+        offers(all.mapIndexed { n, g ->
             val f = g.getTrackFormat(0)
-            val name = f.label ?: f.language?.takeIf { it != "und" }?.let { java.util.Locale.forLanguageTag(it).displayLanguage } ?: "Track ${n + 1}"
-            val hear = { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build() }
-            acts += Triple(name, lang(g), hear)
-            // Its language is remembered, as names change between episodes; its name when another track shares that.
-            Triple(name, g.isSelected) { hear(); picked(lang(g).takeIf { l -> l != "" && all.count { lang(it) == l } == 1 } ?: name) }
-        }
+            Track(f.label ?: f.language?.takeIf { it != "und" }?.let { java.util.Locale.forLanguageTag(it).displayLanguage } ?: "Track ${n + 1}", lang(g), g.isSelected) { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build() }
+        })
+    }
+    private fun heard() { (player as? Odd)?.let { offers(it.tracks()) } }
+    private fun offers(all: List<Track>) {
+        // Its language is remembered, as names change between episodes; its name when another track shares that.
+        sounds = all.map { t -> Triple(t.name, t.on) { t.hear(); picked(t.lang.takeIf { l -> l != "" && all.count { it.lang == l } == 1 } ?: t.name) } }
         // The one they had for this show before.
         if (want != "" && all.isNotEmpty()) {
             val w = want
             want = ""
-            (acts.firstOrNull { it.first.equals(w, true) } ?: acts.firstOrNull { it.second.equals(w, true) })?.third?.invoke()
+            (all.firstOrNull { it.name.equals(w, true) } ?: all.firstOrNull { it.lang.equals(w, true) })?.takeIf { !it.on }?.hear?.invoke()
         }
     }
     override fun onPlayerError(e: PlaybackException) {
+        // What's wrong is the file's form, its picture or its sound; not that it didn't arrive.
+        if (player !is Odd && e.errorCode in 3000..4999) return other()
         filling = false
-        trouble = if (e.errorCode in 2000..2999) "The film didn't arrive. Check the connection and try again." else "This device can't play this video."
+        if (player is Odd && on2 == null) odd.edit().remove(key).apply()
+        trouble = on2?.let { "${it.called} can't play this video, or the connection to it was lost." } ?: if (e.errorCode in 2000..2999) "The film didn't arrive. Check the connection and try again." else "This device can't play this video."
     }
 }
 
+class Track(val name: String, val lang: String, val on: Boolean, val hear: () -> Unit)
 data class Said(val from: Double, val to: Double, val text: String)
 
 /** Which film, how far it is, and what's said in it. */
@@ -171,6 +205,12 @@ class Film(private val app: Application, internal val m: Model) {
     var now by mutableStateOf<JSONObject?>(null); private set
     var trouble by mutableStateOf<String?>(null); private set
     var speed by mutableFloatStateOf(1f); private set
+    /** The TVs on this Wi-Fi, and the one it plays on. */
+    val tvs = Tvs(app)
+    var casting by mutableStateOf<RendererItem?>(null); private set
+    fun castTo(r: RendererItem) { casting = r; Casting.start(app, r.called) { stopCasting() }; deck?.move(r) }
+    /** Back to this phone, stopped where the TV was. */
+    fun stopCasting() { if (casting == null) return; casting = null; Casting.stop(app); deck?.move(null) }
     /** What's beside the film: a page in a narrow panel over its right edge. */
     var side by mutableStateOf<Page?>(null); private set
     fun beside(call: JSONObject?) { side = call?.let(::Page); side?.let(m::fill) }
@@ -242,7 +282,7 @@ class Film(private val app: Application, internal val m: Model) {
                 dozed = n.obj("dozed")
                 looks()
                 known = n.all("subtitles").map { it.str("key") to it.str("language").ifEmpty { "Subtitles" } } + s.all("subtitles").filter { x -> x.yes("fits") && n.all("subtitles").none { it.str("key") == x.str("key") } }.map { it.str("key") to it.str("name") }
-                deck = Deck(app, s.str("url"), n.str("name"), listOf(n.str("line"), n.str("channel")).filter { it != "" }.joinToString(" · "), if (start && at == null) 0.0 else n.num("from") ?: 0.0, speed, n.obj("speaks").str("audio"), { speaks("audio" to it) }, ::ended)
+                deck = Deck(app, m.instead ?: s.str("url"), m.instead ?: key, n.str("name"), listOf(n.str("line"), n.str("channel")).filter { it != "" }.joinToString(" · "), if (start && at == null) 0.0 else n.num("from") ?: 0.0, speed, n.obj("speaks").str("audio"), casting, { speaks("audio" to it) }, ::ended)
                 deck?.tone = tone
                 tick(mine)
                 // The language they had for this show before, or the last one.
@@ -287,7 +327,7 @@ class Film(private val app: Application, internal val m: Model) {
         deck?.let { d -> d.look(); if (d.at > 0) place(d.at, d.long, true); d.close() }
         deck = null; now = null; party = ""; known = emptyList(); using = ""; lines = emptyList(); watched = 0.0
     }
-    fun close() { leave(); on = false; m.played() }
+    fun close() { leave(); on = false; if (casting != null) { casting = null; Casting.stop(app) }; m.played() }
     private fun ended() {
         // At its very end, wherever the player says it is.
         deck?.let { place(it.long, it.long, true); it.close() }
@@ -437,7 +477,7 @@ class Film(private val app: Application, internal val m: Model) {
     fun marked(call: String, words: String, vararg fields: Pair<String, Any?>) = m.later {
         if (m.guarded { Engine.ask(call, "key" to key, *fields) }) { mark = null; looking = false; m.said = words }
     }
-    fun fast(r: Float) { speed = r; deck?.player?.setPlaybackSpeed(r); m.later { runCatching { Engine.ask("settings", "set" to JSONObject().put("speed", r.toDouble())) } } }
+    fun fast(r: Float) { speed = r; deck?.paced(r); m.later { runCatching { Engine.ask("settings", "set" to JSONObject().put("speed", r.toDouble())) } } }
     /** Night mode, Clear voices or neither. */
     var tone by mutableStateOf("normal"); private set
     fun toned(what: String) { tone = what; deck?.tone = what; m.later { runCatching { Engine.ask("tvSettings", "set" to JSONObject().put("sound", what)) } } }
@@ -482,7 +522,7 @@ fun FilmView(f: Film, tiny: Boolean) {
         if (screen?.packageManager?.hasSystemFeature("android.hardware.touchscreen") == true) screen.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         onDispose { bar?.show(WindowInsetsCompat.Type.systemBars()); screen?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     }
-    DisposableEffect(d?.on) { view.keepScreenOn = d?.on == true; onDispose { view.keepScreenOn = false } }
+    DisposableEffect(d?.on, f.casting) { view.keepScreenOn = d?.on == true && f.casting == null; onDispose { view.keepScreenOn = false } }
     LaunchedEffect(bars, used, d?.on, d?.filling, menu, trouble, f.side) { if (f.side == null && bars && d?.on == true && !d.filling && menu == "" && trouble == null) { delay(3500); bars = false } }
     val soon = f.offer != "" && !tiny && f.held == null
     val card = soon && (f.offer == "next" || f.offer == "dozed")
@@ -530,8 +570,14 @@ fun FilmView(f: Film, tiny: Boolean) {
         },
         Alignment.Center,
     ) {
-        if (d != null) key(d) { AndroidView(::SurfaceView, Modifier.aspectRatio(d.shape.coerceIn(.2f, 5f)), onRelease = { d.player.clearVideoSurfaceView(it) }) { d.player.setVideoSurfaceView(it) } }
+        if (d != null) key(d, d.player) { val p = d.player; AndroidView(::SurfaceView, Modifier.aspectRatio(d.shape.coerceIn(.2f, 5f)), onRelease = { p.clearVideoSurfaceView(it) }) { p.setVideoSurfaceView(it) } }
         val shown = bars && !tiny && f.held == null
+        f.casting?.let { t ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(painterResource(R.drawable.ic_cast), null, Modifier.size(48.dp), Color.White)
+                Words("Playing on ${t.called}", 18.sp, FontWeight.Bold)
+            }
+        }
         val look = f.look; val late = look.num("late") ?: 0.0
         val said = if (d == null) "" else f.lines.filter { d.at - late >= it.from && d.at - late < it.to }.joinToString("\n") { it.text }
         val high = if (tiny) 10f else (LocalConfiguration.current.screenHeightDp * (look.num("part") ?: .042)).coerceIn(look.num("least") ?: 18.0, look.num("most") ?: 46.0).toFloat()
@@ -541,7 +587,7 @@ fun FilmView(f: Film, tiny: Boolean) {
             if (look.str("color") == "#ffe14d") Color(0xFFFFE14D) else Color.White, high.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             lineHeight = (high * 1.3f).sp, style = TextStyle(shadow = if (look.str("bg") == "box") null else Shadow(Color.Black.copy(alpha = if (look.str("bg") == "none") .55f else 1f), blurRadius = if (look.str("bg") == "none") 3f else 10f)),
         )
-        if (trouble == null && !f.over && f.held == null && (d == null || d.filling)) CircularProgressIndicator(color = Color.White)
+        if (trouble == null && !f.over && f.held == null && f.casting == null && (d == null || d.filling)) CircularProgressIndicator(color = Color.White)
         trouble?.let { Text(it, Modifier.widthIn(max = 460.dp).padding(24.dp), Color.White, 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) }
         if (tiny) return@Box
 
@@ -550,7 +596,12 @@ fun FilmView(f: Film, tiny: Boolean) {
                 Box(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .78f), Color.Transparent))).displayCutoutPadding().padding(16.dp, 12.dp, 16.dp, 34.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         Round("back", "back", "Back", bare = true) { f.close() }
-                        Column { Words(f.now.str("name"), 19.sp, FontWeight.ExtraBold); Words(f.now.str("line"), 13.sp, colour = Dim) }
+                        Column(Modifier.weight(1f)) { Words(f.now.str("name"), 19.sp, FontWeight.ExtraBold); Words(f.now.str("line"), 13.sp, colour = Dim) }
+                        if (d != null && !f.m.tv) {
+                            val act = androidx.compose.ui.platform.LocalContext.current as? MainActivity
+                            if (act?.shrinks == true) Round("small", "small", "Small window", bare = true) { act.shrink() }
+                            Round("cast", "cast", "Play on a TV", bare = true) { f.m.form = { OnTv(f) } }
+                        }
                     }
                     if (d != null) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .86f)))).displayCutoutPadding().padding(24.dp, 40.dp, 24.dp, 12.dp)) {
                         Position(f, d, Modifier.focusRequester(line)) { used++ }
@@ -559,7 +610,7 @@ fun FilmView(f: Film, tiny: Boolean) {
                             Round("playing", if (d.on) "pause" else "play", if (d.on) "Pause" else "Play", size = 52.dp) { f.toggle() }
                             Round("more", "more", "On 10 seconds", bare = true) { f.go(d.at + 10) }
                             if (f.now.obj("next") != null) Round("next", "next", "Next episode", bare = true) { f.next() }
-                            Text(if (d.silent) "This device can't play this video's sound." else "", Modifier.weight(1f), Dim, 12.sp, textAlign = TextAlign.Center)
+                            Spacer(Modifier.weight(1f))
                             Pick("sound", d.sounds.size > 1 || Build.VERSION.SDK_INT >= 28, menu, { menu = it }, "Sound", (if (d.sounds.size > 1) d.sounds else emptyList())
                                 + if (Build.VERSION.SDK_INT < 28) emptyList() else listOf("normal" to "Normal", "night" to "Night mode: loud scenes quieter", "voices" to "Clear voices: dialogue lifted").map { (k, w) -> Triple(w, k == f.tone) { f.toned(k) } })
                             Pick("subs", f.known.isNotEmpty() || f.now.yes("findSubs"), menu, { menu = it }, "Subtitles", (listOf("" to "Off") + f.known).map { (k, w) -> Triple(w, k == f.using) { f.speaks("sub" to if (k == "") "" else w); f.read(k) } }

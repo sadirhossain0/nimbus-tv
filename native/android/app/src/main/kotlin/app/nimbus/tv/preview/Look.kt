@@ -66,7 +66,7 @@ fun icon(name: String): Int = when (name) {
     "add" -> R.drawable.ic_add; "again" -> R.drawable.ic_again; "anime" -> R.drawable.ic_anime; "back" -> R.drawable.ic_back; "done" -> R.drawable.ic_done; "filter" -> R.drawable.ic_filter; "home" -> R.drawable.ic_home
     "less" -> R.drawable.ic_less; "list" -> R.drawable.ic_list; "listadd" -> R.drawable.ic_listadd; "lock" -> R.drawable.ic_lock; "menu" -> R.drawable.ic_menu; "more" -> R.drawable.ic_more; "movies" -> R.drawable.ic_movies; "next" -> R.drawable.ic_next
     "pause" -> R.drawable.ic_pause; "play" -> R.drawable.ic_play; "search" -> R.drawable.ic_search; "settings" -> R.drawable.ic_settings; "shows" -> R.drawable.ic_shows; "shuffle" -> R.drawable.ic_shuffle; "sort" -> R.drawable.ic_sort
-    "sound" -> R.drawable.ic_sound; "star" -> R.drawable.ic_star; "subs" -> R.drawable.ic_subs; "trailer" -> R.drawable.ic_trailer
+    "small" -> R.drawable.ic_small; "sound" -> R.drawable.ic_sound; "star" -> R.drawable.ic_star; "subs" -> R.drawable.ic_subs; "trailer" -> R.drawable.ic_trailer
     "share" -> R.drawable.ic_share; "chat" -> R.drawable.ic_chat; "close" -> R.drawable.ic_close; "cloud" -> R.drawable.ic_cloud; "download" -> R.drawable.ic_download; "downloaded" -> R.drawable.ic_downloaded; "downloading" -> R.drawable.ic_downloading; "full" -> R.drawable.ic_full; "into" -> R.drawable.ic_into; "moon" -> R.drawable.ic_moon; "muted" -> R.drawable.ic_muted; "notdone" -> R.drawable.ic_notdone; "people" -> R.drawable.ic_people; "skip" -> R.drawable.ic_skip; "small" -> R.drawable.ic_small; "together" -> R.drawable.ic_together; "unfull" -> R.drawable.ic_unfull
     else -> R.drawable.ic_info
 }

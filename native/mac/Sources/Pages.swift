@@ -145,6 +145,7 @@ private struct Contents: View {
         case "failed": Failed(model: model, why: a.sub("trouble")?.str("text") ?? "")
         case "empty": Nothing("film", "Your library is empty", "Movies and shows you add to Nimbus TV on any of your devices show up here.")
             if !a.yes("kid") { adds("Add Movies & Shows…") }
+            PlainPage(model: model, a: a)
         default:
             if let h = a.sub("hero") { Hero(model: model, h: h, size: size) }
             if a.list("pills").count > 1 { Flow { ForEach(a.list("pills"), id: \.key) { p in Chip(p.str("name"), on: a.str("pill") == p.str("id")) { model.again("pill", p.str("id")) } } }.padding(.horizontal, side).padding(.top, 14) }

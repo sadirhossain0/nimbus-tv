@@ -39,6 +39,24 @@ public partial class MainWindow
             File.WriteAllText(Path.Combine(to, "failed.txt"), $"{what}. {last?.Message} {last?.Code}");
             Environment.Exit(1);
         }
+        // What Windows says about what's playing, and its way to stop it. A Windows on a server has none of it.
+        async Task Played(string title)
+        {
+            void Note(string words) => File.WriteAllText(Path.Combine(to, "outside.txt"), words);
+            try
+            {
+                Windows.Media.Control.GlobalSystemMediaTransportControlsSession? s = null;
+                var all = await Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+                for (var i = 0; i < 40 && (s = all.GetSessions().FirstOrDefault()) == null; i++) await Task.Delay(100);
+                if (s == null) { Note("Windows shows no player"); return; }
+                var a = await s.TryGetMediaPropertiesAsync();
+                await s.TryPauseAsync();
+                for (var i = 0; i < 60 && film.Deck!.On; i++) await Task.Delay(50);
+                Note($"Windows says {a.Title}, picture {a.Thumbnail != null}, playing after pause {film.Deck!.On}");
+                Need(a.Title == title && !film.Deck.On, $"outside the app it's \"{a.Title}\", and after pausing there it plays: {film.Deck.On}");
+            }
+            catch (Exception e) when (e is System.Runtime.InteropServices.COMException or TypeLoadException or UnauthorizedAccessException) { Note($"Windows has no play keys here: {e.Message}"); }
+        }
         void Picture(string name, FrameworkElement? of = null)
         {
             var shown = of ?? Stages;
@@ -383,6 +401,15 @@ public partial class MainWindow
             Open(new() { ["call"] = "tvReport" });
             await Until(() => Here!.Shown.Any(p => p.Kind == "plain-code"), "there's no report");
             await Shot("59z-report", 700);
+            Open(new() { ["call"] = "tvKeys" });
+            await Until(() => Here!.Shown.Any(p => p.Data.Str("head") == "Player"), "there are no shortcuts");
+            await Shot("59zb-keys", 700);
+            // An account with nothing in it yet: what's in Telegram already is offered.
+            await Engine.Ask("tvEmpty", new { on = true });
+            Open(new() { ["call"] = "tvHome" });
+            await Until(() => Here!.Shown.Any(p => p.Id.StartsWith("title We found")), "nothing is found for an empty library");
+            await Shot("59za-empty", 700);
+            await Engine.Ask("tvEmpty", new { on = false });
             // What's in Telegram already: from Nimbus, and what's ticked can be copied.
             Open(new() { ["call"] = "tvFrom", ["cat"] = "series" });
             await Until(() => Here!.Shown.Any(p => p.Id == "title Chats"), "the chats aren't there");
@@ -411,6 +438,17 @@ public partial class MainWindow
             await Until(() => film.Side == null, "the subtitles aren't taken");
             film.Deck!.Jump(9);
             await Until(() => film.Said.StartsWith("Found online"), "the subtitles found don't show");
+            // In a small window over the pages, and stopped from outside the app like a play key does.
+            film.Press(Key.I);
+            await Until(() => At("app") && film.Little is { IsVisible: true }, "there's no small window");
+            await Shot("60c-small", 700);
+            Picture("60d-only", film.Little!.Content as FrameworkElement);
+            film.Little.Buttons(true);
+            Picture("60e-buttons", film.Little.Content as FrameworkElement);
+            await Played("Northbound");
+            film.Press(Key.I);
+            await Until(() => At("film") && film.Little == null, "the film isn't back in the big window");
+            if (!film.Deck!.On) film.Toggle();
             film.Deck!.Jump(20);
             await Until(() => film.Offered == "intro", "there's no Skip intro");
             await Shot("61-skip-intro", 700);

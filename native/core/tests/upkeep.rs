@@ -36,6 +36,25 @@ fn looking_after_it() {
     ok(json!({ "call": "refresh" }));
     ok(json!({ "call": "tvProfile", "id": "main" }));
 
+    // What Android TV's own home screen gets.
+    let n = page("tvPlayNext");
+    assert!(n[0]["title"].is_string() && n[0]["seen"].as_i64() > Some(0) && n.as_array().unwrap().iter().any(|x| x["show"] == true && x["e"].is_i64()), "{n}");
+
+    // An empty library offers what's in Telegram already.
+    ok(json!({ "call": "tvEmpty", "on": true }));
+    assert_eq!(page("tvHome")["state"], "empty");
+    until("found some", || page("tvHome")["plain"].to_string().contains("We found "));
+    let h = page("tvHome");
+    let first = h["plain"].as_array().unwrap().iter().find(|x| x["tap"].is_object()).unwrap().clone();
+    ok(first["tap"]["ask"].clone());
+    assert_ne!(act(&page("tvHome"), "finds-go")["words"], act(&h, "finds-go")["words"]);
+    ok(json!({ "call": "tvFindsGo" }));
+    assert!(page("tvGoing")["words"].as_str().is_some_and(|w| w.starts_with("Importing")));
+    until("imported", || page("tvParty")["say"].as_str().is_some_and(|s| { assert!(!s.contains("didn't come"), "{s}"); s.contains("imported") }));
+    assert_eq!(page("tvHome")["plain"], json!([]));
+    ok(json!({ "call": "tvEmpty", "on": false }));
+    ok(json!({ "call": "refresh" }));
+
     // Upload links.
     let p = page("tvUploads");
     assert_eq!(act(&p, "connect")["fill"]["fields"][0]["secret"], true);
@@ -104,6 +123,8 @@ fn looking_after_it() {
     let p = page("tvHealth");
     assert!(p.to_string().contains("Connected to Telegram") && p.to_string().contains("Library checked just now"), "{p}");
     ok(json!({ "call": "tvHealthClear" }));
+    let p = ok(json!({ "call": "tvKeys", "film": true }));
+    assert_eq!(p["plain"][1]["head"], "Player");
     let p = page("tvAbout");
     assert!(p["plain"].as_array().unwrap().iter().any(|x| x["say"].as_str().is_some_and(|s| s.starts_with("•  "))), "no notes: {p}");
     ok(json!({ "call": "tvAboutCheck" }));

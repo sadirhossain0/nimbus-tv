@@ -20,7 +20,10 @@ struct Told: Equatable {
 
 struct Trouble { let text: String, details: String }
 /// Things to fill in, over the page.
-struct Filling: Identifiable { let id = UUID(), view: AnyView }
+struct Filling: Identifiable {
+    let id = UUID()
+    let view: AnyView
+}
 struct Sure { let title: String, about: String, yes: String, act: @MainActor () -> Void }
 
 /// One page: what the engine is asked for it, and what it answered.
@@ -197,7 +200,7 @@ final class Model: ObservableObject {
         await signedOut()
     }
     private func signedOut() async {
-        await film.leave()
+        await film.gone()
         (pages, people, form) = ([], Told(), nil)
         Pictures.forget()
         if !demo { Keep.clear() }

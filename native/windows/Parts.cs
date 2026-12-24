@@ -30,7 +30,7 @@ public sealed partial class Parts(MainWindow ui)
                     case "empty":
                         var none = Nothing("movies", "Your library is empty", "Movies and shows you add to Nimbus TV on any of your devices show up here.");
                         if (!a.Is("kid")) none["add"] = "Add movies & shows";
-                        return [new("nothing", none)];
+                        return [new("nothing", none), .. OfPlain(a!)];
                 }
                 if (a!["hero"] is JsonObject h) Add("hero", h);
                 if (a.All("pills").Skip(1).Any()) Add("pills", new JsonObject { ["on"] = a!["pill"].Copy(), ["list"] = a["pills"].Copy() });

@@ -38,6 +38,7 @@ struct NimbusTVApp: App {
         .commands {
             CommandGroup(replacing: .newItem) { Button("Add Movies & Shows…") { model.visit("tvAddPage") }.keyboardShortcut("o").disabled(!free || kid); Button("Look for New Videos") { Task { await model.refresh() } }.keyboardShortcut("r").disabled(!free) }
             CommandGroup(after: .pasteboard) { Divider(); Button("Find") { model.search() }.keyboardShortcut("f").disabled(!free) }
+            CommandGroup(before: .help) { Button("Keyboard Shortcuts") { if model.film.on { model.film.keys() } else { model.visit("tvKeys") } }.keyboardShortcut("/").disabled(model.stage != .app) }
             CommandMenu("Go") {
                 Button("Back") { model.back() }.keyboardShortcut("[").disabled(!free || model.pages.count < 2)
                 Divider()

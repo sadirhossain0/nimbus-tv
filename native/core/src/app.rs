@@ -101,6 +101,7 @@ pub struct Tv {
     /// Answers and pictures from elsewhere.
     pub told: [std::path::PathBuf; 2],
     pub upkeep: Mutex<crate::upkeep::Upkeep>,
+    pub finds: Mutex<crate::finds::Finds>,
     pub making: Mutex<crate::uploads::Making>,
     pub backup: Mutex<crate::backup::Backup>,
 }
@@ -138,7 +139,7 @@ impl Tv {
         Arc::new(Tv {
             #[cfg(feature = "demo")]
             demo,
-            trakt, subs, downloads: Default::default(), kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), ends: Mutex::default(), tried: Mutex::default(), adding: Mutex::default(), draft: Mutex::default(), from: Mutex::default(), watching: Mutex::default(), party: Mutex::default(), shares: Mutex::default(), upkeep: Mutex::default(), making: Mutex::default(), backup: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
+            trakt, subs, downloads: Default::default(), kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), ends: Mutex::default(), tried: Mutex::default(), adding: Mutex::default(), draft: Mutex::default(), from: Mutex::default(), watching: Mutex::default(), party: Mutex::default(), shares: Mutex::default(), upkeep: Mutex::default(), making: Mutex::default(), finds: Mutex::default(), backup: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
     }
     /// What goes on by itself while the app is open.
     pub fn begin(self: &Arc<Self>) {
@@ -608,6 +609,7 @@ impl Tv {
             add("Library health", "Telegram, missing parts, downloads to sort, and what this device caches", "tvHealth");
             add("Backup and restore", "Your settings and how long you watched, for a new device", "tvBackup");
         }
+        if crate::keys::HERE { add("Keyboard shortcuts", "Every key that does something, also while a film plays", "tvKeys") }
         add("About", "This version, what's new, and reporting a problem", "tvAbout");
         all
     }

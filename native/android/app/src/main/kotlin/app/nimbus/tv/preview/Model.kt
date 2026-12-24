@@ -173,6 +173,37 @@ class Model(private val app: Application) : AndroidViewModel(app) {
             })
         }
     }
+    /** Only for trying it with the made-up account: this file in the place of any film. */
+    var instead: String? = null; private set
+    fun tryFilm(at: String) { if (demo) instead = at.ifEmpty { null } }
+    fun tryEmpty(on: Boolean) = later { if (demo) guarded { Engine.ask("tvEmpty", "on" to on); redraw() } }
+    /** What the app was opened for: "search:" and what was said, or "play:" and a title. It waits for the library. */
+    var asked = ""
+    /** Goes up each time the device should listen. */
+    var listening by mutableIntStateOf(0)
+    var listened = 0
+    fun search(words: String) {
+        if (film.on) film.close()
+        val line = words.split(Regex("\\s+")).filter { it != "" }.joinToString(" ").take(200)
+        if (here?.kind == "tvSearch") again("query" to line) else open(want("tvSearch", "query" to line))
+    }
+    private suspend fun answer() {
+        val a = asked
+        if (stage != Stage.App || a == "") return
+        if (a.startsWith("search:")) { asked = ""; search(a.drop(7)); return }
+        val p = runCatching { Engine.ask("tvTitle", "id" to a.drop(5)) as JSONObject }.getOrNull().obj("play") ?: return
+        asked = ""
+        film.open(a.drop(5), p.str("key"), p.yes("start"))
+    }
+    private var next = ""
+    /** The "Play next" row of Android TV's own home screen. */
+    private suspend fun playNext() {
+        if (!tv || stage != Stage.App) return
+        val all = runCatching { Engine.ask("tvPlayNext") as JSONArray }.getOrNull() ?: return
+        if (all.toString() == next) return
+        next = all.toString()
+        withContext(Dispatchers.IO) { runCatching { showNext(app, all); android.util.Log.i("nimbus", "Play next has ${all.length()}") }.onFailure { android.util.Log.w("nimbus", "Play next: $it") } }
+    }
     fun redraw() {
         if (stage != Stage.App && stage != Stage.Who) return
         later {
@@ -183,6 +214,8 @@ class Model(private val app: Application) : AndroidViewModel(app) {
             }
             here?.let(::fill)
             lookForParty()
+            answer()
+            playNext()
         }
     }
     /** The watch party this is in, or could be in: what's under the pages. */

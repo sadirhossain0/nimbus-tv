@@ -4,11 +4,13 @@
 # Needs xvfb, xdotool, imagemagick and dbus. The window's title says where it is.
 set -euo pipefail
 if [ -z "${WALKING:-}" ]; then
-  ALL=(); for PART in 1 2 3 4 5 6 7; do PART=$PART WALKING=1 xvfb-run -a -s "-screen 0 1280x720x24" dbus-run-session bash "$0" "$@" & ALL+=($!); sleep 1.5; done
+  ALL=(); for PART in 1 2 3 4 5 6 7 8; do PART=$PART WALKING=1 xvfb-run -a -s "-screen 0 1280x720x24" dbus-run-session bash "$0" "$@" & ALL+=($!); sleep 1.5; done
   for P in "${ALL[@]}"; do wait "$P" || BAD=1; done; exit ${BAD:-0}
 fi
 mkdir -p "$2"; OUT="$(cd "$2" && pwd)"; HOME_DIR=$(mktemp -d)
 export GSK_RENDERER=cairo XDG_CACHE_HOME="$HOME_DIR/cache" XDG_CONFIG_HOME="$HOME_DIR/config"
+# An account with nothing in Nimbus TV yet.
+[ $PART = 8 ] && export NIMBUS_EMPTY=1
 "$1" --demo > "$OUT/log-$PART.txt" 2>&1 & APP=$!
 trap 'kill $APP 2>/dev/null || true; rm -rf "$HOME_DIR"' EXIT
 shot() { sleep "${2:-1.5}"; import -window root "$OUT/$1.png"; }
@@ -35,8 +37,15 @@ key Return; at "Harbor Lights"; shot 20-episode 4; key space; key Right Right Ri
 grep -rlE '"t":(2[5-9]|[3-5][0-9])' "$HOME_DIR" | grep -q nimbustv-watch || fail "the place wasn't kept"
 key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; shot 23-title 3; key Return; shot 24-subtitles 5
 # Subtitles from elsewhere, for this film.
-xdotool mousemove 640 400; sleep 1; click 1068 674; shot 24b-menu; key Up Return; shot 24c-online 3; key Escape; shot 24d-closed 1
-key Escape; at "Glass Harbor"; shot 26-title-again
+xdotool mousemove 640 400; sleep 1; click 1020 674; shot 24b-menu; key Up Return; shot 24c-online 3; key Escape; shot 24d-closed 1
+# In a small window of its own while the pages go on, and stopped from outside the app like a play key does.
+asks() { gdbus call --session -d org.mpris.MediaPlayer2.app.nimbus.tv.Preview -o /org/mpris/MediaPlayer2 -m "$@"; }
+key i; at "Glass Harbor"; xdotool windowfocus "$W"; sleep 0.5; key ctrl+2; at "Movies"; shot 25-small; asks org.freedesktop.DBus.Properties.GetAll org.mpris.MediaPlayer2.Player > "$OUT/outside.txt"
+grep "'Playing'" "$OUT/outside.txt" | grep "Glass Harbor" | grep artUrl >/dev/null || fail "the computer isn't told what's playing"
+asks org.mpris.MediaPlayer2.Player.Pause; sleep 1; asks org.freedesktop.DBus.Properties.Get org.mpris.MediaPlayer2.Player PlaybackStatus | grep Paused >/dev/null || fail "a play key doesn't stop it"
+S2=$(for w in $(xdotool search --onlyvisible --name "^Glass Harbor"); do echo $w; done | tail -1); xdotool windowfocus "$S2"; xdotool mousemove --window "$S2" 100 100; shot 25b-buttons 1; key i; xdotool windowfocus "$W"; shot 25c-big 1
+key question; shot 25d-keys 2; key Escape
+key Escape; at "Movies"; shot 26-title-again
 # An intro is skipped, the next one is on offer and starts by itself, and closing keeps the place in that one.
 key ctrl+f; at "Search"; sleep 1; xdotool type "northbound"; sleep 2; key Down Return; at "Northbound"; sleep 1; key Return; sleep 4; key Right Right; shot 27-skip-intro 1; key Return; shot 28-skipped 1
 for _ in $(seq 37); do xdotool key Right; sleep 0.2; done; shot 29-next 2; sleep 10; key space; shot 29b-goes-on 1; key Escape; at "Northbound"; shot 29c-watched 2
@@ -56,8 +65,8 @@ grep '"title":"Glass Harbor"' "$OUT/told-$PART.txt" >/dev/null || fail "the phon
 send '{"t":"key","k":"Escape"}'; at "Glass Harbor"; send '{"t":"home"}'; at "Home"
 elif [ $PART = 6 ]; then
 # Watching together: started from a film's page; a made-up friend comes in, pauses and plays, and the film follows.
-key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; sleep 1; key Return; sleep 4; shot 60-alone 0; xdotool mousemove 640 400; sleep 0.5; click 1184 682; shot 60b-menu 1; key Escape
-click 1184 682; key Up Return; shot 61-start 2; key Tab Return; shot 62-link 2; sleep 4; shot 63-together 0; sleep 8; shot 64-paused 0; sleep 6; key Escape; shot 65-goes-on 0; key space; shot 65b-stopped 1; key Escape; at "Glass Harbor"; shot 66-bar 2
+key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; sleep 1; key Return; sleep 4; shot 60-alone 0; xdotool mousemove 640 400; sleep 0.5; click 1136 682; shot 60b-menu 1; key Escape
+click 1136 682; key Up Return; shot 61-start 2; key Tab Return; shot 62-link 2; sleep 4; shot 63-together 0; sleep 8; shot 64-paused 0; sleep 6; key Escape; shot 65-goes-on 0; key space; shot 65b-stopped 1; key Escape; at "Glass Harbor"; shot 66-bar 2
 key ctrl+comma; at "Settings"; sleep 1; for _ in $(seq 14); do key Down; done; shot 67-settings; key Return; at "Watch together"; shot 68-page 2; [ -n "$(find "$HOME_DIR" -name "nimbustv-party.json")" ] || fail "the party is gone"; key Tab Tab Return; sleep 1; click 714 411; sleep 1; shot 69-ended 2; [ -z "$(find "$HOME_DIR" -name "nimbustv-party.json")" ] || fail "the party goes on"
 # Sharing: a section and a film for a friend, and the friend's library here.
 key Escape; at "Settings"; sleep 1; key Down Return; at "Share your library"; sleep 1; key Return; at "New share"; sleep 1; shot 70-new-share 1
@@ -71,7 +80,11 @@ row 17 "Upload links"; shot 80-bot 0; key Return; sleep 1; xdotool type "1234567
 for _ in $(seq 8); do key Tab; done; key Return; shot 83-link 1; sleep 3; shot 84-arrived 0
 row 20 "Library health"; shot 85-health 0
 row 21 "Backup and restore"; shot 86-backup 0; key Return; sleep 2; shot 87-backed-up 0
-row 22 "About"; shot 88-about 0; key Return; sleep 3; shot 89-new-version 0; key Tab Return; at "Report a problem"; sleep 1; shot 90-report 0
+row 23 "About"; shot 88-about 0; key Return; sleep 3; shot 89-new-version 0; key Tab Return; at "Report a problem"; sleep 1; shot 90-report 0
+elif [ $PART = 8 ]; then
+# It offers what's in Telegram already, and copies what stays ticked.
+shot 91-looking 0; sleep 3; shot 92-found 0; xdotool mousemove 640 500; for _ in 1 2 3 4 5 6; do xdotool click 5; done; shot 93-ticked
+key Tab; key Return; shot 94-importing 0; sleep 6; shot 95-imported 0
 elif [ $PART = 4 ]; then
 # With only the keyboard: a download is sorted, a channel made and played, a profile changed, and the year looked at.
 key Down Return; at "Sort downloads"; sleep 2; shot 40-sort; key Down Down Left Return; shot 41-sorted 3

@@ -18,6 +18,7 @@ pub struct Ui {
     pub sign: Sign,
     pub who: gtk::Box,
     pub film: crate::film::Film,
+    pub outside: crate::outside::Outside,
     pub places: gtk::Stack,
     /// The watch party, under the pages; and what it says now.
     party: gtk::Box,
@@ -146,7 +147,7 @@ impl Ui {
         narrow.add_setter(&all, "reveal-bottom-bars", Some(&true.to_value()));
         window.add_breakpoint(narrow.clone());
 
-        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, places, party, going, party_was: RefCell::default(), pages: RefCell::default(), bar, links, wide, split, from, sources: RefCell::default(), kid: Cell::new(false), beside: Cell::new(false), narrow: Cell::new(false), me, set: settings.clone(), demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), made: Cell::new(0) });
+        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, outside: Default::default(), places, party, going, party_was: RefCell::default(), pages: RefCell::default(), bar, links, wide, split, from, sources: RefCell::default(), kid: Cell::new(false), beside: Cell::new(false), narrow: Cell::new(false), me, set: settings.clone(), demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), made: Cell::new(0) });
         for (b, to) in &ui.links {
             let (me, to) = (Rc::downgrade(&ui), to.clone());
             b.connect_clicked(move |_| if let Some(ui) = me.upgrade() { ui.section(to.clone()) });
@@ -187,6 +188,10 @@ impl Ui {
             if ui.at("film") { return ui.film_key(key) }
             if key == gtk::gdk::Key::Escape && ui.at("app") { ui.back(); return glib::Propagation::Stop }
             // Not while something is being typed: a field keeps its own keys, and an accelerator wouldn't leave it this one.
+            if key == gtk::gdk::Key::question && ui.at("app") && ui.window.visible_dialog().is_none() {
+                if ui.pages.borrow().last().is_none_or(|p| p.call.borrow()["call"] != "tvKeys") { ui.open(json!({ "call": "tvKeys" })) }
+                return glib::Propagation::Stop;
+            }
             if key == gtk::gdk::Key::slash && ui.at("app") && ui.window.visible_dialog().is_none() { let _ = WidgetExt::activate_action(&ui.window, "win.search", None); return glib::Propagation::Stop }
             // Ctrl and a number: the places, in the order they're in (each is there twice, for wide and narrow windows).
             if let Some(n) = key.to_unicode().and_then(|c| c.to_digit(10)).filter(|n| *n > 0 && state.contains(gtk::gdk::ModifierType::CONTROL_MASK) && ui.at("app")) {
@@ -388,7 +393,7 @@ impl Ui {
         if !self.at("app") { return }
         let Ok(a) = simple("tvParty").await else { return };
         if let Some(w) = a["say"].as_str() { self.say(w) }
-        if let Some(key) = a["open"]["key"].as_str() { if !self.at("film") { self.play_on(a["open"]["id"].as_str(), key, false, None, None, false) } }
+        if let Some(key) = a["open"]["key"].as_str() { if !self.at("film") && !self.film.is_small() { self.play_on(a["open"]["id"].as_str(), key, false, None, None, false) } }
         let b = &a["bar"];
         if *self.party_was.borrow() == *b { return }
         self.party_was.replace(b.clone());

@@ -22,9 +22,9 @@ use std::sync::Arc;
 const SHOWN: usize = 100;
 
 #[derive(Clone, Default)]
-struct Place { chat: String, title: String, nimbus: bool, words: String }
+pub struct Place { pub chat: String, pub title: String, pub nimbus: bool, pub words: String }
 #[derive(Clone)]
-struct Video { key: String, name: String, size: i64, folder: String, date: i64 }
+pub struct Video { pub key: String, pub name: String, pub size: i64, pub folder: String, pub date: i64 }
 #[derive(Default)]
 struct Open {
     place: Place,
@@ -73,7 +73,7 @@ pub struct Wish {
 fn gb(n: i64) -> String {
     if n >= 1_000_000_000 { format!("{:.1} GB", n as f64 / 1e9) } else { format!("{} MB", ((n as f64 / 1e6).round() as i64).max(1)) }
 }
-fn count(n: usize) -> String {
+pub fn count(n: usize) -> String {
     format!("{n} video{}", if n == 1 { "" } else { "s" })
 }
 fn is_video(f: &CloudFile) -> bool {
@@ -194,7 +194,7 @@ impl Tv {
         }
         let o = &s.open;
         let titles = self.all()?;
-        let have: HashSet<(i64, &str)> = titles.iter().flat_map(|t| &t.videos).flat_map(|v| v.copies()).flat_map(|c| [(c.file.size, c.file.name.as_str()), (c.file.size, c.file.parts.first().map_or("", |p| p.name.as_str()))]).collect();
+        let have = had_of(&titles);
         let had = |v: &Video| have.contains(&(v.size, v.name.as_str()));
         let q = o.q.to_lowercase();
         let fits: Vec<&Video> = o.videos.iter().filter(|v| q.is_empty() || format!("{}/{}", v.folder, v.name).to_lowercase().contains(&q)).collect();
@@ -248,30 +248,20 @@ impl Tv {
         if o.reading && !o.videos.is_empty() { p.wait("Reading older videos…") } else if !more.is_empty() { p.acts(vec![act("more", &more, set(json!({ "more": true })))]) }
         Ok(p.done())
     }
+    /// Those that aren't in the library yet, each once.
+    pub fn new_ones(&self, mut all: Vec<Video>) -> Vec<Video> {
+        let titles = if self.looks_empty() { Arc::default() } else { self.all().unwrap_or_default() };
+        let have = had_of(&titles);
+        let mut twice = HashSet::new();
+        all.retain(|v| !have.contains(&(v.size, v.name.as_str())) && twice.insert(v.key.clone()));
+        all
+    }
     /// Reads what's open, or the older ones too.
     fn read_place(self: &Arc<Self>, turn: u64, more: bool) {
         let me = self.clone();
         std::thread::spawn(move || {
             let (place, topic, next) = { let s = lock(&me.from); (s.open.place.clone(), s.open.topic, s.open.next) };
-            let got = client().and_then(|c| wait::<_, Fail>(async move {
-                if place.nimbus {
-                    let files: Vec<CloudFile> = c.chat_library(&place.chat).await?.into_iter().filter(|f| is_video(f) && f.trashed.is_none()).collect();
-                    let split = files.iter().filter(|f| f.part_count > 1 && !["vk", "vo"].iter().any(|k| meta_of(f).contains_key(*k))).count();
-                    let mut videos: Vec<Video> = files.iter().filter(|f| usable(f)).map(|f| video(f, true)).collect();
-                    videos.sort_by(|a, b| by_name(&a.folder, &b.folder).then_with(|| by_name(&a.name, &b.name)));
-                    return Ok((vec![], videos, split, [None, None]));
-                }
-                let topics = c.chat_topics(&place.chat).await?;
-                let (mut found, mut after) = (vec![], [None, None]);
-                // Videos, and files that are videos: many films are sent that way.
-                for (i, kind) in [Kind::Video, Kind::File].into_iter().enumerate() {
-                    if more && next[i].is_none() { continue }
-                    let (files, then) = c.chat_page(&place.chat, kind, topic, next[i].filter(|_| more)).await?;
-                    found.extend(files.iter().filter(|f| is_video(f)).map(|f| video(f, false)));
-                    after[i] = then;
-                }
-                Ok((topics, found, 0, after))
-            }));
+            let got = client().and_then(|c| wait::<_, Fail>(async move { videos_in(&c, &place, topic, more.then_some(next)).await }));
             let mut s = lock(&me.from);
             let o = &mut s.open;
             if o.turn != turn { return }
@@ -381,6 +371,32 @@ impl Tv {
         Ok(())
     }
 }
+/// What's in the library, by size and name.
+fn had_of(titles: &[crate::library::Title]) -> HashSet<(i64, &str)> {
+    titles.iter().flat_map(|t| &t.videos).flat_map(|v| v.copies()).flat_map(|c| [(c.file.size, c.file.name.as_str()), (c.file.size, c.file.parts.first().map_or("", |p| p.name.as_str()))]).collect()
+}
+type Read = (Vec<(i64, String)>, Vec<Video>, usize, [Option<i64>; 2]);
+/// The videos somewhere: a chat's topics, those that can be copied, how many are too large, and where older ones start. Of a chat one
+/// page at a time: the first, or the one that starts at `next`.
+pub async fn videos_in(c: &Client, place: &Place, topic: Option<i64>, next: Option<[Option<i64>; 2]>) -> Res<Read> {
+    if place.nimbus {
+        let files: Vec<CloudFile> = c.chat_library(&place.chat).await?.into_iter().filter(|f| is_video(f) && f.trashed.is_none()).collect();
+        let split = files.iter().filter(|f| f.part_count > 1 && !["vk", "vo"].iter().any(|k| meta_of(f).contains_key(*k))).count();
+        let mut videos: Vec<Video> = files.iter().filter(|f| usable(f)).map(|f| video(f, true)).collect();
+        videos.sort_by(|a, b| by_name(&a.folder, &b.folder).then_with(|| by_name(&a.name, &b.name)));
+        return Ok((vec![], videos, split, [None, None]));
+    }
+    let topics = c.chat_topics(&place.chat).await?;
+    let (mut found, mut after) = (vec![], [None, None]);
+    // Videos, and files that are videos: many films are sent that way.
+    for (i, kind) in [Kind::Video, Kind::File].into_iter().enumerate() {
+        if next.is_some_and(|n| n[i].is_none()) { continue }
+        let (files, then) = c.chat_page(&place.chat, kind, topic, next.and_then(|n| n[i])).await?;
+        found.extend(files.iter().filter(|f| is_video(f)).map(|f| video(f, false)));
+        after[i] = then;
+    }
+    Ok((topics, found, 0, after))
+}
 /// Looking for something in a long list: `none` empties it again.
 fn find(q: &str, none: Value, by: Value) -> Vec<Value> {
     // What's asked again is the page itself, or a call with the word in it.
@@ -403,7 +419,7 @@ fn job(p: &mut Plain, j: &Value) {
 fn dot(s: &str) -> String {
     format!("{}.", s.trim_end_matches('.'))
 }
-fn places(all: &Value) -> Vec<Place> {
+pub fn places(all: &Value) -> Vec<Place> {
     let mut seen = HashMap::new();
     let mut out: Vec<Place> = all.as_array().into_iter().flatten().filter_map(|c| {
         let text = |k: &str| c[k].as_str().unwrap_or_default().to_string();

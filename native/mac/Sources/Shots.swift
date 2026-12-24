@@ -323,6 +323,15 @@ enum Shots {
         model.visit("tvReport")
         await until("there's no report") { dots() }
         await shot("44z-report", after: 0.7)
+        model.visit("tvKeys")
+        await until("there are no shortcuts") { head("Player") }
+        await shot("44zb-keys", after: 0.7)
+        // An account with nothing in it yet: what's in Telegram already is offered.
+        _ = try? await Engine.ask("tvEmpty", ["on": true])
+        model.visit("tvHome")
+        await until("nothing is found for an empty library") { act("finds-go") != nil }
+        await shot("44za-empty", after: 0.7)
+        _ = try? await Engine.ask("tvEmpty", ["on": false])
         model.visit("tvTime")
         await until("there's no year") { (model.here?.answer?.list("months").count ?? 0) == 12 }
         await shot("45-year", after: 1.5)

@@ -71,14 +71,24 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => { var on = 1; _ = DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref on, 4); };
         SizeChanged += (_, _) => Frame();
         // The place in a film is on its way before the window is gone.
-        Closing += (_, _) => film.Leave();
+        Closing += (_, _) => film.Gone();
+        // Typed, whatever keys that takes on this keyboard; a box to type in keeps it for itself.
+        TextInput += (_, e) =>
+        {
+            if (e.Text == "?" && At("film") && film.Side == null && !film.Held) film.OpenSide(new() { ["call"] = "tvKeys", ["film"] = true });
+            else if (e.Text == "?" && At("app") && Here?.Kind != "tvKeys") Open(new() { ["call"] = "tvKeys" });
+            else if (e.Text == "/" && At("app")) Search();
+            else return;
+            e.Handled = true;
+        };
         MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.XButton1) { Back(); e.Handled = true; } };
         PreviewKeyDown += (_, e) => { if (At("film") && !e.IsRepeat | e.Key is Key.Left or Key.Right or Key.Up or Key.Down && film.Press(e.Key == Key.System ? e.SystemKey : e.Key)) e.Handled = true; };
         KeyDown += (_, e) =>
         {
             if (!At("app")) return;
             var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
-            if (e.Key is Key.Escape or Key.BrowserBack) Back();
+            if (e.Key is Key.Escape or Key.BrowserBack || e.Key == Key.System && e.SystemKey == Key.Left) Back();
+            else if (ctrl && e.Key == Key.OemComma) Section(new() { ["call"] = "tvSettings" });
             else if (ctrl && e.Key == Key.F || e.Key == Key.BrowserSearch) Search();
             // Ctrl and a number: the places, in the order they're in (each is there twice, for wide and narrow windows).
             else if (ctrl && e.Key is >= Key.D1 and <= Key.D6) Section(links[(e.Key - Key.D1) * 2].To);
@@ -146,7 +156,7 @@ public partial class MainWindow : Window
         JsonNode? a;
         try { a = await Engine.Ask("tvParty"); } catch (Problem) { return; }
         if (a.Str("say") is { Length: > 0 } say) Say(say);
-        if (a is JsonObject o && o["open"] is JsonObject to && !At("film")) film.Open(to.Str("id"), to.Str("key"), false);
+        if (a is JsonObject o && o["open"] is JsonObject to && !At("film") && !film.IsSmall) film.Open(to.Str("id"), to.Str("key"), false);
         var bar = a?["bar"];
         if (JsonNode.DeepEquals(bar, party)) return;
         party = bar.Copy();
@@ -359,6 +369,8 @@ public partial class MainWindow : Window
     }
     private async void Redraw()
     {
+        // Beside a film: that has news of its own, like subtitles that are found.
+        film.Side?.Fill();
         if (!At("app") && !At("who")) return;
         try
         {
@@ -393,13 +405,14 @@ public partial class MainWindow : Window
     }
     private async Task SignOut()
     {
+        film.Gone();
         Stage("loading");
         try { await Engine.Ask("signOut"); } catch (Problem) { }
         await SignedOut();
     }
     private async Task SignedOut()
     {
-        film.Leave();
+        film.Gone();
         Clear();
         Pictures.Forget();
         if (!demo) Keep.Clear();
@@ -519,6 +532,8 @@ public partial class MainWindow : Window
                 await Watch(id, digits);
             }).At(12, 0, 12, 16));
         }
+        // It would go on counting for whoever is next.
+        film.Gone();
         Stage("who");
         Dispatcher.InvokeAsync(() => (Faces.Children.Count > 0 ? Faces.Children[0] : null)?.Focus(), DispatcherPriority.Background);
     }
@@ -605,6 +620,8 @@ public partial class MainWindow : Window
     public void Play(string id, string key, bool start) => film.Open(id, key, start);
     public void Played()
     {
+        // Out of the small window, the pages are as they were left.
+        if (At("app")) { Redraw(); return; }
         Stage("app");
         if (Here is not { } p) return;
         Named(p);

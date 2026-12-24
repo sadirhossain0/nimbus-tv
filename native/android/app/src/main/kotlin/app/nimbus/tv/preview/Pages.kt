@@ -120,7 +120,7 @@ private fun LazyListScope.parts(m: Model, p: Page, a: JSONObject, plain: BringIn
         "tvHome" -> when (a.str("state")) {
             "loading" -> item { Box(Modifier.fillMaxWidth().height(420.dp), Alignment.Center) { CircularProgressIndicator() } }
             "failed" -> item { Failed(m, a.obj("trouble").str("text")) }
-            "empty" -> item { Column { Nothing("movies", "Your library is empty", "Movies and shows you add to Nimbus TV on any of your devices show up here."); if (!a.yes("kid")) Adds(m, "Add movies & shows") } }
+            "empty" -> { item { Column { Nothing("movies", "Your library is empty", "Movies and shows you add to Nimbus TV on any of your devices show up here."); if (!a.yes("kid")) Adds(m, "Add movies & shows") } }; plain(m, a) }
             else -> {
                 a.obj("hero")?.let { h -> item("hero") { Hero(m, h) } }
                 val pills = a.all("pills")
@@ -416,10 +416,15 @@ private fun Filters(m: Model, on: JSONObject, offered: JSONObject?, count: Int, 
 private fun SearchField(m: Model, p: Page, top: Dp) {
     val to = remember { FocusRequester() }
     val now = p.call.str("query")
+    val c = androidx.compose.ui.platform.LocalContext.current
+    val talks = remember { p.kind == "tvSearch" && canListen(c) }
     OutlinedTextField(
         now, { m.again("query" to it) }, Modifier.padding(LocalSizes.current.side, top, LocalSizes.current.side, 4.dp).fillMaxWidth().widthIn(max = 720.dp).typed("Search", now) { m.again("query" to it) }.focusRequester(to), singleLine = true,
         label = { Text(if (p.kind == "tvFind") "The movie's or show's name" else "Movies, shows, episodes, people, genres") }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
-        trailingIcon = if (now != "") ({ IconButton({ m.again("query" to "") }) { Icon(painterResource(R.drawable.ic_close), "Clear") } }) else null, shape = RoundedCornerShape(14.dp),
+        trailingIcon = if (now == "" && !talks) null else ({ Row {
+            if (now != "") IconButton({ m.again("query" to "") }) { Icon(painterResource(R.drawable.ic_close), "Clear") }
+            if (talks) IconButton({ m.listening++ }) { Icon(painterResource(R.drawable.ic_mic), "Search by voice") }
+        } }), shape = RoundedCornerShape(14.dp),
     )
     LaunchedEffect(Unit) { if (now == "") to.requestFocus() }
 }

@@ -809,7 +809,7 @@ fn parts(kind: &str, a: &Value) -> Vec<(String, Value)> {
             match a["state"].as_str() {
                 Some("loading") => return vec![("wait".into(), Value::Null)],
                 Some("failed") => return vec![("failed".into(), a["trouble"].clone())],
-                Some("empty") => return vec![("nothing".into(), json!({ "icon": "movies", "title": "Your library is empty", "text": "Movies and shows you add to Nimbus TV on any of your devices show up here.", "add": if a["kid"] == true { Value::Null } else { "Add movies & shows".into() } }))],
+                Some("empty") => return std::iter::once(("nothing".into(), json!({ "icon": "movies", "title": "Your library is empty", "text": "Movies and shows you add to Nimbus TV on any of your devices show up here.", "add": if a["kid"] == true { Value::Null } else { "Add movies & shows".into() } }))).chain(crate::plain::parts(a)).collect(),
                 _ => {}
             }
             if a["hero"].is_object() { out.push(("hero".into(), a["hero"].clone())) }

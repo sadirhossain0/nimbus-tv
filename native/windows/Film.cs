@@ -69,14 +69,21 @@ public sealed class FilmPage : Grid
     public Page? Side { get; private set; }
     public void SideNamed(string words) { if (sideName != null) sideName.Text = words; }
     public Deck? Deck { get; private set; }
-    public bool Held => hold.IsVisible;
+    public bool Held => hold.Visibility == Visibility.Visible;
+    /// <summary>In a small window of its own, while the app does something else.</summary>
+    private SmallFilm? small;
+    public bool IsSmall => small != null;
+    public SmallFilm? Little => small;
+    /// <summary>The next one comes in the small window, too.</summary>
+    private bool stays;
+    private readonly Outside outside;
     public string Said => said.Text;
     public string Trouble => sorry.IsVisible ? sorryWords.Text : "";
     public string About => $"{title.Text} {about.Text}";
 
     public FilmPage(MainWindow ui)
     {
-        (this.ui, screen) = (ui, new(ui));
+        (this.ui, screen, outside) = (ui, new(ui), new(ui, this));
         Button Act(string icon, string tip, Action act, double size = 44) { var b = Round(icon, tip, () => { Here(); Used(); act(); Draw(); }, bare: true, size: size); b.Focusable = false; return b; }
         static void Side(DockPanel p, UIElement x, Dock d) { DockPanel.SetDock(x, d); p.Children.Add(x); }
         var back = Act("back", "Back (Esc)", Close);
@@ -85,6 +92,7 @@ public sealed class FilmPage : Grid
         bar.Children.Add(Column(title, about).At(0, 14, 24));
         (play, next) = (Act("pause", "Pause (Space)", Toggle, 56), Act("next", "Next episode (N)", Next));
         (more, sound, subs, tracks, full) = (Act("settings", "Sleep timer and skipping", PickMore), Act("sound", "Mute (M)", Mute), Act("subs", "Subtitles", PickSubtitles), Act("tracks", "Sound", PickSound), Act("full", "Full screen (F)", Fill));
+        var little = Act("small", "Small window (I)", Small);
         fast = Act("info", "Speed", () => Deck.PickSpeed(fast!, speed, r => { Fast(r); _ = ui.Guarded(() => Engine.Ask("settings", new { set = new { speed = r } })); }));
         AutomationProperties.SetName(where, "Position");
         AutomationProperties.SetName(loud, "Volume");
@@ -101,7 +109,7 @@ public sealed class FilmPage : Grid
         first.Children.Add(where);
         tools.Children.Add(first);
         StackPanel Part(HorizontalAlignment side, params UIElement[] all) { var p = Row(all); p.HorizontalAlignment = side; return p; }
-        tools.Children.Add(new Grid { Margin = new(20, 0, 20, 14), Children = { Part(HorizontalAlignment.Left, sound, loud), Part(HorizontalAlignment.Center, Act("less", "Back 10 seconds (Left)", () => Skip(-10), 48), play.At(8, 0, 8), Act("more", "On 10 seconds (Right)", () => Skip(10), 48), next), Part(HorizontalAlignment.Right, party.At(0, 0, 12), moon, tracks, subs, fast, more, full) } });
+        tools.Children.Add(new Grid { Margin = new(20, 0, 20, 14), Children = { Part(HorizontalAlignment.Left, sound, loud), Part(HorizontalAlignment.Center, Act("less", "Back 10 seconds (Left)", () => Skip(-10), 48), play.At(8, 0, 8), Act("more", "On 10 seconds (Right)", () => Skip(10), 48), next), Part(HorizontalAlignment.Right, party.At(0, 0, 12), moon, tracks, subs, fast, more, little, full) } });
         (said.TextAlignment, said.VerticalAlignment, said.HorizontalAlignment, said.IsHitTestVisible) = (TextAlignment.Center, VerticalAlignment.Bottom, HorizontalAlignment.Center, false);
         said.Padding = new(12, 2, 12, 4);
         sorryWords.TextAlignment = TextAlignment.Center;
@@ -164,6 +172,7 @@ public sealed class FilmPage : Grid
     public async void Open(string id, string key, bool start, string? channel = null, double? at = null, bool itself = false)
     {
         Leave();
+        Busy = true;
         var mine = turn;
         (this.id, this.key) = (id, key);
         this.channel = channel;
@@ -176,9 +185,14 @@ public sealed class FilmPage : Grid
         (title.Text, about.Text, atWords.Text, leftWords.Text, picture.Source) = ("", "", "0:00", "", null);
         sorry.Visibility = soon.Visibility = next.Visibility = subs.Visibility = tracks.Visibility = Visibility.Collapsed;
         wait.Visibility = Visibility.Visible;
-        ui.Stage("film");
-        Used();
-        space.Focus();
+        if (!stays) Shrunk(false);
+        stays = false;
+        if (small == null)
+        {
+            ui.Stage("film");
+            Used();
+            space.Focus();
+        }
         JsonNode? n, s, made = null;
         try
         {
@@ -202,7 +216,9 @@ public sealed class FilmPage : Grid
         }
         if (mine != turn) return;
         now = n;
-        (title.Text, about.Text, ui.Title) = (n.Str("name"), n.Str("line"), n.Str("name"));
+        (title.Text, about.Text) = (n.Str("name"), n.Str("line"));
+        if (small != null) small.Title = title.Text; else ui.Title = title.Text;
+        outside.Watch(n!);
         next.Visibility = n!["next"] is JsonObject ? Visibility.Visible : Visibility.Collapsed;
         known = [.. n.All("subtitles").Select(x => (x.Str("key"), x.Str("language") is { Length: > 0 } l ? l : "Subtitles"))];
         foreach (var x in s.All("subtitles")) if (x.Is("fits") && !known.Any(k => k.Key == x.Str("key"))) known.Add((x.Str("key"), x.Str("name")));
@@ -278,6 +294,9 @@ public sealed class FilmPage : Grid
     public void Close()
     {
         Leave();
+        Shrunk(false);
+        Busy = false;
+        outside.Tell();
         screen.Set(false);
         ((TextBlock)full.Content).Text = Glyph("full");
         ui.Played();
@@ -295,13 +314,21 @@ public sealed class FilmPage : Grid
         }
         Close();
     }
-    private void Next() => Next(false);
+    public void Next() => Next(false);
+    /// <summary>Whether something plays, also between two of them; and whether another one comes after it.</summary>
+    public bool Busy { get; private set; }
+    public bool After => now?["next"] is JsonObject;
+    /// <summary>Pressed somewhere else than on the film: somebody's there all the same.</summary>
+    public void Pressed(Action act) { Here(); act(); Draw(); }
+    /// <summary>What the first button does on the screen that asks.</summary>
+    public void GoOn() { if (Held && hold.Child is Panel p && p.Children.OfType<WrapPanel>().FirstOrDefault()?.Children[0] is Button b) b.RaiseEvent(new(ButtonBase.ClickEvent)); }
     /// <summary>The next episode, or what's offered in its place.</summary>
     private void Next(bool itself)
     {
         var next = now?["next"] is JsonObject;
         if ((next ? now!["next"] : now?["like"]) is not JsonObject n) return;
         if (!itself) Quietly("tvDozed", new { back = false });
+        stays = small != null;
         Open(n.Str("id"), n.Str("play"), next, channel, null, itself);
     }
     private void NextByItself()
@@ -317,7 +344,7 @@ public sealed class FilmPage : Grid
     /// this moment, in the corner.</summary>
     private void Moment(Deck d, double since, bool waiting)
     {
-        if (now == null || !d.Ready || d.Long <= 0 || Held || sorry.IsVisible) return;
+        if (now == null || !d.Ready || d.Long <= 0 || Held || sorry.Visibility == Visibility.Visible) return;
         if (sleep <= DateTime.UtcNow) { sleep = null; Hold(false); return; }
         skips ??= Quietly("tvSkips", new { id = now["id"], key, of = d.Long }) ?? new JsonObject();
         bool Is(string k) => skips[k] is JsonObject w && d.At >= w.Num("from") && d.At < w.Num("to") - 1;
@@ -397,6 +424,7 @@ public sealed class FilmPage : Grid
     private void Held_(JsonNode? still, bool end)
     {
         if (now == null) return;
+        if (small != null) Small();
         if (Deck is { } d) { d.Play(false); Place(d.At, d.Long, true); }
         now["dozed"] = still?["dozed"]?.DeepClone();
         var (ask, next, dozed) = (still.Is("ask"), now["next"] is JsonObject, still?["dozed"] is JsonObject);
@@ -495,6 +523,7 @@ public sealed class FilmPage : Grid
     }
     private void Sorry(string why)
     {
+        if (small != null) Small();
         (sorryWords.Text, wait.Visibility, sorry.Visibility) = (why, Visibility.Collapsed, Visibility.Visible);
         Bars(true);
     }
@@ -519,6 +548,7 @@ public sealed class FilmPage : Grid
         var late = look.Num("late") ?? 0;
         said.Text = string.Join("\n", lines.Where(l => l.From + late <= d.At && d.At < l.To + late).Select(l => l.Text));
         said.Visibility = said.Text == "" ? Visibility.Collapsed : Visibility.Visible;
+        small?.Draw(d, picture.Source, said.Text);
         said.FontSize = Math.Clamp(ActualHeight * (look.Num("part") ?? 0.042), look.Num("least") ?? 18, look.Num("most") ?? 46);
         said.Margin = new(40, 0, 40, tools.IsVisible ? 150 : 48);
         moon.Text = sleepEnd ? "☾ At the end" : sleep is { } t ? $"☾ {Math.Ceiling(Math.Max(0, (t - DateTime.UtcNow).TotalMinutes))} min" : "";
@@ -560,14 +590,14 @@ public sealed class FilmPage : Grid
     {
         if (now == null || DateTime.UtcNow - stepped < TimeSpan.FromMilliseconds(380)) return;
         stepped = DateTime.UtcNow;
-        var ready = d.Ready && d.Long > 0 && !Held && !sorry.IsVisible;
+        var ready = d.Ready && d.Long > 0 && !Held && sorry.Visibility != Visibility.Visible;
         var a = Quietly("tvPartyHere", new { id = now["id"], key, at = d.At, playing = d.On, loading = waiting, ready });
         var words = a.Str("words");
         party.Visibility = words != "" ? Visibility.Visible : Visibility.Collapsed;
         if (words != "" && words != AutomationProperties.GetName(party)) { party.Content = Text(words, 13, FontWeights.SemiBold, Brushes.Black); AutomationProperties.SetName(party, words); }
         if (a.Str("say") is { Length: > 0 } say) ui.Say(say);
         Steps(d, a);
-        if (a is JsonObject o && o["open"] is JsonObject to) Open(to.Str("id"), to.Str("key"), false);
+        if (a is JsonObject o && o["open"] is JsonObject to) { stays = small != null; Open(to.Str("id"), to.Str("key"), false); }
     }
     private static void Steps(Deck d, JsonNode? a)
     {
@@ -579,6 +609,51 @@ public sealed class FilmPage : Grid
     {
         if (Deck is not { } d || now == null || Party == "") return;
         Steps(d, Quietly("tvPartyDid", new { id = now["id"], key, at = Math.Clamp(at, 0, Math.Max(0, d.Long)), playing = d.On, ready = d.Ready, played }));
+    }
+    /// <summary>The place is kept, and it's gone wherever it was: signed out, somebody else watches, or the app closes.</summary>
+    public void Gone()
+    {
+        Leave();
+        Shrunk(false);
+        screen.Set(false);
+        Busy = false;
+        outside.Tell();
+    }
+    /// <summary>Out into a small window over all the others, or back.</summary>
+    public void Small()
+    {
+        if (now == null) return;
+        var on = small == null;
+        if (on)
+        {
+            CloseSide();
+            screen.Set(false);
+            ((TextBlock)full.Content).Text = Glyph("full");
+        }
+        Shrunk(on);
+        if (on) { ui.Played(); Draw(); return; }
+        (ui.Title, var state) = (title.Text, ui.WindowState);
+        ui.Stage("film");
+        if (state == WindowState.Minimized) ui.WindowState = WindowState.Normal;
+        ui.Activate();
+        Used();
+        space.Focus();
+        Draw();
+    }
+    private void Shrunk(bool on)
+    {
+        if (on == (small != null)) return;
+        if (on)
+        {
+            small = new(this) { Title = title.Text };
+            if (Deck?.Picture is { Width: > 0, Height: > 0 } p) small.Height = Math.Clamp(small.Width * p.Height / p.Width, 180, 420);
+            small.Top = SystemParameters.WorkArea.Bottom - small.Height - 16;
+            small.Show();
+            return;
+        }
+        var gone = small;
+        small = null;
+        gone?.Close();
     }
     private void Mute() => loud.Value = loud.Value > 0 ? 0 : 1;
     private void Fill() { screen.Set(!screen.On); ((TextBlock)full.Content).Text = Glyph(screen.On ? "unfull" : "full"); }
@@ -724,14 +799,18 @@ public sealed class FilmPage : Grid
         Used();
         switch (k)
         {
-            case Key.Space or Key.K or Key.MediaPlayPause: Toggle(); break;
+            case Key.Space or Key.K: Toggle(); break;
+            // Windows hands these to what's playing by itself, where it can.
+            case Key.MediaPlayPause when !outside.Works: Toggle(); break;
             case Key.Left or Key.J: Skip(-10); break;
             case Key.Right or Key.L: Skip(10); break;
-            case Key.N or Key.MediaNextTrack: Next(); break;
+            case Key.N: Next(); break;
+            case Key.MediaNextTrack when !outside.Works: Next(); break;
             case Key.Up: loud.Value += 0.05; break;
             case Key.Down: loud.Value -= 0.05; break;
             case Key.M: Mute(); break;
-            case Key.F or Key.F11: Fill(); break;
+            case Key.I: Small(); break;
+            case Key.F or Key.F11: if (small != null) Small(); Fill(); break;
             case Key.Escape when screen.On: Fill(); break;
             case Key.Escape or Key.Back or Key.BrowserBack: Close(); return true;
             default: return false;

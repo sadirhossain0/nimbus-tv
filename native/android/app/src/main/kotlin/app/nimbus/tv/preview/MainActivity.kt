@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
         SystemBarStyle.dark(android.graphics.Color.TRANSPARENT).let { enableEdgeToEdge(it, it) }
         // Only test builds of the engine have the demo library; others answer with an error.
         model.start(intent.getBooleanExtra("demo", false))
+        if (state == null) opened(intent)
         setContent {
             Look {
                 when (model.stage) {
@@ -66,19 +67,41 @@ class MainActivity : ComponentActivity() {
                     Stage.App -> if (model.film.on) FilmView(model.film, tiny) else Shell(model)
                 }
                 Asked(model)
+                Listens(model)
             }
         }
     }
-    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); if (i.getBooleanExtra("try", false)) model.tryAdding() }
+    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); if (i.getBooleanExtra("try", false)) model.tryAdding(); opened(i) }
+    private fun opened(i: android.content.Intent) {
+        i.getStringExtra("film")?.let(model::tryFilm)
+        if (i.hasExtra("empty")) model.tryEmpty(i.getBooleanExtra("empty", false))
+        model.asked = i.getStringExtra("open")?.takeIf { it.startsWith("play:") }
+            ?: if (i.action == android.content.Intent.ACTION_SEARCH || i.action == "com.google.android.gms.actions.SEARCH_ACTION") "search:" + (i.getStringExtra(android.app.SearchManager.QUERY) ?: "") else return
+        model.redraw()
+    }
+    /** The remote's search key: the search, listening at once. */
+    override fun onSearchRequested(e: android.view.SearchEvent?) = searchKey()
+    override fun onSearchRequested() = searchKey()
+    private fun searchKey(): Boolean {
+        if (model.stage != Stage.App) return true
+        if (model.here?.kind != "tvSearch" || model.film.on) model.search("")
+        model.listening++
+        return true
+    }
     /** Going home during a film leaves it in a corner. On a TV it stops, as people expect there. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        if (model.film.deck?.on == true) shrink()
+    }
+    /** Whether a film can go into a corner here. */
+    val shrinks get() = !model.tv && model.film.casting == null && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    fun shrink() {
         val d = model.film.deck ?: return
-        if (d.on && !model.tv && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational((d.shape.coerceIn(.45f, 2.3f) * 1000).toInt(), 1000)).build()) }
+        if (shrinks) runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational((d.shape.coerceIn(.45f, 2.3f) * 1000).toInt(), 1000)).build()) }
     }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); tiny = on }
     /** Out of sight: it stops, and the other devices may know how far it is. */
-    override fun onStop() { super.onStop(); model.film.pause(); phones?.cancel() }
+    override fun onStop() { super.onStop(); if (model.film.casting == null) model.film.pause(); phones?.cancel() }
     private var phones: kotlinx.coroutines.Job? = null
     override fun onStart() { super.onStart(); phones = model.listenToPhones() }
 }
@@ -193,11 +216,11 @@ private fun Shell(m: Model) {
         Box(Modifier.weight(1f)) {
             kept.SaveableStateProvider(p.id) { key(p.id) { PageView(m, p) { scrolled = it } } }
             val under = (p.kind == "tvHome" && p.answer.obj("hero") != null || p.kind == "tvTitle") && !scrolled
-            Row(Modifier.fillMaxWidth().background(if (under) Brush.verticalGradient(listOf(Night.copy(alpha = .8f), Color.Transparent)) else Brush.verticalGradient(listOf(Night, Night.copy(alpha = .97f)))).statusBarsPadding().height(if (s.narrow) 56.dp else 60.dp).padding(horizontal = if (s.narrow) 8.dp else s.side - 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Row(Modifier.entersAt(chosen.takeIf { !s.narrow && !side && places.any { on(it.third) } }).fillMaxWidth().background(if (under) Brush.verticalGradient(listOf(Night.copy(alpha = .8f), Color.Transparent)) else Brush.verticalGradient(listOf(Night, Night.copy(alpha = .97f)))).statusBarsPadding().height(if (s.narrow) 56.dp else 60.dp).padding(horizontal = if (s.narrow) 8.dp else s.side - 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalPage provides null) {
                     if (m.pages.size > 1 && !m.tv) Round("back", "back", "Back", bare = true) { m.back() } else if (!side) Image(painterResource(R.mipmap.ic_launcher_fg), null, Modifier.size(40.dp))
                     if (s.narrow) { if (m.pages.size == 1) Words("Nimbus TV", 17.sp, FontWeight.ExtraBold) }
-                    else if (!side) Row(Modifier.entersAt(chosen.takeIf { places.any { on(it.third) } }), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { places.forEach { (_, name, to) ->
+                    else if (!side) Row(Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { places.forEach { (_, name, to) ->
                         Column((if (on(to)) Modifier.focusRequester(chosen) else Modifier).press("place $name", RoundedCornerShape(10.dp)) { m.section(to) }.padding(12.dp, 6.dp).width(IntrinsicSize.Max), horizontalAlignment = Alignment.CenterHorizontally) {
                             Words(name, 15.sp, FontWeight.SemiBold, if (on(to)) Color.White else Dim)
                             Box(Modifier.padding(top = 3.dp).height(3.dp).fillMaxWidth().then(if (on(to)) Modifier.background(Warm, RoundedCornerShape(2.dp)) else Modifier))
@@ -235,9 +258,9 @@ private fun Shell(m: Model) {
     }
     }
 }
-/** With a remote, going up to these lands on the one that's open, whatever is right above. */
+/** With a remote, going up to these lands on the one that's open, whatever is right above; and further up stays there. */
 @OptIn(ExperimentalComposeUiApi::class)
-private fun Modifier.entersAt(chosen: FocusRequester?) = focusProperties { enter = { if (it == FocusDirection.Up && chosen != null) chosen else FocusRequester.Default } }.focusGroup()
+private fun Modifier.entersAt(chosen: FocusRequester?) = focusProperties { enter = { if (it == FocusDirection.Up && chosen != null) chosen else FocusRequester.Default }; exit = { if (it == FocusDirection.Up) FocusRequester.Cancel else FocusRequester.Default } }.focusGroup()
 /** The places beside the pages, for the look that has them there. */
 @Composable
 private fun Aside(m: Model, p: Page, on: (JSONObject) -> Boolean) = Column(Modifier.width(230.dp).fillMaxHeight().background(Color(0xFF131219)).verticalScroll(rememberScrollState()).statusBarsPadding().padding(vertical = 12.dp)) {

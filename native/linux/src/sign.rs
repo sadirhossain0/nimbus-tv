@@ -193,6 +193,8 @@ impl Ui {
         }
         all.append(&faces);
         self.who.append(&all);
+        // It would go on counting for whoever is next.
+        self.leave_film();
         self.stages.set_visible_child_name("who");
         if let Some(b) = faces.first_child() { b.grab_focus(); }
     }

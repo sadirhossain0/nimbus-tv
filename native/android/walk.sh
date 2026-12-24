@@ -46,6 +46,14 @@ type() { adb shell input text "$1"; }
 
 adb install -r "$1" >/dev/null
 adb logcat -c || true
+said() { for _ in $(seq 30); do adb logcat -d -s nimbus | grep "$1" >/dev/null && return; sleep 1; done; fail "it never said \"$1\""; }
+start() { adb shell am start -n "$ID/.MainActivity" "$@" >/dev/null; sleep 1; }
+# A film Android can't show by itself: the app's own player does.
+odd() {
+  adb exec-in run-as "$ID" sh -c 'cat > odd.mkv' < "$(dirname "$0")/odd.mkv"
+  start --es film "file:///data/data/$ID/odd.mkv"; start --es open "play:series:s:northbound"; said "The app's own player: here"
+  start --es film ""; sleep 6; shot "$1" 0; [ -z "$(where "This device can")" ] || fail "its own player can't, either"
+}
 adb shell am start -W -n "$ID/.MainActivity" --ez demo true
 if [ -n "$TV" ]; then
   # Straight to the code to scan; from there it's typed, as the demo has nobody to scan it.
@@ -76,6 +84,9 @@ if [ -n "$TV" ]; then
   for _ in $(seq 6); do [ -z "$(where "Glass Harbor" focused)" ] || break; send '{"t":"key","k":"ArrowDown"}'; done; on "Glass Harbor"
   send '{"t":"key","k":"Enter"}'; see "Add to My List"; shot 17d-steered; send '{"t":"key","k":"Escape"}'; see "Movies & shows"; send '{"t":"home"}'; see "Continue watching"
   see "Continue watching"; shot 18-sidebar-home 2
+  # On the TV's own home screen, and what's chosen there; a film the TV can't show by itself; the remote's search key.
+  said "Play next has [1-9]"; odd 19-odd; key BACK; see "Continue watching"
+  key SEARCH; sleep 2; key BACK; see "Movies, shows, episodes"; shot 20-search-key
 else
   see "Sign in to Nimbus TV"; shot 1-sign-in
   tap "Use a QR code"; see "QR code"; shot 1b-qr; tap "Use a phone number"
@@ -99,7 +110,7 @@ else
   key BACK; see "TV Series"; down "Northbound"; tap "Play|"; tap "On 10 seconds"; tap "On 10 seconds"; see "Skip intro"; shot 26-skip-intro; tap "Skip intro"; sleep 1; adb shell input tap 300 150
   menu "Subtitles" "Find subtitles online"; tap "Find subtitles online"; see "Made for this file"; shot 26a-subtitles; adb shell input swipe 480 280 480 120 400; sleep 1; tap "Use"; see "Found online"
   menu "Sound" "Clear voices"; shot 26b-night; tap "Night mode: loud scenes quieter"; sleep 1
-  menu "Sleep timer" "End of episode"; shot 27-sleep; tap "End of episode"; see "At the end"; key BACK; see "Up next"
+  menu "Sleep timer" "End of episode"; shot 27-sleep; tap "End of episode"; see "At the end"; key BACK; see "Creator: Oskar Lind"
   # Watching together: a made-up friend comes in, pauses and plays, and the film follows.
   tap "Movies|"; see "Newest first"; down "Glass Harbor"; see "Download"; P=$(where "Resume"); [ -n "$P" ] || P=$(where "Play|"); adb shell input tap $P; see "Position"; menu "Watch together" "Start a watch party"; shot 28-party; tap "Start a watch party"; see "Copy link"; shot 28b-link 1
   see "You and Sam"; sleep 7; shot 28c-paused 0; sleep 7; tap "Close"; shot 28d-goes-on 0; key BACK; see "Watch party: Glass Harbor"; shot 28e-bar; tap "End the party"; tap "End|"; sleep 2; shot 28f-ended; key BACK
@@ -129,7 +140,13 @@ else
   down "Channels|"; tap "New channel"; tap "Fern & Frost"; tap "Moon Courier"; shot 19-new-channel; tap "Save|"; see "Fern & Frost & Moon Courier"; shot 20-channels; tap "Play|"; see "Back 10 seconds"; shot 21-on-air 3; sleep 6; key BACK; see "New channel"; key BACK
   down "Your year|"; see "Month by month"; shot 22-year 2; key BACK
   down "Profiles|"; see "Add a profile"; shot 23-profiles; tap "Edit|"; see "PIN lock"; shot 24-profile; tap "Save|"; see "Add a profile"
-  key BACK; tap "How Home looks"; tap "Category pills"; see "Appearance"; key BACK; tap "Home|"; see "Unwatched"; shot 25-pills
+  # A film this phone can't show by itself, its other language, and a TV to play it on.
+  key BACK; odd 24b-odd; menu "Sound" "French"; shot 24c-odd-sound 0; tap "French"; sleep 1
+  menu "Play on a TV" "Looking for Chrome"; shot 24d-on-a-tv 0; tap "Close|"; tap "Small window"; sleep 2; shot 24d-small; start; see "Position"; key BACK; see "Appearance"
+  # A search from another app, and an account with nothing in Nimbus TV yet.
+  start -a android.intent.action.SEARCH --es query "glass harbor"; see "Movies & shows"; shot 24e-asked; key BACK; see "Appearance"
+  start --ez empty true; tap "Home|"; see "We found"; shot 24f-empty; start --ez empty false; tap "Settings|"; see "Appearance"
+  tap "How Home looks"; tap "Category pills"; see "Appearance"; key BACK; tap "Home|"; see "Unwatched"; shot 25-pills
   tap "Profile, "; tap "Switch profile"; see "Who's watching?"; shot 30-switch
 fi
 [ -z "$(adb logcat -d -b crash)" ] || fail "it crashed"
