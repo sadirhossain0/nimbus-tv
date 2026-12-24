@@ -470,7 +470,7 @@ impl Ui {
             let d = gtk::DropDown::from_strings(&sorts.map(|s| s.1));
             d.set_selected(sorts.iter().position(|s| call["sort"] == s.0).unwrap_or(0) as u32);
             d.set_valign(gtk::Align::Center);
-            d.set_tooltip_text(Some("Order"));
+            d.update_property(&[gtk::accessible::Property::Label("Order")]);
             let me = Rc::downgrade(self);
             d.connect_selected_notify(move |d| if let Some(ui) = me.upgrade() { let s = sorts[d.selected() as usize % 3].0; ui.again(|c| c["sort"] = s.into()) });
             top.append(&d);

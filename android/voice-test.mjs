@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 
 const [apk] = process.argv.slice(2);
 const PKG = "app.nimbus.tv";
-const adb = (...a) => execFileSync("adb", a, { encoding: "utf8" }).trim();
+const adb = (...a) => execFileSync("adb", a, { encoding: "utf8", maxBuffer: 64e6 }).trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 let passed = 0;
@@ -121,10 +121,11 @@ await sleep(1000);
 check(resumed().includes(PKG), `search key: still in the app (${resumed().trim()})`);
 
 // 2. A search from another app, while the app runs.
+// An emulator can stand still for half a minute, and one question without an answer takes 10 seconds: so there's time for several.
 adb("shell", "am", "start", "-n", `${PKG}/app.nimbus.cloud.SearchEntry`, "-a", "android.intent.action.SEARCH", "--es", "query", "subtitles");
-check((await until(`document.querySelector("[data-testid=tv-search]")?.value === "subtitles"`, 10000)) === true, "ACTION_SEARCH: Search opens with the text");
+check((await until(`document.querySelector("[data-testid=tv-search]")?.value === "subtitles"`, 40000)) === true, "ACTION_SEARCH: Search opens with the text");
 adb("shell", "am", "start", "-n", `${PKG}/app.nimbus.cloud.SearchEntry`, "-a", "com.google.android.gms.actions.SEARCH_ACTION", "--es", "query", "profiles");
-check((await until(`document.querySelector("[data-testid=tv-search]")?.value === "profiles"`, 10000)) === true, "Assistant's SEARCH_ACTION: Search opens with the text");
+check((await until(`document.querySelector("[data-testid=tv-search]")?.value === "profiles"`, 40000)) === true, "Assistant's SEARCH_ACTION: Search opens with the text");
 
 // 3. The same with the app closed.
 adb("shell", "am", "force-stop", PKG);

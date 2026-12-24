@@ -550,7 +550,7 @@ public sealed class FilmPage : Grid
         said.Visibility = said.Text == "" ? Visibility.Collapsed : Visibility.Visible;
         small?.Draw(d, picture.Source, said.Text);
         said.FontSize = Math.Clamp(ActualHeight * (look.Num("part") ?? 0.042), look.Num("least") ?? 18, look.Num("most") ?? 46);
-        said.Margin = new(40, 0, 40, tools.IsVisible ? 150 : 48);
+        said.Margin = new(40, 0, Side == null ? 40 : 40 + side.Width, tools.IsVisible ? 150 : 48);
         moon.Text = sleepEnd ? "☾ At the end" : sleep is { } t ? $"☾ {Math.Ceiling(Math.Max(0, (t - DateTime.UtcNow).TotalMinutes))} min" : "";
         if (d.On && !waiting && DateTime.UtcNow - used > TimeSpan.FromSeconds(3) && Mouse.Captured == null && Side == null) Bars(false);
         InStep(d, waiting);

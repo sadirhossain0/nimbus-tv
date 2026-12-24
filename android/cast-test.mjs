@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 
 const [apk] = process.argv.slice(2);
 const PKG = "app.nimbus.tv";
-const adb = (...a) => execFileSync("adb", a, { encoding: "utf8" }).trim();
+const adb = (...a) => execFileSync("adb", a, { encoding: "utf8", maxBuffer: 64e6 }).trim();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 let passed = 0;
