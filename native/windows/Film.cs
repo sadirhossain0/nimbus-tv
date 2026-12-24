@@ -552,7 +552,9 @@ public sealed class FilmPage : Grid
         said.FontSize = Math.Clamp(ActualHeight * (look.Num("part") ?? 0.042), look.Num("least") ?? 18, look.Num("most") ?? 46);
         said.Margin = new(40, 0, Side == null ? 40 : 40 + side.Width, tools.IsVisible ? 150 : 48);
         moon.Text = sleepEnd ? "☾ At the end" : sleep is { } t ? $"☾ {Math.Ceiling(Math.Max(0, (t - DateTime.UtcNow).TotalMinutes))} min" : "";
-        if (d.On && !waiting && DateTime.UtcNow - used > TimeSpan.FromSeconds(3) && Mouse.Captured == null && Side == null) Bars(false);
+        // Closing a menu isn't leaving: the buttons stay a moment longer.
+        if (Mouse.Captured != null || Side != null) used = DateTime.UtcNow;
+        if (d.On && !waiting && DateTime.UtcNow - used > TimeSpan.FromSeconds(3)) Bars(false);
         InStep(d, waiting);
         if (Deck == d) Moment(d, since, waiting);
     }
