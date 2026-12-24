@@ -81,3 +81,56 @@ jobs:
           ls -l out
       - uses: actions/upload-artifact@v4
         with: { name: Nimbus-TV-Preview-Windows, path: native/windows/out }
+
+  android:
+    # The same app on a phone and on Android TV.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: phone, target: google_apis, api: 34, arch: x86_64 }
+          - { on: tv, target: android-tv, api: 33, arch: x86 }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17, cache: gradle }
+      - name: Build it with the demo library
+        working-directory: native/android
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          ./engine.sh --features demo -- ${{ matrix.arch }}
+          gradle -q --no-daemon :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk demo.apk
+          rm -rf app/src/main/jniLibs
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run it on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: native/android/walk.sh native/android/demo.apk shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "screens-android-${{ matrix.on }}", path: shots/*.png }
+      - name: Test version
+        if: matrix.on == 'phone'
+        working-directory: native/android
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          ./engine.sh -- arm64-v8a armeabi-v7a
+          gradle -q --no-daemon :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../../Nimbus-TV-Preview.apk
+          unzip -l ../../Nimbus-TV-Preview.apk | grep nimbus_tv_core
+      - uses: actions/upload-artifact@v4
+        if: matrix.on == 'phone'
+        with: { name: Nimbus-TV-Preview-Android, path: Nimbus-TV-Preview.apk }

@@ -1,0 +1,257 @@
+package app.nimbus.tv.preview
+
+import android.app.Application
+import android.content.res.Configuration
+import android.os.Build
+import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.nimbus.tv.core.Engine
+import java.io.File
+import kotlinx.coroutines.*
+import org.json.JSONArray
+import org.json.JSONObject
+
+fun JSONObject?.str(k: String): String = if (this == null || isNull(k)) "" else opt(k) as? String ?: ""
+fun JSONObject?.yes(k: String): Boolean = this?.opt(k) == true
+fun JSONObject?.num(k: String): Double? = (this?.opt(k) as? Number)?.toDouble()
+fun JSONObject?.obj(k: String): JSONObject? = this?.optJSONObject(k)
+fun JSONArray?.any(): List<Any> = if (this == null) emptyList() else (0 until length()).map { get(it) }
+fun JSONObject?.all(k: String): List<JSONObject> = this?.optJSONArray(k).any().filterIsInstance<JSONObject>()
+fun JSONObject?.words(k: String): List<String> = this?.optJSONArray(k).any().filterIsInstance<String>()
+fun want(call: String, vararg fields: Pair<String, Any?>) = JSONObject().put("call", call).apply { fields.forEach { (k, v) -> put(k, v) } }
+fun JSONObject.pairs() = keys().asSequence().filter { it != "call" }.map { it to get(it) }.toList().toTypedArray()
+
+enum class Stage { Loading, SignIn, Who, App }
+enum class Step { Phone, Qr, Code, Password }
+class Trouble(val text: String, val details: String)
+class Sure(val title: String, val about: String, val yes: String, val act: () -> Unit)
+
+/** One page: what the engine is asked for it, and what it answered. */
+class Page(call: JSONObject) {
+    var call by mutableStateOf(call)
+    var answer by mutableStateOf<JSONObject?>(null)
+    var trouble by mutableStateOf<String?>(null)
+    val kind: String get() = call.str("call")
+    /** Its place among the pages, for what the system remembers about it (how far it's scrolled). */
+    val id = ++made
+    /** What the keyboard or remote was at last, and whether it should go back there. */
+    var at = if (kind == "tvHome" || kind == "tvTitle") "play" else "card 0"
+    var wants by mutableStateOf(true)
+    internal var turn = 0
+    internal var words = ""
+    private companion object { var made = 0 }
+}
+
+class Model(private val app: Application) : AndroidViewModel(app) {
+    private val keep = Keep(app)
+    private var demo = false
+    private var started = false
+    val tv = app.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_TELEVISION
+    var stage by mutableStateOf(Stage.Loading); private set
+    var step by mutableStateOf(Step.Phone); private set
+    var hint by mutableStateOf<String?>(null); private set
+    var dots by mutableStateOf<List<String>>(emptyList()); private set
+    var busy by mutableStateOf(false); private set
+    var trouble by mutableStateOf<Trouble?>(null)
+    var sure by mutableStateOf<Sure?>(null)
+    var said by mutableStateOf<String?>(null)
+    /** Something not in the library: only what it's about. */
+    var about by mutableStateOf<JSONObject?>(null)
+    var people by mutableStateOf<JSONObject?>(null); private set
+    val me: JSONObject? get() = people.all("list").firstOrNull { it.str("id") == people.str("active") }
+    val pages = mutableStateListOf<Page>()
+    val here get() = pages.lastOrNull()
+    val film = Film(app, this)
+
+    fun later(work: suspend CoroutineScope.() -> Unit) = viewModelScope.launch(block = work)
+    override fun onCleared() = film.leave()
+
+    // ---- start and problems --------------------------------------------------------------------
+
+    fun start(demo: Boolean) {
+        if (started) return
+        started = true
+        this.demo = demo
+        runCatching { Engine.now("settings", "at" to File(app.filesDir, "settings.json").path) }
+        later {
+            val saved = if (demo) null else withContext(Dispatchers.IO) { keep.signIn }
+            // An unreadable saved sign-in shouldn't stop a new one.
+            if (!begin(saved) && saved != null) begin(null)
+            if (stage == Stage.Loading) signIn()
+        }
+        viewModelScope.launch(Dispatchers.IO) { listen() }
+        later { while (true) { delay(5 * 60_000); if (stage == Stage.App) refresh() } }
+    }
+    private suspend fun begin(saved: String?): Boolean = guarded {
+        val a = Engine.ask("start", "app" to "tv", "device" to "Nimbus TV on ${Build.MODEL}", "saved" to saved, "cache" to app.cacheDir.path, "demo" to demo) as JSONObject
+        if (a.yes("signedIn")) enter() else signIn()
+    }
+    private fun save(saved: String) { if (!demo && saved != "") keep.signIn = saved }
+
+    /** Shows what went wrong instead of throwing. */
+    suspend fun guarded(work: suspend () -> Unit): Boolean = try {
+        work()
+        true
+    } catch (e: Engine.Problem) {
+        if (e.signedOut) signedOut()
+        if (e.code != "CANCELLED") trouble = Trouble(e.message!!, "Nimbus TV Preview (Android ${Build.VERSION.RELEASE}): ${e.code}")
+        false
+    }
+    private fun enter() {
+        stage = Stage.App
+        section(want("tvHome"))
+        refresh()
+    }
+    private var refreshing = false
+    /** Reads what's new in Telegram. */
+    fun refresh() {
+        if (refreshing) return
+        refreshing = true
+        later {
+            try {
+                save((Engine.ask("ready") as? JSONObject).str("saved"))
+                Engine.ask("refresh")
+            } catch (e: Engine.Problem) {
+                if (e.signedOut) guarded { throw e }
+                // Home says what's wrong while there's nothing to show.
+                else if (e.code != "CANCELLED" && here?.answer.all("rows").isNotEmpty()) said = e.message
+            }
+            refreshing = false
+            redraw()
+        }
+    }
+    /** Draws again whenever the engine knows something new. */
+    private suspend fun listen() {
+        var seen = 0L
+        while (currentCoroutineContext().isActive) {
+            try {
+                val now = (Engine.now("tvWait", "seen" to seen) as Number).toLong()
+                if (now == seen) { yield(); continue }
+                seen = now
+            } catch (e: Engine.Problem) { seen = 0; delay(1000) } // Signed out: it starts again with the next account.
+            withContext(Dispatchers.Main) { redraw() }
+            delay(250)
+        }
+    }
+    fun redraw() {
+        if (stage != Stage.App && stage != Stage.Who) return
+        later {
+            val p = runCatching { Engine.ask("tvProfiles") as JSONObject }.getOrNull()
+            if (p != null && (stage == Stage.App || stage == Stage.Who)) {
+                if (p.toString() != people.toString()) people = p
+                stage = if (p.yes("ask")) Stage.Who else Stage.App
+            }
+            here?.let(::fill)
+        }
+    }
+    fun signOut() {
+        stage = Stage.Loading
+        later { runCatching { Engine.ask("signOut") }; signedOut() }
+    }
+    private suspend fun signedOut() {
+        film.leave()
+        pages.clear()
+        people = null
+        Pictures.forget()
+        if (!demo) keep.signIn = null
+        begin(null)
+    }
+
+    // ---- sign-in -------------------------------------------------------------------------------
+
+    private var scan: Job? = null
+    /** A TV has no keyboard to speak of: there it starts with the code to scan. */
+    private fun signIn() { stage = Stage.SignIn; if (tv) useQr() else show(Step.Phone) }
+    private fun show(s: Step, about: String? = null) { scan?.cancel(); step = s; hint = about; dots = emptyList() }
+    fun otherNumber() = show(Step.Phone)
+    private fun next(a: JSONObject) {
+        when (a.str("step")) {
+            "code" -> show(Step.Code)
+            "password" -> show(Step.Password, a.str("hint").ifEmpty { null })
+            else -> { save(a.str("saved")); enter() }
+        }
+    }
+    fun submit(value: String) {
+        if (busy || value.isBlank()) return
+        val (call, field) = when (step) { Step.Phone -> "sendCode" to "phone"; Step.Code -> "code" to "code"; Step.Password -> "password" to "password"; else -> return }
+        busy = true
+        later { guarded { next(Engine.ask(call, field to value) as JSONObject) }; busy = false }
+    }
+    /** Shows a code, and asks every few seconds whether it was scanned. Each code works for half a minute. */
+    fun useQr() {
+        show(Step.Qr)
+        scan = later {
+            val fine = guarded {
+                while (true) {
+                    val a = Engine.ask("qr") as JSONObject
+                    ensureActive()
+                    // What comes next isn't part of the scanning, which ends here.
+                    if (a.str("step") != "qr") { later { next(a) }; return@guarded }
+                    dots = a.words("dots")
+                    delay(3000)
+                }
+            }
+            if (!fine && step == Step.Qr) show(Step.Phone)
+        }
+    }
+
+    // ---- who's watching ------------------------------------------------------------------------
+
+    fun watch(id: String, pin: String) = later {
+        guarded {
+            Engine.ask("tvProfile", "id" to id, "pin" to pin)
+            stage = Stage.App
+            pages.clear()
+            section(want("tvHome"))
+            redraw()
+        }
+    }
+    fun switch() = later { if (guarded { Engine.ask("tvSwitch") }) redraw() }
+
+    // ---- going around --------------------------------------------------------------------------
+
+    /** Asks what's on this page now, and shows it. */
+    fun fill(p: Page) {
+        val mine = ++p.turn
+        later {
+            try {
+                val a = withContext(Dispatchers.IO) { (Engine.ask(p.kind, *p.call.pairs()) as JSONObject).let { it to it.toString() } }
+                if (mine != p.turn) return@later
+                p.trouble = null
+                // The same words are the same page: nothing to draw again.
+                if (a.second != p.words) { p.words = a.second; p.answer = a.first }
+            } catch (e: Engine.Problem) {
+                if (mine != p.turn) return@later
+                if (e.signedOut) guarded { throw e } else { p.trouble = e.message; p.words = "" }
+            }
+        }
+    }
+    fun open(call: JSONObject) { Page(call).let { pages.add(it); fill(it) } }
+    /** One of the main places: nothing to go back to. */
+    fun section(call: JSONObject) {
+        if (pages.size == 1 && pages[0].call.toString() == call.toString()) return
+        pages.clear()
+        open(call)
+    }
+    fun back() {
+        if (pages.size < 2) return
+        pages.removeAt(pages.lastIndex)
+        here?.let { it.wants = true; fill(it) }
+    }
+    /** The same page, asked for differently. */
+    fun again(vararg change: Pair<String, Any?>) { here?.let { p -> p.call = JSONObject(p.call.toString()).apply { change.forEach { (k, v) -> put(k, v) } }; fill(p) } }
+    /** Asks the engine to do something, and shows the page as it is then. */
+    fun act(call: String, vararg fields: Pair<String, Any?>) = later { if (guarded { Engine.ask(call, *fields) }) here?.let(::fill) }
+
+    /** A card was pressed: it plays, or its page opens. */
+    fun chosen(c: JSONObject) = when {
+        c.str("play") != "" -> film.open(c.str("id"), c.str("play"), false)
+        c.yes("person") -> open(want("tvPerson", "id" to c.get("id")))
+        c.yes("collection") -> open(want("tvCollection", "id" to c.get("id")))
+        c.isNull("id") -> about = c
+        else -> open(want("tvTitle", "id" to c.get("id")))
+    }
+    /** The film is over: the pages again, as they are now. */
+    fun played() { here?.wants = true; redraw() }
+}

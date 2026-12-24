@@ -25,22 +25,22 @@ key Return; sleep 3
 if [ $PART = 1 ]; then
 # Home from top to bottom, then every list.
 shot 4-home; xdotool mousemove 640 500; for _ in $(seq 9); do xdotool click 5; done; shot 5-rows; for _ in $(seq 30); do xdotool click 5; done; shot 6-end
-click 263 35; at "Movies"; shot 7-movies; click 1220 97; shot 8-filters; key Escape
-click 346 35; at "TV Series"; shot 9-shows; click 480 35; at "My List"; shot 10-my-list
+key ctrl+2; at "Movies"; shot 7-movies; click 1220 97; shot 8-filters; key Escape
+key ctrl+3; at "TV Series"; shot 9-shows; key ctrl+5; at "My List"; shot 10-my-list
 key ctrl+f; at "Search"; shot 11-search; xdotool type "harbor"; shot 12-found 2.5; key Escape
 click 1070 35; at "Settings"; shot 13-settings
 elif [ $PART = 2 ]; then
 # The next episode plays, jumps, stops; the place is kept, and it goes on from there.
 key Return; at "Harbor Lights"; shot 20-episode 4; key space; key Right Right Right; shot 21-jumped; key space; sleep 6; key Escape; at "Home"; shot 22-back
 grep -rlE '"t":(2[5-9]|[3-5][0-9])' "$HOME_DIR" | grep -q nimbustv-watch || fail "the place wasn't kept"
-click 263 35; at "Movies"; key Return; at "Glass Harbor"; shot 23-title 3; key Return; shot 24-subtitles 5
+key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; shot 23-title 3; key Return; shot 24-subtitles 5
 key Escape; at "Glass Harbor"; shot 26-title-again
 else
 # A show: another season, one watched by hand; then a person, and somebody else watching.
-click 346 35; at "TV Series"; key Return; at "Harbor Lights"; shot 30-show 3
+key ctrl+3; at "TV Series"; key Return; at "Harbor Lights"; shot 30-show 3
 xdotool mousemove 640 600; for _ in 1 2 3; do xdotool click 5; done; shot 31-episodes; click 400 640 3; shot 32-marked
 for _ in $(seq 20); do xdotool click 5; done; shot 33-cast; key Escape; at "TV Series"
-click 1127 35; click 1040 86; sleep 1; shot 34-who; key Right Right Return; shot 35-kids 3; click 263 35; at "Movies"; shot 36-kids-movies 2
+click 1127 35; click 1040 86; sleep 1; shot 34-who; key Right Right Return; shot 35-kids 3; key ctrl+2; at "Movies"; shot 36-kids-movies 2
 fi
 if grep -iE "panicked|critical" "$OUT/log-$PART.txt"; then fail "it complained"; fi
 echo "part $PART done"

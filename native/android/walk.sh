@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Goes through the demo library on a running emulator, and saves pictures.  ./walk.sh APP.apk FOLDER
+# On a phone it finds things by the text on them and taps. On Android TV it only presses the remote's keys.
+set -euo pipefail
+ID=app.nimbus.tv.preview; OUT="$2"; mkdir -p "$OUT"
+case "$(adb shell getprop ro.build.characteristics)" in *tv*) TV=1; IN=tv ;; *) TV=; IN=phone ;; esac
+shot() { sleep "${2:-1}"; adb exec-out screencap -p > "$OUT/$IN-$1.png"; }
+fail() { shot failed; echo "FAILED: $1"; adb logcat -d -b crash -t 60 || true; exit 1; }
+# Where something that starts with this text is, as "x y". "All of it|": nothing after that. With "focused": only if the remote is at it, or at what it's in.
+where() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb exec-out cat /sdcard/ui.xml | python3 -c '
+import sys, re
+import xml.etree.ElementTree as E
+try: top = E.fromstring(sys.stdin.read())
+except E.ParseError: sys.exit()
+want = sys.argv[1]
+def look(n, on):
+    on = on or n.get("focused") == "true"
+    if any((n.get(k) or "") + "|" == want or (n.get(k) or "").startswith(want) for k in ("text", "content-desc")) and (on or len(sys.argv) < 3):
+        a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
+        print((a + c) // 2, (b + d) // 2); return True
+    return any(look(x, on) for x in n)
+look(top, False)' "$@"
+}
+see() { for _ in $(seq 20); do P=$(where "$1"); [ -n "$P" ] && return; sleep 1; done; fail "no \"$1\" on the screen"; }
+# The remote is at this.
+on() { for _ in $(seq 10); do [ -n "$(where "$1" focused)" ] && return; sleep 1; done; fail "the remote isn't at \"$1\""; }
+tap() { see "$1"; adb shell input tap $P; sleep 1; }
+key() { for K in "$@"; do adb shell input keyevent "$K"; sleep 0.6; done; }
+type() { adb shell input text "$1"; }
+
+adb install -r "$1" >/dev/null
+adb logcat -c || true
+adb shell am start -W -n "$ID/.MainActivity" --ez demo true
+if [ -n "$TV" ]; then
+  # Straight to the code to scan; from there it's typed, as the demo has nobody to scan it.
+  see "Sign in with your phone"; see "QR code"; shot 1-qr
+  key DPAD_DOWN; on "Use a phone number"; key DPAD_CENTER; see "Sign in to Nimbus TV"
+  type "+15550100"; key ENTER; see "Enter the code"; sleep 1; type 12345; key ENTER
+  see "Who's watching?"; sleep 1; shot 2-who; key DPAD_CENTER
+  # Home: it starts at Play, down goes to the cards, and back up again.
+  on "Play"; shot 3-home 3
+  key DPAD_DOWN; shot 4-row; key DPAD_RIGHT DPAD_RIGHT DPAD_DOWN DPAD_DOWN; shot 5-rows
+  key DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_LEFT DPAD_LEFT DPAD_LEFT DPAD_LEFT; on "Home"; shot 6-bar
+  key DPAD_RIGHT DPAD_CENTER; see "Newest first"; shot 7-movies 2
+  # The first film: its page, playing, jumping, and back to where the remote was.
+  key DPAD_DOWN DPAD_DOWN DPAD_DOWN; shot 8-card; key DPAD_CENTER; see "Add to My List"; on "Play"; shot 9-title 2
+  key DPAD_CENTER; see "Position"; on "Position"; shot 10-film 4
+  key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; see "Play"; shot 11-jumped
+  key DPAD_DOWN; shot 12-buttons; key BACK; see "Start over"; shot 13-place-kept 2
+  key BACK; see "Newest first"; shot 14-back-at-card
+  # What a long press offers.
+  adb shell input keyevent --longpress DPAD_CENTER; see "Add to My List"; shot 15-long-press; key BACK
+  key BACK; see "Play"; shot 16-home-again
+else
+  see "Sign in to Nimbus TV"; shot 1-sign-in
+  tap "Use a QR code"; see "QR code"; shot 1b-qr; tap "Use a phone number"
+  tap "Phone number"; type "+15550100"; key ENTER
+  see "Enter the code"; sleep 1; type 9; key ENTER; see "That code isn"; shot 2-wrong-code; tap "OK"
+  tap "Code"; key DEL DEL; type 12345; key ENTER
+  see "Who's watching?"; shot 3-who; tap "Alex|"
+  see "My List"; shot 4-home 3
+  adb shell input swipe 150 500 150 100 500; shot 5-rows 2; adb shell input swipe 150 500 150 60 300; shot 6-further 2
+  tap "Movies|"; see "Newest first"; shot 7-movies 2
+  tap "Filters|"; see "Watched"; shot 8-filters; tap "Unwatched|"; tap "Done|"; see "Filters (1)"; shot 9-filtered 2
+  tap "Search|"; sleep 1; type harbor; see "Movies & shows"; key BACK; shot 10-found 2
+  tap "Glass Harbor"; see "Add to My List"; shot 11-title 2
+  tap "Add to My List"; see "Take off My List"; tap "Play|"; see "Back 10 seconds"; shot 12-film 3
+  sleep 6; key BACK; see "Start over"; shot 13-back
+  tap "Shows|"; see "TV Series"; tap "Harbor Lights"; see "Season"; shot 14-show 2
+  adb shell input swipe 150 500 150 150 500; shot 15-episodes 2
+  tap "Settings|"; see "Appearance"; shot 16-settings
+  tap "Profile"; tap "Switch profile"; see "Who's watching?"; shot 17-switch
+fi
+[ -z "$(adb logcat -d -b crash)" ] || fail "it crashed"
+echo "$IN: every screen was shown"

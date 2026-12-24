@@ -96,9 +96,12 @@ public partial class MainWindow
             if (IsActive)
             {
                 Need((Keyboard.FocusedElement as FrameworkElement)?.Tag as string == "play", "the keyboard doesn't start at Play");
+                // "Downloads to sort" is between them.
                 Go(FocusNavigationDirection.Down);
                 await Task.Delay(300);
-                Need((Keyboard.FocusedElement as FrameworkElement)?.Tag is string t && t.StartsWith("card"), "down from Play isn't a card");
+                Go(FocusNavigationDirection.Down);
+                await Task.Delay(300);
+                Need((Keyboard.FocusedElement as FrameworkElement)?.Tag is string t && t.StartsWith("card"), $"down from Play isn't a card but {(Keyboard.FocusedElement as FrameworkElement)?.Tag ?? Keyboard.FocusedElement}");
                 Go(FocusNavigationDirection.Right);
                 await Shot("5-keyboard");
             }

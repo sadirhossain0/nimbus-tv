@@ -76,6 +76,8 @@ public partial class MainWindow : Window
             var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
             if (e.Key is Key.Escape or Key.BrowserBack) Back();
             else if (ctrl && e.Key == Key.F || e.Key == Key.BrowserSearch) Search();
+            // Ctrl and a number: the places, in the order they're in (each is there twice, for wide and narrow windows).
+            else if (ctrl && e.Key is >= Key.D1 and <= Key.D5) Section(links[(e.Key - Key.D1) * 2].To);
             else if (ctrl && e.Key == Key.R || e.Key == Key.F5) Refresh();
             else return;
             e.Handled = true;
