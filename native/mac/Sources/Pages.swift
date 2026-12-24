@@ -16,11 +16,11 @@ struct PageView: View {
     var body: some View {
         GeometryReader { g in
             VStack(spacing: 0) {
-                if page.kind == "tvSearch" { search }
+                if page.kind == "tvSearch" || page.kind == "tvFind" { search }
                 if let a = page.answer {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
-                            Color.clear.frame(height: page.under || page.kind == "tvSearch" ? 0 : 66)
+                            Color.clear.frame(height: page.under || page.kind == "tvSearch" || page.kind == "tvFind" ? 0 : 66)
                                 .background(GeometryReader { t in Color.clear.preference(key: Top.self, value: t.frame(in: .named("page")).minY) })
                             Contents(model: model, page: page, a: a, size: g.size)
                         }
@@ -35,7 +35,7 @@ struct PageView: View {
     private var search: some View {
         HStack {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Movies, shows, episodes, people, genres", text: Binding(get: { page.call.str("query") }, set: { model.again("query", $0) })).textFieldStyle(.plain).font(.title3).focused($typing)
+            TextField(page.kind == "tvFind" ? "The movie's or show's name" : "Movies, shows, episodes, people, genres", text: Binding(get: { page.call.str("query") }, set: { model.again("query", $0) })).textFieldStyle(.plain).font(.title3).focused($typing)
             if !page.call.str("query").isEmpty { Button { model.again("query", "") } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Clear") }
         }
         .padding(12).background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: 720).padding(.horizontal, side).padding(.top, 72).padding(.bottom, 8)
@@ -54,7 +54,7 @@ private struct Failed: View {
         .padding(24).frame(maxWidth: .infinity).padding(.top, 140)
     }
 }
-private struct Nothing: View {
+struct Nothing: View {
     let icon: String, title: String, about: String
     init(_ icon: String, _ title: String, _ about: String) { (self.icon, self.title, self.about) = (icon, title, about) }
     var body: some View {
@@ -106,7 +106,7 @@ private struct Contents: View {
             big("New & coming up")
             ForEach(Array(a.list("parts").enumerated()), id: \.offset) { _, p in cards(p.str("title"), p.list("cards")) }
             if a.list("parts").allSatisfy({ $0.list("cards").isEmpty }) { Nothing("tv", "Nothing yet", a.str("empty")) }
-        default: EmptyView()
+        default: MorePages(model: model, page: page, a: a)
         }
     }
 
@@ -145,7 +145,7 @@ private struct Contents: View {
         case "empty": Nothing("film", "Your library is empty", "Movies and shows you add to Nimbus TV on any of your devices show up here.")
         default:
             if let h = a.sub("hero") { Hero(model: model, h: h, size: size) }
-            if !a.str("toSort").isEmpty { Worded("tray.full", a.str("toSort")) { model.open(["call": "tvBrowse", "cat": "unsorted"]) }.padding(.horizontal, side).padding(.top, 12) }
+            if !a.str("toSort").isEmpty { Worded("tray.full", a.str("toSort")) { model.open(["call": "tvSort"]) }.padding(.horizontal, side).padding(.top, 12) }
             ForEach(Array(a.list("rows").enumerated()), id: \.element.key) { _, r in VStack(alignment: .leading, spacing: 0) { row(r.str("title"), r.str("style"), r.list("cards"), more: r.sub("more")) } }
         }
     }
@@ -196,6 +196,7 @@ private struct Row: View {
                         }
                         .id(n)
                     }
+                    if style == "channels" { Worded("slider.horizontal.3", "Edit Channels") { model.open(["call": "tvChannels"]) }.frame(height: 144) }
                     if let count = more?.num("count") {
                         Button { model.open(more!.str("source").isEmpty ? ["call": "tvBrowse", "cat": more!.str("browse")] : ["call": "tvSource", "id": more!.str("source")]) } label: {
                             Text("See all\n\(Int(count))").font(.system(size: 18, weight: .heavy)).multilineTextAlignment(.center).frame(width: 168, height: tall ? 252 : 144).background(Color(0x1D1A27), in: RoundedRectangle(cornerRadius: 18))
@@ -284,6 +285,7 @@ private struct Title: View {
                 Button("As Its Rating Says") { model.act("tvKids", ["id": id, "may": NSNull()]) }
             }
         }
+        if !t.str("findInfo").isEmpty { Button("\(t.str("findInfo"))…") { model.open(["call": "tvFind", "id": id, "query": t.str("name")]) } }
         if t.yes("hidden") { Button("Show in Continue Watching Again") { model.act("tvHide", ["id": id, "on": false]) } }
         Menu("Move To") { ForEach([("movies", "Movies"), ("series", "TV Series"), ("anime", "Anime")].filter { $0.0 != t.str("cat") }, id: \.0) { c in Button(c.1) { model.act("tvMove", ["id": id, "to": c.0]) } } }
         if !t.str("remove").isEmpty {
@@ -339,6 +341,7 @@ private struct ListHead: View {
             Text(a.str("count")).font(.system(size: 13)).foregroundStyle(Color.dim).padding(.trailing, 6)
             if page.kind == "tvBrowse", (a.num("all") ?? 0) > 0 {
                 if a.yes("collections") { Chip("Collections") { model.open(["call": "tvCollections"]) } }
+                if ["series", "anime"].contains(page.call.str("cat")) { Chip("Channels") { model.open(["call": "tvChannels"]) } }
                 if a.yes("upcoming") { Chip("New & coming up") { model.open(["call": "tvUpcoming"]) } }
                 Picker("Order", selection: Binding(get: { page.call.str("sort") }, set: { model.again("sort", $0) })) { Text("Newest First").tag(""); Text("By Name").tag("name"); Text("By Year").tag("year") }.labelsHidden().fixedSize()
                 let n = Int(a.num("filters") ?? 0)

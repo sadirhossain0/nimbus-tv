@@ -100,17 +100,20 @@ final class Film: ObservableObject {
     /// "Not now" for the next episode.
     @Published var stay = false
     weak var model: Model?
+    /// The channel it's on, which also says what comes next.
+    private var channel: String?
     private var key = "", turn = 0, converted = false, began = Date(), watched = 0.0
 
     /// - start: from the beginning, also when they were further.
-    func open(_ id: String, _ key: String, start: Bool) {
+    func open(_ id: String, _ key: String, start: Bool, channel: String? = nil) {
         Task {
             await leave()
             let mine = turn
-            (self.key, on, stay, trouble) = (key, true, false, nil)
+            (self.key, on, stay, trouble, self.channel) = (key, true, false, nil, channel)
             do {
                 var ask: [String: Any] = ["key": key]
                 if !id.isEmpty { ask["id"] = id }
+                if let channel { ask["channel"] = channel }
                 let n = Told(try await Engine.object("tvPlaying", ask)), s = Told(try await Engine.object("stream", ["key": key])), set = Told(try await Engine.object("settings"))
                 // What a Mac opens by itself starts at once. For the rest, a look inside says what has to be converted.
                 var made: Told?
@@ -172,7 +175,7 @@ final class Film: ObservableObject {
         deck = nil
         if now.sub("next") != nil, !stay { next() } else { close() }
     }
-    func next() { if let n = now.sub("next") { open(n.str("id"), n.str("play"), start: false) } }
+    func next() { if let n = now.sub("next") { open(n.str("id"), n.str("play"), start: channel != nil, channel: channel) } }
     func fast(_ r: Float) { speed = r; deck?.speed = r; Task { _ = try? await Engine.ask("settings", ["set": ["speed": Double(r)]]) } }
     func read(_ which: String) async {
         (using, lines) = (which, [])
@@ -237,7 +240,7 @@ struct FilmPage: View {
     private var top: some View {
         HStack(spacing: 10) {
             Round("chevron.left", "Back (Esc)", bare: true) { film.close() }
-            VStack(alignment: .leading, spacing: 1) { Text(film.now.str("name")).font(.system(size: 19, weight: .heavy)); Text(film.now.str("line")).font(.system(size: 13)).foregroundStyle(Color.dim) }.lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) { Text(film.now.str("name")).font(.system(size: 19, weight: .heavy)); Text([film.now.str("line"), film.now.str("channel")].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 13)).foregroundStyle(Color.dim) }.lineLimit(1)
             Spacer()
             if film.sounds.count > 1 { choose("waveform", "Sound") { Picker("Sound", selection: Binding(get: { film.sound }, set: { film.hear($0) })) { ForEach(Array(film.sounds.enumerated()), id: \.offset) { Text($0.element).tag($0.offset) } }.pickerStyle(.inline) } }
             if !film.known.isEmpty { choose("captions.bubble", "Subtitles") { Picker("Subtitles", selection: Binding(get: { film.using }, set: { w in Task { await film.read(w) } })) { Text("Off").tag(""); ForEach(film.known, id: \.key) { Text($0.name).tag($0.key) } }.pickerStyle(.inline) } }

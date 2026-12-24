@@ -60,7 +60,7 @@ fun PageView(m: Model, p: Page, scrolled: (Boolean) -> Unit) {
     val plain = LocalBringIntoViewSpec.current
     CompositionLocalProvider(LocalPage provides p, LocalBringIntoViewSpec provides clear) {
         Column {
-            if (p.kind == "tvSearch") SearchField(m, p, top)
+            if (p.kind == "tvSearch" || p.kind == "tvFind") SearchField(m, p, top)
             when {
                 p.trouble != null && a == null -> Failed(m, p.trouble!!)
                 a == null -> Wait()
@@ -81,7 +81,7 @@ fun PageView(m: Model, p: Page, scrolled: (Boolean) -> Unit) {
                 else -> {
                     val at = rememberLazyListState()
                     LaunchedEffect(at) { snapshotFlow { at.firstVisibleItemIndex > 0 || at.firstVisibleItemScrollOffset > 24 }.collect(scrolled) }
-                    LazyColumn(Modifier.fillMaxSize(), at, PaddingValues(top = if (under || p.kind == "tvSearch") 0.dp else top, bottom = 40.dp)) {
+                    LazyColumn(Modifier.fillMaxSize(), at, PaddingValues(top = if (under || p.kind == "tvSearch" || p.kind == "tvFind") 0.dp else top, bottom = 40.dp)) {
                         parts(m, p, a, plain)
                     }
                 }
@@ -93,7 +93,7 @@ fun PageView(m: Model, p: Page, scrolled: (Boolean) -> Unit) {
 @Composable
 private fun Wait() = Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
 @Composable
-private fun Nothing(icon: String, title: String, about: String) = Column(Modifier.fillMaxWidth().padding(24.dp, 90.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+internal fun Nothing(icon: String, title: String, about: String) = Column(Modifier.fillMaxWidth().padding(24.dp, 90.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
     Icon(painterResource(icon(icon)), null, Modifier.size(56.dp), Dim)
     Words(title, 20.sp, FontWeight.ExtraBold, lines = 2)
     Text(about, color = Dim, textAlign = TextAlign.Center)
@@ -121,7 +121,7 @@ private fun LazyListScope.parts(m: Model, p: Page, a: JSONObject, plain: BringIn
             "empty" -> item { Nothing("movies", "Your library is empty", "Movies and shows you add to Nimbus TV on any of your devices show up here.") }
             else -> {
                 a.obj("hero")?.let { h -> item("hero") { Hero(m, h) } }
-                if (a.str("toSort") != "") item("note") { Box(Modifier.padding(LocalSizes.current.side, 12.dp)) { Worded("note", "sort", a.str("toSort")) { m.open(want("tvBrowse", "cat" to "unsorted")) } } }
+                if (a.str("toSort") != "") item("note") { Box(Modifier.padding(LocalSizes.current.side, 12.dp)) { Worded("note", "sort", a.str("toSort")) { m.open(want("tvSort")) } } }
                 a.all("rows").forEach { r -> row(r.str("id"), r.str("title"), r.str("style"), r.all("cards"), r.obj("more")) }
             }
         }
@@ -160,12 +160,13 @@ private fun LazyListScope.parts(m: Model, p: Page, a: JSONObject, plain: BringIn
             if (a.all("parts").none { it.all("cards").isNotEmpty() }) item { Nothing("shows", "Nothing yet", a.str("empty")) }
         }
         "tvSettings" -> { big("Settings"); item { Settings(m, a) } }
+        else -> more(m, p, a)
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Flow(content: @Composable () -> Unit) = FlowRow(Modifier.padding(horizontal = LocalSizes.current.side), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { content() }
+internal fun Flow(content: @Composable () -> Unit) = FlowRow(Modifier.padding(horizontal = LocalSizes.current.side), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { content() }
 
 /** A line that goes sideways. Coming back to it, the remote is where it was. */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
@@ -190,6 +191,7 @@ private fun Row(m: Model, id: String, title: String, style: String, cards: List<
                 Card(m, c, "$id $n", wide, true)
             }
         }
+        if (style == "channels") item { Box(Modifier.height(wide * 9f / 16f), Alignment.Center) { Worded("$id edit", "settings", "Edit channels") { m.open(want("tvChannels")) } } }
         more?.num("count")?.toInt()?.let { count ->
             item {
                 Box(Modifier.width(s.poster).height(if (tall) wide * 1.5f else wide * 9f / 16f).press("$id all", RoundedCornerShape(18.dp)) { m.open(if (more.str("source") != "") want("tvSource", "id" to more.str("source")) else want("tvBrowse", "cat" to more.str("browse"))) }.background(Color(0xFF1D1A27)), Alignment.Center) {
@@ -200,7 +202,7 @@ private fun Row(m: Model, id: String, title: String, style: String, cards: List<
     }
 }
 @Composable
-private fun Cards(m: Model, id: String, all: List<JSONObject>) = Flow { val s = LocalSizes.current; all.forEachIndexed { n, c -> Card(m, c, "$id $n", if (s.narrow) (LocalConfiguration.current.screenWidthDp.dp - 40.dp) / 2 else s.card) } }
+internal fun Cards(m: Model, id: String, all: List<JSONObject>) = Flow { val s = LocalSizes.current; all.forEachIndexed { n, c -> Card(m, c, "$id $n", if (s.narrow) (LocalConfiguration.current.screenWidthDp.dp - 40.dp) / 2 else s.card) } }
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun People(m: Model, all: List<JSONObject>, plain: BringIntoViewSpec) = Line(plain, 6.dp) {
@@ -310,6 +312,7 @@ private fun More(m: Model, t: JSONObject) = Box {
         }
         title("Move to")
         listOf("movies" to "Movies", "series" to "TV Series", "anime" to "Anime").filter { it.first != t.str("cat") }.forEach { (cat, w) -> does(w) { m.act("tvMove", "id" to id, "to" to cat) } }
+        if (t.str("findInfo") != "") does("${t.str("findInfo")}…") { m.open(want("tvFind", "id" to id, "query" to t.str("name"))) }
         if (t.yes("hidden")) does("Show in Continue watching again") { m.act("tvHide", "id" to id, "on" to false) }
         if (t.str("remove") != "") does("Remove from Telegram…") {
             m.sure = Sure("Remove “${t.str("name")}”?", t.str("remove"), "Remove") { m.later { if (m.guarded { app.nimbus.tv.core.Engine.ask("tvRemove", "id" to id) }) { m.said = "Removed"; m.back() } } }
@@ -364,6 +367,7 @@ private fun Head(m: Model, p: Page, a: JSONObject) = Column(Modifier.padding(top
         }
         Chip("filters", if (count > 0) "Filters ($count)" else "Filters", count > 0) { filtering = true }
         if (a.yes("collections")) Chip("collections", "Collections") { m.open(want("tvCollections")) }
+        if (p.call.str("cat") in listOf("series", "anime")) Chip("channels", "Channels") { m.open(want("tvChannels")) }
         if (a.yes("upcoming")) Chip("upcoming", "New & coming up") { m.open(want("tvUpcoming")) }
         if (filtering) Filters(m, p.call.obj("filters") ?: JSONObject(), a.obj("offered"), count) { filtering = false }
     }
@@ -402,7 +406,7 @@ private fun SearchField(m: Model, p: Page, top: Dp) {
     val now = p.call.str("query")
     OutlinedTextField(
         now, { m.again("query" to it) }, Modifier.padding(LocalSizes.current.side, top, LocalSizes.current.side, 4.dp).fillMaxWidth().widthIn(max = 720.dp).focusRequester(to), singleLine = true,
-        label = { Text("Movies, shows, episodes, people, genres") }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+        label = { Text(if (p.kind == "tvFind") "The movie's or show's name" else "Movies, shows, episodes, people, genres") }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
         trailingIcon = if (now != "") ({ IconButton({ m.again("query" to "") }) { Icon(painterResource(R.drawable.ic_close), "Clear") } }) else null, shape = RoundedCornerShape(14.dp),
     )
     LaunchedEffect(Unit) { if (now == "") to.requestFocus() }
@@ -426,4 +430,17 @@ private fun Settings(m: Model, a: JSONObject) = Column(Modifier.padding(LocalSiz
     listOf(Triple("autoSort", "Sort downloads by themselves", "Into Movies, TV Series and Anime, when the name says clearly what they are"), Triple("tmdb", "Movie and show info", "Posters, stories and ratings from TMDB")).forEach { (k, title, about) ->
         line(k, title, about, { set(k, !a.yes(k)) }) { Switch(a.yes(k), null) }
     }
+    @Composable fun leads(to: String, title: String, about: String) = line(to, title, about, { m.open(want(to)) }) { Icon(painterResource(R.drawable.ic_into), null, Modifier.size(20.dp), Dim) }
+    leads("tvSort", "Sort downloads", "What's waiting, and what was sorted by itself")
+    leads("tvChannels", "Channels", "A few shows that play non-stop, in random order")
+    val key = when {
+        a.str("tmdbStatus") == "badKey" -> "TMDB doesn't accept this key."
+        a.yes("tmdbKey") -> "Your own key is used."
+        a.yes("tmdbBuiltIn") -> "This app has one already. Your own only matters if that one ever stops working."
+        else -> "Posters, stories and ratings need a free key from themoviedb.org."
+    }
+    line("key", "TMDB key", key, { m.form = { KeyForm(m, a.yes("tmdbKey"), key) } }) { Icon(painterResource(R.drawable.ic_into), null, Modifier.size(20.dp), Dim) }
+    Words("Watching", 14.sp, FontWeight.Bold, Dim, modifier = Modifier.padding(top = 12.dp))
+    leads("tvProfiles", "Profiles", "Names, pictures, kids and PINs")
+    leads("tvTime", "Your year", "How long you watched, month by month, and what you watched most")
 }

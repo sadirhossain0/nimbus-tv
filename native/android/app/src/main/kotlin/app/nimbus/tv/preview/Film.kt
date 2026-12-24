@@ -128,27 +128,29 @@ class Film(private val app: Application, private val m: Model) {
     var lines by mutableStateOf<List<Said>>(emptyList()); private set
     /** "Not now" for the next episode. */
     var stay by mutableStateOf(false)
+    /** The channel it's on, which also says what comes next. */
+    private var channel: String? = null
     private var key = ""
     private var turn = 0
     private var clock: Job? = null
     private var watched = 0.0
 
     /** [start]: from the beginning, also when they were further. */
-    fun open(id: String, key: String, start: Boolean) {
+    fun open(id: String, key: String, start: Boolean, channel: String? = null) {
         leave()
         val mine = turn
-        this.key = key
+        this.key = key; this.channel = channel
         on = true; stay = false; trouble = null
         m.later {
             try {
-                val n = Engine.ask("tvPlaying", "id" to id.ifEmpty { null }, "key" to key) as JSONObject
+                val n = Engine.ask("tvPlaying", "id" to id.ifEmpty { null }, "key" to key, "channel" to channel) as JSONObject
                 val s = Engine.ask("stream", "key" to key) as JSONObject
                 val set = Engine.ask("settings") as JSONObject
                 if (mine != turn) return@later
                 speed = set.num("speed")?.toFloat() ?: 1f
                 now = n
                 known = n.all("subtitles").map { it.str("key") to it.str("language").ifEmpty { "Subtitles" } } + s.all("subtitles").filter { x -> x.yes("fits") && n.all("subtitles").none { it.str("key") == x.str("key") } }.map { it.str("key") to it.str("name") }
-                deck = Deck(app, s.str("url"), n.str("name"), n.str("line"), if (start) 0.0 else n.num("from") ?: 0.0, speed, ::ended)
+                deck = Deck(app, s.str("url"), n.str("name"), listOf(n.str("line"), n.str("channel")).filter { it != "" }.joinToString(" · "), if (start) 0.0 else n.num("from") ?: 0.0, speed, ::ended)
                 tick(mine)
                 known.firstOrNull()?.let { read(it.first) }
             } catch (e: Engine.Problem) {
@@ -195,7 +197,7 @@ class Film(private val app: Application, private val m: Model) {
         deck = null
         if (now.obj("next") != null && !stay) next() else close()
     }
-    fun next() { now.obj("next")?.let { open(it.str("id"), it.str("play"), false) } }
+    fun next() { now.obj("next")?.let { open(it.str("id"), it.str("play"), channel != null, channel) } }
     fun fast(r: Float) { speed = r; deck?.player?.setPlaybackSpeed(r); m.later { runCatching { Engine.ask("settings", "set" to JSONObject().put("speed", r.toDouble())) } } }
     fun read(which: String) {
         using = which; lines = emptyList()

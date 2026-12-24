@@ -80,8 +80,8 @@ pub struct Tv {
     sending: Mutex<()>,
     /// A video is playing: nothing else edits or looks things up.
     pub playing: AtomicBool,
-    /// What's on a channel now: that leaves the person's own place in the show alone.
-    pub on_channel: Mutex<Option<String>>,
+    /// What was last played on a channel: that leaves the person's own place in the show alone.
+    pub on_channel: Mutex<std::collections::HashSet<String>>,
     closed: AtomicBool,
     /// Answers and pictures from elsewhere.
     told: [std::path::PathBuf; 2],

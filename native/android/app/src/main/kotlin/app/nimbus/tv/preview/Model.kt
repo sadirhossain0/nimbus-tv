@@ -55,6 +55,8 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf(false); private set
     var trouble by mutableStateOf<Trouble?>(null)
     var sure by mutableStateOf<Sure?>(null)
+    /** Things to fill in, over the page. */
+    var form by mutableStateOf<(@Composable () -> Unit)?>(null)
     var said by mutableStateOf<String?>(null)
     /** Something not in the library: only what it's about. */
     var about by mutableStateOf<JSONObject?>(null)
@@ -227,7 +229,11 @@ class Model(private val app: Application) : AndroidViewModel(app) {
             }
         }
     }
-    fun open(call: JSONObject) { Page(call).let { pages.add(it); fill(it) } }
+    fun open(call: JSONObject) {
+        Page(call).let { pages.add(it); fill(it) }
+        // Worked out now, rather than one every few seconds.
+        if (call.str("call") == "tvSort") later { runCatching { Engine.ask("tvSortNow") } }
+    }
     /** One of the main places: nothing to go back to. */
     fun section(call: JSONObject) {
         if (pages.size == 1 && pages[0].call.toString() == call.toString()) return
@@ -244,8 +250,12 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     /** Asks the engine to do something, and shows the page as it is then. */
     fun act(call: String, vararg fields: Pair<String, Any?>) = later { if (guarded { Engine.ask(call, *fields) }) here?.let(::fill) }
 
+    /** The same, and whether it worked. */
+    suspend fun did(call: String, vararg fields: Pair<String, Any?>): Boolean = guarded { Engine.ask(call, *fields) }.also { if (it) redraw() }
+    fun channel(id: String) = later { guarded { val a = Engine.ask("tvChannelNext", "id" to id) as JSONObject; film.open(a.str("id"), a.str("key"), true, id) } }
     /** A card was pressed: it plays, or its page opens. */
     fun chosen(c: JSONObject) = when {
+        c.yes("channel") -> { channel(c.str("id")); Unit }
         c.str("play") != "" -> film.open(c.str("id"), c.str("play"), false)
         c.yes("person") -> open(want("tvPerson", "id" to c.get("id")))
         c.yes("collection") -> open(want("tvCollection", "id" to c.get("id")))

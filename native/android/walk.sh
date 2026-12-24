@@ -27,6 +27,8 @@ see() { for _ in $(seq 20); do P=$(where "$1"); [ -n "$P" ] && return; sleep 1; 
 # The remote is at this.
 on() { for _ in $(seq 10); do [ -n "$(where "$1" focused)" ] && return; sleep 1; done; fail "the remote isn't at \"$1\""; }
 tap() { see "$1"; adb shell input tap $P; sleep 1; }
+# The same, further down a page.
+down() { for _ in $(seq 8); do P=$(where "$1"); [ -n "$P" ] && break; adb shell input swipe 150 480 150 280 400; sleep 1; done; tap "$1"; }
 key() { for K in "$@"; do adb shell input keyevent "$K"; sleep 0.6; done; }
 type() { adb shell input text "$1"; }
 
@@ -71,7 +73,12 @@ else
   tap "Shows|"; see "TV Series"; tap "Harbor Lights"; see "Season"; shot 14-show 2
   adb shell input swipe 150 500 150 150 500; shot 15-episodes 2
   tap "Settings|"; see "Appearance"; shot 16-settings
-  tap "Profile"; tap "Switch profile"; see "Who's watching?"; shot 17-switch
+  # A download is sorted, a channel made and played, the year looked at, and a profile changed.
+  down "Sort downloads|"; see "Waiting for a look"; shot 17-sort 2; down "File it in Movies"; adb shell input swipe 150 200 150 500 400; see "Filed 1 of 1"; shot 18-sorted; key BACK
+  down "Channels|"; tap "New channel"; tap "Fern & Frost"; tap "Moon Courier"; shot 19-new-channel; tap "Save|"; see "Fern & Frost & Moon Courier"; shot 20-channels; tap "Play|"; see "Back 10 seconds"; shot 21-on-air 3; sleep 6; key BACK; see "New channel"; key BACK
+  down "Your year|"; see "Month by month"; shot 22-year 2; key BACK
+  down "Profiles|"; see "Add a profile"; shot 23-profiles; tap "Edit|"; see "PIN lock"; shot 24-profile; tap "Save|"; see "Add a profile"
+  tap "Profile, "; tap "Switch profile"; see "Who's watching?"; shot 30-switch
 fi
 [ -z "$(adb logcat -d -b crash)" ] || fail "it crashed"
 echo "$IN: every screen was shown"

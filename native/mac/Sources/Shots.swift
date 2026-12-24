@@ -18,9 +18,9 @@ enum Shots {
             if missed == 6 { exit(1) }
         }
         func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
-        func shot(_ name: String, after: Double = 0.9) async {
+        func shot(_ name: String, after: Double = 0.9, sheet: Bool = false) async {
             await wait(after)
-            let window: NSWindow? = NSApp.windows.first { (w: NSWindow) -> Bool in w.isVisible && w.contentView != nil && w.sheetParent == nil }
+            let window: NSWindow? = NSApp.windows.first { (w: NSWindow) -> Bool in w.isVisible && w.contentView != nil && (w.sheetParent != nil) == sheet }
             guard let view = window?.contentView?.superview, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return need(false, "no window for \(name)") }
             view.cacheDisplay(in: view.bounds, to: image)
             say(name)
@@ -110,6 +110,48 @@ enum Shots {
             await at(who.str("name"))
             await shot("21-person", after: 1.5)
         } else { need(false, "there's nobody in it") }
+
+        // A download is sorted, a channel made and played, the year looked at, and a profile changed.
+        model.section(["call": "tvHome"])
+        await at("Home")
+        model.visit("tvSort")
+        await until("nothing waits to be sorted") { model.here?.answer?.list("groups").contains { $0.yes("ready") } == true }
+        await shot("40-sort", after: 1.5)
+        if let g = model.here?.answer?.list("groups").first(where: { $0.yes("ready") }) {
+            model.act("tvSortFile", ["keys": g.words("keys")])
+            await until("it isn't filed", 300) { model.here?.answer?.sub("batch").map { !$0.yes("running") && ($0.num("undo") ?? 0) > 0 } == true }
+            await shot("41-sorted")
+        }
+        model.back()
+        model.visit("tvChannels")
+        await until("there are no shows for a channel") { (model.here?.answer?.list("shows").count ?? 0) > 1 }
+        let shows = model.here?.answer?.list("shows") ?? []
+        model.show(ChannelForm(model: model, c: nil, shows: shows))
+        await shot("42-new-channel", sheet: true)
+        model.form = nil
+        let before = model.here?.answer?.list("channels").count ?? 0
+        model.act("tvChannelSave", ["name": "", "shows": shows.prefix(2).map { $0.str("show") }])
+        await until("the channel isn't there") { model.here?.answer?.list("channels").count == before + 1 }
+        await shot("43-channels")
+        if let c = model.here?.answer?.list("channels").last { model.channel(c.str("id")) }
+        await until("the channel doesn't play", 600) { model.film.deck?.ready == true }
+        need(model.film.now.sub("next") != nil && !model.film.now.str("channel").isEmpty, "the channel has nothing after this")
+        await shot("44-on-air", after: 1.5)
+        model.film.close()
+        await until("the channel doesn't close") { !model.film.on }
+        model.visit("tvTime")
+        await until("there's no year") { (model.here?.answer?.list("months").count ?? 0) == 12 }
+        await shot("45-year", after: 1.5)
+        model.visit("tvProfiles")
+        await until("there are no profiles") { (model.here?.answer?.list("list").count ?? 0) > 1 }
+        await shot("46-profiles")
+        if let a = model.here?.answer { model.show(ProfileForm(model: model, x: a.list("list").last, ages: a.list("ages"), n: 0)) }
+        await shot("47-profile", sheet: true)
+        model.form = nil
+        await wait(0.6)
+        model.open(["call": "tvFind", "id": film.str("id"), "query": "Glass Harbor"])
+        await until("finding info has no answer") { model.here?.kind == "tvFind" && model.here?.answer != nil }
+        await shot("48-find")
         await model.change()
         await until("it doesn't ask again") { model.stage == .who }
         await model.watch("kids0001", "")

@@ -24,4 +24,5 @@ cd native/core && cargo test
 - [x] TMDB, profiles, and saving all of it to Telegram
 - [x] Every screen's contents, sorting downloads, kids' profiles, channels: `core/tests/live.rs` goes through an evening with them on a made-up account
 - [x] `linux`, `windows`, `mac` and `android` (phones and Android TV): signing in, who's watching, Home, titles, search, lists with filters, playing with subtitles, and keeping your place
-- [ ] In the apps: sorting downloads, all settings, channels, your year, editing profiles, adding videos, offline copies, skipping intros, Trakt, watching together, the phone as a remote
+- [x] In the four apps: sorting downloads, channels, your year, editing profiles, finding the right info, the TMDB key
+- [ ] In the apps: the rest of the settings, adding videos, offline copies, skipping intros, Trakt, watching together, the phone as a remote

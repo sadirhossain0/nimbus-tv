@@ -551,7 +551,7 @@ impl Tv {
         if on.is_some() {
             self.kept_channels(&channels);
         }
-        *lock(&self.on_channel) = on.is_some().then(|| key.to_string());
+        if on.is_some() { lock(&self.on_channel).insert(key.to_string()); } else { lock(&self.on_channel).remove(key); }
         let after = if t.kind == Kind::Show { t.videos.iter().position(|x| x.file.key == main.file.key).and_then(|i| t.videos.get(i + 1)) } else { None };
         let known = self.known();
         let i = known.info(t);

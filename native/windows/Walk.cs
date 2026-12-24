@@ -39,13 +39,21 @@ public partial class MainWindow
             File.WriteAllText(Path.Combine(to, "failed.txt"), $"{what}. {last?.Message} {last?.Code}");
             Environment.Exit(1);
         }
-        void Picture(string name)
+        void Picture(string name, FrameworkElement? of = null)
         {
-            var image = new RenderTargetBitmap((int)Stages.ActualWidth, (int)Stages.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            var shown = of ?? Stages;
+            var image = new RenderTargetBitmap((int)Math.Ceiling(shown.ActualWidth), (int)Math.Ceiling(shown.ActualHeight), 96, 96, PixelFormats.Pbgra32);
             var back = new DrawingVisual();
-            using (var d = back.RenderOpen()) d.DrawRectangle(Background, null, new(0, 0, Stages.ActualWidth, Stages.ActualHeight));
+            using (var d = back.RenderOpen()) d.DrawRectangle(Background, null, new(0, 0, shown.ActualWidth, shown.ActualHeight));
             image.Render(back);
-            image.Render(Stages);
+            if (of == null) image.Render(Stages);
+            else
+            {
+                // Not at the corner of its window, which a picture would keep.
+                var only = new DrawingVisual();
+                using (var d = only.RenderOpen()) d.DrawRectangle(new VisualBrush(of), null, new(0, 0, of.ActualWidth, of.ActualHeight));
+                image.Render(only);
+            }
             var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(image) } };
             using var f = File.Create(Path.Combine(to, name + ".png"));
             png.Save(f);
@@ -58,11 +66,21 @@ public partial class MainWindow
         }
         Task On(string title) => Until(() => At("app") && Here is { HasSomething: true } p && p.Title == title, $"never got to {title}");
         // Presses the button with these words.
-        async Task Press(string words, bool starts = false)
+        async Task Press(string words, bool starts = false, bool fills = false)
         {
             Button? b = null;
             await Until(() => (b = Under<Button>(Stages).FirstOrDefault(x => x.IsVisible && x.IsEnabled && AutomationProperties.GetName(x) is var n && (starts ? n.StartsWith(words) : n == words))) != null, $"there's no {words}");
-            b!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            if (!fills) { b!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); return; }
+            // A window to fill in waits for its end: pressed on the side.
+            _ = Dispatcher.BeginInvoke(() => b!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)));
+            await Until(() => form is { IsLoaded: true }, $"{words} opens nothing");
+            await Task.Delay(500);
+        }
+        async Task Filled(string words)
+        {
+            var b = Under<Button>(form!).First(x => x.Content as string == words);
+            _ = Dispatcher.BeginInvoke(() => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)));
+            await Until(() => form == null, $"{words} doesn't close it");
         }
         void Down(double by) => Under<ScrollViewer>(Here!).First(s => s.ScrollableHeight > 0).ScrollToVerticalOffset(Here!.Scrolled + by);
         void Go(FocusNavigationDirection way) => (Keyboard.FocusedElement as UIElement)?.MoveFocus(new(way));
@@ -190,6 +208,37 @@ public partial class MainWindow
             who!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             await Until(() => Here is { Kind: "tvPerson", HasSomething: true }, "the person has no page");
             await Shot("33-person", 1500);
+
+            // A download is sorted, a channel made and played, the year looked at, and a profile changed.
+            Open(new() { ["call"] = "tvSort" });
+            await Press("File it in Movies");
+            await Until(() => Here!.Shown.Any(p => p.Kind == "sort-batch" && p.Data.Num("undo") > 0), "it isn't filed", 300);
+            await Shot("50-sort", 1500);
+            Open(new() { ["call"] = "tvChannels" });
+            await Press("New channel", fills: true);
+            foreach (var show in new[] { "Fern & Frost", "Moon Courier" }) Under<CheckBox>(form!).First(b => b.Content is string x && x.StartsWith(show)).IsChecked = true;
+            await Task.Delay(300);
+            Picture("51-new-channel", (FrameworkElement)form!.Content);
+            await Filled("Save");
+            await Until(() => Here!.Shown.Any(p => p.Kind == "channel"), "the channel isn't there");
+            await Shot("52-channels");
+            await Press("Play");
+            await Until(() => At("film") && film.Deck is { Ready: true, Picture: not null }, $"the channel doesn't play: {film.Trouble}", 900);
+            await Shot("53-on-air", 1500);
+            Close_();
+            await Until(() => At("app"), "the channel doesn't close");
+            Open(new() { ["call"] = "tvTime" });
+            await Until(() => Here is { Kind: "tvTime", HasSomething: true }, "there's no year");
+            await Shot("54-year", 1500);
+            Open(new() { ["call"] = "tvProfiles" });
+            await Press("Edit", fills: true);
+            Picture("55-profile", (FrameworkElement)form!.Content);
+            await Filled("Save");
+            await Shot("56-profiles");
+            Open(new() { ["call"] = "tvSettings" });
+            await On("Settings");
+            Down(1e6);
+            await Shot("57-more-settings");
 
             // Narrow, then somebody else watching.
             Width = 560;

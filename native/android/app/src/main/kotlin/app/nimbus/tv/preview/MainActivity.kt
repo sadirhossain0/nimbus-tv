@@ -194,7 +194,7 @@ private fun Shell(m: Model) {
                     }
                     Spacer(Modifier.weight(1f))
                     Round("search", "search", "Search", bare = true) { if (p.kind != "tvSearch") m.open(want("tvSearch", "query" to "")) }
-                    Round("settings", "settings", "Settings", bare = true) { if (p.kind != "tvSettings") m.open(want("tvSettings")) }
+                    if (m.me?.yes("kid") != true) Round("settings", "settings", "Settings", bare = true) { if (p.kind != "tvSettings") m.open(want("tvSettings")) }
                     Me(m)
                 }
             }
@@ -214,7 +214,8 @@ private fun Me(m: Model) = Box {
     DropdownMenu(open, { open = false }) {
         if (m.people.all("list").size > 1) DropdownMenuItem({ Text("Switch profile") }, { open = false; m.switch() })
         DropdownMenuItem({ Text("Look for new videos") }, { open = false; m.refresh() })
-        // Kids can't sign out.
+        // Kids can't change profiles or sign out.
+        if (!me.yes("kid")) DropdownMenuItem({ Text("Profiles…") }, { open = false; m.open(want("tvProfiles")) })
         if (!me.yes("kid")) DropdownMenuItem({ Text("Sign out") }, { open = false; m.sure = Sure("Sign out of this device?", "Your videos stay in Telegram.", "Sign out") { m.signOut() } })
     }
 }
@@ -223,6 +224,7 @@ private fun Me(m: Model) = Box {
 @Composable
 private fun Asked(m: Model) {
     val clipboard = LocalClipboardManager.current
+    m.form?.invoke()
     m.trouble?.let { t ->
         AlertDialog({ m.trouble = null }, text = { Text(t.text) }, confirmButton = { TextButton({ m.trouble = null }) { Text("OK") } }, dismissButton = { TextButton({ clipboard.setText(AnnotatedString("${t.text}\n${t.details}")) }) { Text("Copy details") } })
     }

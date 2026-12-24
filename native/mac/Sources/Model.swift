@@ -18,6 +18,8 @@ struct Told: Equatable {
 }
 
 struct Trouble { let text: String, details: String }
+/// Things to fill in, over the page.
+struct Filling: Identifiable { let id = UUID(), view: AnyView }
 struct Sure { let title: String, about: String, yes: String, act: @MainActor () -> Void }
 
 /// One page: what the engine is asked for it, and what it answered.
@@ -34,7 +36,7 @@ final class Page: ObservableObject, Identifiable {
     var under: Bool { kind == "tvTitle" || kind == "tvHome" && answer?.sub("hero") != nil }
     var title: String {
         if let n = answer?.str("name"), !n.isEmpty { return n }
-        return ["tvHome": "Home", "tvSearch": "Search", "tvCollections": "Collections", "tvUpcoming": "New & coming up"][kind] ?? "Nimbus TV"
+        return ["tvHome": "Home", "tvSearch": "Search", "tvCollections": "Collections", "tvUpcoming": "New & coming up", "tvSort": "Sort downloads", "tvChannels": "Channels", "tvProfiles": "Profiles"][kind] ?? "Nimbus TV"
     }
 }
 
@@ -49,6 +51,7 @@ final class Model: ObservableObject {
     @Published private(set) var busy = false
     @Published var trouble: Trouble?
     @Published var sure: Sure?
+    @Published var form: Filling?
     @Published var said: String?
     /// Something not in the library: only what it's about.
     @Published var about: Told?
@@ -167,7 +170,7 @@ final class Model: ObservableObject {
     }
     private func signedOut() async {
         await film.leave()
-        (pages, people) = ([], Told())
+        (pages, people, form) = ([], Told(), nil)
         Pictures.forget()
         if !demo { Keep.clear() }
         await begin(nil)
@@ -252,6 +255,8 @@ final class Model: ObservableObject {
         let p = Page(call)
         pages.append(p)
         Task { await fill(p) }
+        // Worked out now, rather than one every few seconds.
+        if p.kind == "tvSort" { Task { _ = try? await Engine.ask("tvSortNow") } }
     }
     /// One of the main places: nothing to go back to.
     func section(_ call: [String: Any]) {
@@ -274,9 +279,15 @@ final class Model: ObservableObject {
     func readSettings() async { if let s = Told(try? await Engine.ask("tvSettings")) { settings = s } }
     func set(_ k: String, _ v: Any) { Task { if await guarded({ try await Engine.ask("tvSettings", ["set": [k: v]]) }) { await readSettings(); await redraw() } } }
 
+    func show(_ view: some View) { form = Filling(view: AnyView(view)) }
+    /// One of the places in the menus: not twice.
+    func visit(_ call: String) { if here?.kind != call { open(["call": call]) } }
+    func channel(_ id: String) { Task { await guarded { let a = Told(try await Engine.object("tvChannelNext", ["id": id])); self.film.open(a.str("id"), a.str("key"), start: true, channel: id) } } }
+
     /// A card was pressed: it plays, or its page opens.
     func chosen(_ c: Told) {
-        if !c.str("play").isEmpty { film.open(c.str("id"), c.str("play"), start: false) }
+        if c.yes("channel") { channel(c.str("id")) }
+        else if !c.str("play").isEmpty { film.open(c.str("id"), c.str("play"), start: false) }
         else if c.yes("person") { open(["call": "tvPerson", "id": c.all["id"] ?? ""]) }
         else if c.yes("collection") { open(["call": "tvCollection", "id": c.all["id"] ?? ""]) }
         else if c.str("id").isEmpty { about = c }

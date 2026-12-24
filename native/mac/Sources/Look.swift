@@ -175,7 +175,7 @@ struct Card: View {
         Button { model.chosen(c) } label: { Face(c: c, wide: wide, tall: tall) }.buttonStyle(Lift())
             .accessibilityElement(children: .ignore).accessibilityLabel([c.str("name"), c.str("sub")].filter { !$0.isEmpty }.joined(separator: ", ")).accessibilityAddTraits(.isButton).accessibilityAction { model.chosen(c) }
             .contextMenu {
-                if !c.str("id").isEmpty, !c.yes("collection"), !c.yes("person") {
+                if !c.str("id").isEmpty, !c.yes("collection"), !c.yes("person"), !c.yes("channel") {
                     Button("Open") { model.open(["call": "tvTitle", "id": c.str("id")]) }
                     Button("Add to My List") { model.act("tvMyList", ["id": c.str("id"), "on": true]) }
                     if !c.str("play").isEmpty { Button("Take Off Continue Watching") { model.act("tvHide", ["id": c.str("id"), "on": true]) } }

@@ -25,7 +25,8 @@ struct NimbusTVApp: App {
         Starting.model = model
         _model = StateObject(wrappedValue: model)
     }
-    private var free: Bool { model.stage == .app }
+    private var free: Bool { model.stage == .app && !model.film.on && model.form == nil }
+    private var kid: Bool { model.me?.yes("kid") ?? false }
     var body: some Scene {
         Window("Nimbus TV", id: "main") {
             Main(model: model, film: model.film).frame(minWidth: 760, minHeight: 460).background(Color.night).preferredColorScheme(.dark).tint(Color(0x9D6BFF))
@@ -40,6 +41,11 @@ struct NimbusTVApp: App {
                 Button("Back") { model.back() }.keyboardShortcut("[").disabled(!free || model.pages.count < 2)
                 Divider()
                 ForEach(Array(places.enumerated()), id: \.offset) { n, p in Button(p.name) { model.section(p.to) }.keyboardShortcut(KeyEquivalent(Character("\(n + 1)"))).disabled(!free) }
+                Divider()
+                Button("Channels") { model.visit("tvChannels") }.disabled(!free)
+                Button("Your Year") { model.visit("tvTime") }.disabled(!free)
+                Button("Sort Downloads") { model.visit("tvSort") }.disabled(!free || kid)
+                Button("Profiles") { model.visit("tvProfiles") }.disabled(!free || kid)
             }
         }
         Settings { SettingsView(model: model) }
@@ -65,6 +71,7 @@ struct Main: View {
             Button("OK") {}.keyboardShortcut(.defaultAction)
             Button("Copy Details") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString("\(t.text)\n\(t.details)", forType: .string) }
         }
+        .sheet(item: $model.form) { $0.view.preferredColorScheme(.dark) }
         .confirmationDialog(model.sure?.title ?? "", isPresented: Binding(get: { model.sure != nil }, set: { if !$0 { model.sure = nil } }), presenting: model.sure) { q in Button(q.yes, role: .destructive) { q.act() } } message: { Text($0.about) }
         .alert(model.about?.str("name") ?? "", isPresented: Binding(get: { model.about != nil }, set: { if !$0 { model.about = nil } }), presenting: model.about) { _ in Button("Close") {} } message: { c in Text([c.str("sub"), c.str("overview"), "It isn't in your library."].filter { !$0.isEmpty }.joined(separator: "\n\n")) }
     }
@@ -169,7 +176,7 @@ private struct Bar: View {
         HStack(spacing: 4) {
             if model.pages.count > 1 { Round("chevron.left", "Back", bare: true) { model.back() } }
             ForEach(places, id: \.name) { p in
-                let on = model.isAt(p.to) && page.kind != "tvSearch"
+                let on = model.isAt(p.to) && page.kind != "tvSearch" && page.kind != "tvFind"
                 Button { model.section(p.to) } label: {
                     VStack(spacing: 3) { Text(p.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(on ? .white : Color.dim); Capsule().fill(warm).frame(height: 3).opacity(on ? 1 : 0) }.fixedSize().padding(.horizontal, 12).padding(.top, 4)
                 }
@@ -180,8 +187,10 @@ private struct Bar: View {
             if let me = model.me {
                 Menu {
                     if model.people.list("list").count > 1 { Button("Switch Profile") { Task { await model.change() } } }
+                    if !me.yes("kid") { Button("Profiles…") { model.visit("tvProfiles") } }
+                    Button("Your Year") { model.visit("tvTime") }
                     Button("Look for New Videos") { Task { await model.refresh() } }
-                    // Kids can't sign out.
+                    // Kids can't change profiles or sign out.
                     if !me.yes("kid") { Divider(); Button("Sign Out…") { model.sure = Sure(title: "Sign out of this Mac?", about: "Your videos stay in Telegram.", yes: "Sign Out") { Task { await model.signOut() } } } }
                 } label: { Text(me.str("name")) }
                     .menuStyle(.borderlessButton).fixedSize().padding(.leading, 6)
@@ -200,8 +209,11 @@ private struct SettingsView: View {
             Picker("Home", selection: Binding(get: { model.settings.str("layout") }, set: { model.set("layout", $0) })) { Text("Top 10").tag("top10"); Text("Billboard").tag("billboard"); Text("Sidebar").tag("sidebar"); Text("Category pills").tag("pills") }
             line("autoSort", "Sort downloads by themselves", "Into Movies, TV Series and Anime, when the name says clearly what they are")
             line("tmdb", "Movie and show info", "Posters, stories and ratings from TMDB")
+            KeyRow(model: model)
         }
-        .formStyle(.grouped).frame(width: 480).disabled(model.stage != .app)
+        .formStyle(.grouped).frame(width: 480)
+        // Not for kids.
+        .disabled(model.stage != .app || model.me?.yes("kid") == true)
     }
     private func line(_ k: String, _ title: String, _ about: String) -> some View { Toggle(isOn: Binding(get: { model.settings.yes(k) }, set: { model.set(k, $0) })) { Text(title); Text(about) } }
 }

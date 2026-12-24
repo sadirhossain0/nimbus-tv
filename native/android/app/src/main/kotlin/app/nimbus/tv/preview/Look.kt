@@ -192,7 +192,7 @@ fun Face(c: JSONObject, wide: Dp, tall: Boolean, modifier: Modifier) {
 @Composable
 fun Card(m: Model, c: JSONObject, name: String, wide: Dp, tall: Boolean = false, modifier: Modifier = Modifier.width(wide)) {
     var menu by remember { mutableStateOf(false) }
-    val has = c.str("id") != "" && !c.yes("collection") && !c.yes("person")
+    val has = c.str("id") != "" && !c.yes("collection") && !c.yes("person") && !c.yes("channel")
     Box(modifier) {
         Face(c, wide, tall, Modifier.press(name, RoundedCornerShape(if (tall) 14.dp else 18.dp), more = if (has) ({ menu = true }) else null) { m.chosen(c) }.semantics(mergeDescendants = true) { contentDescription = listOf(c.str("name"), c.str("sub")).filter { it != "" }.joinToString(", ") })
         DropdownMenu(menu, { menu = false }) {

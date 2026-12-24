@@ -144,7 +144,7 @@ fn run(c: Call) -> Res<Value> {
         Call::TvPlaying { id, key, channel } => tv.playing(id.as_deref(), &key, channel.as_deref())?,
         Call::TvPosition { key, at, of, done } => {
             tv.playing.store(!done, std::sync::atomic::Ordering::Relaxed);
-            if lock(&tv.on_channel).as_ref() != Some(&key) {
+            if !lock(&tv.on_channel).contains(&key) {
                 tv.position(&key, at, of, done);
             }
             Value::Null
