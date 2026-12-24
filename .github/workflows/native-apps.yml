@@ -130,7 +130,7 @@ jobs:
           - { on: phone, target: google_apis, api: 34, arch: x86_64, profile: "" }
           - { on: tv, target: android-tv, api: 33, arch: x86, profile: tv_1080p }
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with: { submodules: true }
