@@ -24,3 +24,7 @@ screens/
 
 # Native apps
 native/**/target/
+native/windows/bin/
+native/windows/obj/
+native/windows/demo/
+native/windows/out/

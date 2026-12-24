@@ -47,3 +47,37 @@ jobs:
           tar czf ../../Nimbus-TV-Preview-linux-x64.tar.gz nimbus-tv-preview
       - uses: actions/upload-artifact@v4
         with: { name: Nimbus-TV-Preview-Linux, path: Nimbus-TV-Preview-linux-x64.tar.gz }
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 9.0.x }
+      - name: Run it on the demo library
+        working-directory: native/windows
+        run: |
+          cargo build --release --locked --features demo --manifest-path ../core/Cargo.toml
+          dotnet publish -c Release -o demo
+          mkdir -p ../../shots
+          # Converts the films Windows can't play by itself.
+          node ../../nimbus/desktop/fetch-engine.cjs win-x64
+          cp ../../nimbus/desktop/engine/win-x64/ffmpeg.exe demo/
+          timeout 300 "demo/Nimbus TV Preview.exe" --demo --shots "$(cygpath -w "$(cd ../../shots && pwd)")" || true
+          cat ../../shots/failed.txt 2>/dev/null && exit 1
+          cat ../../shots/done.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens-windows, path: shots/*.png }
+      - name: Test version
+        working-directory: native/windows
+        run: |
+          cargo build --release --locked --manifest-path ../core/Cargo.toml
+          dotnet publish -c Release -o out
+          cp ../../nimbus/desktop/engine/win-x64/ffmpeg.exe out/
+          cp ../../nimbus/desktop/engine/win-x64/NOTICE.txt out/ffmpeg-NOTICE.txt
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: Nimbus-TV-Preview-Windows, path: native/windows/out }

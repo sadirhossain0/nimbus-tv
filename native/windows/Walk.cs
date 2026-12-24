@@ -1,0 +1,217 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace Nimbus;
+
+public partial class MainWindow
+{
+    private static IEnumerable<T> Under<T>(DependencyObject at) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++)
+        {
+            var c = VisualTreeHelper.GetChild(at, i);
+            if (c is T t) yield return t;
+            foreach (var x in Under<T>(c)) yield return x;
+        }
+    }
+
+    /// <summary>"--demo --shots FOLDER": goes through the app on the made-up library, pressing its own buttons, and saves a
+    /// picture of each screen. Without the demo engine it does nothing.</summary>
+    private async Task WalkIfAsked()
+    {
+        var args = Environment.GetCommandLineArgs();
+        var arg = Array.IndexOf(args, "--shots");
+        if (!demo || arg < 0 || arg + 1 >= args.Length) return;
+        var to = args[arg + 1];
+        walking = true;
+
+        void Need(bool ok, string what)
+        {
+            if (ok) return;
+            Picture("failed");
+            File.WriteAllText(Path.Combine(to, "failed.txt"), $"{what}. {last?.Message} {last?.Code}");
+            Environment.Exit(1);
+        }
+        void Picture(string name)
+        {
+            var image = new RenderTargetBitmap((int)Stages.ActualWidth, (int)Stages.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            var back = new DrawingVisual();
+            using (var d = back.RenderOpen()) d.DrawRectangle(Background, null, new(0, 0, Stages.ActualWidth, Stages.ActualHeight));
+            image.Render(back);
+            image.Render(Stages);
+            var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(image) } };
+            using var f = File.Create(Path.Combine(to, name + ".png"));
+            png.Save(f);
+        }
+        async Task Shot(string name, int wait = 900) { await Task.Delay(wait); Picture(name); }
+        async Task Until(Func<bool> what, string words, int tries = 160)
+        {
+            for (var i = 0; i < tries && !what(); i++) await Task.Delay(50);
+            Need(what() && last == null, words);
+        }
+        Task On(string title) => Until(() => At("app") && Here is { HasSomething: true } p && p.Title == title, $"never got to {title}");
+        // Presses the button with these words.
+        async Task Press(string words, bool starts = false)
+        {
+            Button? b = null;
+            await Until(() => (b = Under<Button>(Stages).FirstOrDefault(x => x.IsVisible && x.IsEnabled && AutomationProperties.GetName(x) is var n && (starts ? n.StartsWith(words) : n == words))) != null, $"there's no {words}");
+            b!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        }
+        void Down(double by) => Under<ScrollViewer>(Here!).First(s => s.ScrollableHeight > 0).ScrollToVerticalOffset(Here!.Scrolled + by);
+        void Go(FocusNavigationDirection way) => (Keyboard.FocusedElement as UIElement)?.MoveFocus(new(way));
+
+        try
+        {
+            Need(At("sign-in"), "sign-in isn't shown");
+            await Shot("1-sign-in");
+            var scanning = Scan();
+            await Until(() => CodeDots.Source != null, "there's no code to scan");
+            await Shot("1b-qr");
+            ShowStep(Step.Phone);
+            await scanning;
+            await Submit("+1 555 0100");
+            Need(step == Step.Code, "no code step");
+            await Submit("9");
+            Need(last?.Code == "PHONE_CODE_INVALID" && step == Step.Code, "a wrong code was taken");
+            last = null;
+            await Shot("2-code");
+            await Submit("12345");
+            await Until(() => At("who"), "it never asked who's watching");
+            await Shot("3-who");
+            ((Button)Faces.Children[0]).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+            // Home from top to bottom, with the keyboard too.
+            await On("Home");
+            await Until(() => Here!.Shown.Count(p => p.Kind == "row") > 3, "Home has too few rows");
+            await Shot("4-home", 2000);
+            Activate();
+            Here!.Start();
+            if (IsActive)
+            {
+                Need((Keyboard.FocusedElement as FrameworkElement)?.Tag as string == "play", "the keyboard doesn't start at Play");
+                Go(FocusNavigationDirection.Down);
+                await Task.Delay(300);
+                Need((Keyboard.FocusedElement as FrameworkElement)?.Tag is string t && t.StartsWith("card"), "down from Play isn't a card");
+                Go(FocusNavigationDirection.Right);
+                await Shot("5-keyboard");
+            }
+            Down(500);
+            await Shot("6-rows");
+            Down(1e6);
+            await Shot("7-end");
+
+            foreach (var (place, title, name) in new[] { ("Movies", "Movies", "8-movies"), ("Shows", "TV Series", "9-shows"), ("Anime", "Anime", "10-anime"), ("My List", "My List", "11-my-list") })
+            {
+                await Press(place);
+                await On(title);
+                await Shot(name);
+            }
+            await Press("Movies");
+            await On("Movies");
+            await Press("Filters");
+            await Task.Delay(400);
+            // It's in a window of its own.
+            var open = PresentationSource.CurrentSources.OfType<System.Windows.Interop.HwndSource>().Select(s => s.RootVisual).OfType<FrameworkElement>().FirstOrDefault(v => v != this && Under<Button>(v).Any());
+            Need(open != null, "the filters don't open");
+            Under<Button>(open!).First(b => AutomationProperties.GetName(b) == "Unwatched").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await Until(() => Under<Button>(Stages).Any(b => AutomationProperties.GetName(b) == "Filters (1)"), "the filter isn't on");
+            await Shot("12-filtered");
+
+            Search();
+            await Until(() => Here is { Kind: "tvSearch", Shown.Count: > 0 }, "search doesn't open");
+            await Shot("13-search");
+            Here!.Entry!.Text = "harbor";
+            await Until(() => Here.Shown.Any(p => p.Id == "cards titles"), "nothing was found");
+            await Shot("14-found", 1500);
+            Back();
+            await On("Movies");
+            await Press("Settings");
+            await On("Settings");
+            await Shot("15-settings");
+            Back();
+
+            // A film, its subtitles, and its place kept.
+            await Press("Home");
+            await On("Home");
+            await Press("Movies");
+            await On("Movies");
+            await Press("Glass Harbor", true);
+            await On("Glass Harbor");
+            await Shot("20-title", 1500);
+            await Press("Add to My List");
+            await Press("Take off My List");
+            Need(Under<Button>(Here!).First(b => b.Tag as string == "play") is { } play && AutomationProperties.GetName(play) != "", "there's no Play");
+            await Press(AutomationProperties.GetName(Under<Button>(Here!).First(b => b.Tag as string == "play")));
+            await Until(() => At("film") && film.Deck is { Ready: true, Picture: not null }, $"the film doesn't play: {film.Trouble}", 900);
+            var began = film.Deck!.At;
+            await Until(() => film.Deck is { } d && d.At > began + 1, "the film stands still", 300);
+            await Shot("21-film", 500);
+            film.Press(Key.Space);
+            await Until(() => film.Deck is { On: false }, "it doesn't pause");
+            var here = film.Deck!.At;
+            film.Press(Key.Right);
+            film.Press(Key.Right);
+            film.Press(Key.Right);
+            await Until(() => film.Deck!.At > here + 20, "it doesn't jump");
+            var left = film.Deck.At;
+            film.Press(Key.Space);
+            await Shot("22-jumped", 1500);
+            Close_();
+            await On("Glass Harbor");
+            Need((await Engine.Ask("tvPlaying", new { id = Here!.Call["id"], key = (string?)(await Engine.Ask("tvTitle", new { id = Here.Call["id"] }))!["play"]!["key"] })).Num("from") is double kept && Math.Abs(kept - left) < 12, "the place wasn't kept");
+            await Shot("23-place-kept");
+
+            // A show, one episode watched by hand, and somebody in it.
+            await Press("Shows");
+            await On("TV Series");
+            await Press("Harbor Lights", true);
+            await On("Harbor Lights");
+            await Shot("30-show", 1500);
+            Down(420);
+            await Task.Delay(500);
+            var first = Here!.Shown.First(p => p.Kind == "episode").Data!;
+            Act("tvMark", new { id = first["of"], keys = new[] { first.Str("key") }, on = !first.Is("watched") });
+            await Until(() => Here.Shown.First(p => p.Kind == "episode").Data.Is("watched") != first.Is("watched"), "it isn't marked");
+            await Shot("31-episodes");
+            Down(1e6);
+            await Shot("32-cast");
+            var who = Under<Button>(Here).FirstOrDefault(b => b.IsVisible && b.Tag is string t && t.StartsWith("person"));
+            Need(who != null, "there's nobody in it");
+            who!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            await Until(() => Here is { Kind: "tvPerson", HasSomething: true }, "the person has no page");
+            await Shot("33-person", 1500);
+
+            // Narrow, then somebody else watching.
+            Width = 560;
+            await Press("Home");
+            await On("Home");
+            await Shot("40-narrow", 1500);
+            Width = 1280;
+            await Engine.Ask("tvSwitch");
+            Redraw();
+            await Until(() => At("who"), "it doesn't ask again");
+            var kid = (await Engine.Ask("tvProfiles")).All("list").First(p => p.Is("kid"));
+            await Watch(kid.Str("id"), "");
+            await On("Home");
+            await Shot("41-kids", 1500);
+            await Press("Movies");
+            await On("Movies");
+            await Shot("42-kids-movies");
+
+            await SignOut();
+            Need(At("sign-in") && last == null, "signing out doesn't end at sign-in");
+            File.WriteAllText(Path.Combine(to, "done.txt"), "Every screen was shown.");
+            Environment.Exit(0);
+        }
+        catch (Exception e) { Need(false, $"it stopped: {e}"); }
+
+        void Close_() => film.Press(Key.Escape);
+    }
+}

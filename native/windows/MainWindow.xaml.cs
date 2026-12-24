@@ -1,0 +1,458 @@
+using System.IO;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using static Nimbus.Look;
+
+namespace Nimbus;
+
+/// <summary>The window: starting, signing in, who's watching, and going from page to page.</summary>
+public partial class MainWindow : Window
+{
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr window, int what, ref int value, int size);
+    private enum Step { Phone, Qr, Code, Password }
+
+    private readonly bool demo = Environment.GetCommandLineArgs().Contains("--demo");
+    private readonly FilmPage film;
+    private readonly List<Page> pages = [];
+    private readonly List<(Button Button, JsonObject To)> links = [];
+    private readonly Button me;
+    private readonly DispatcherTimer often = new() { Interval = TimeSpan.FromMinutes(5) }, bread = new() { Interval = TimeSpan.FromSeconds(4) };
+    private string stage = "loading", faces = "";
+    private Step step;
+    private bool busy, toldKeep, refreshing, listening;
+    /// <summary>Asking whether the code was scanned stops when this goes up.</summary>
+    private int scan;
+    private Problem? last;
+    /// <summary>During the walk through the screens, problems are read by it instead of shown.</summary>
+    private bool walking;
+
+    public MainWindow()
+    {
+        try { Engine.Now("settings", new { at = Path.Combine(Keep.Folder, "settings.json") }); }
+        catch (Exception e) when (e is Problem or DllNotFoundException) { }
+        InitializeComponent();
+        film = new(this) { Visibility = Visibility.Collapsed };
+        Stages.Children.Add(film);
+        foreach (var (icon, name, cat) in new[] { ("home", "Home", ""), ("movies", "Movies", "movies"), ("shows", "Shows", "series"), ("anime", "Anime", "anime"), ("list", "My List", "list") })
+        {
+            JsonObject to = cat switch { "" => new() { ["call"] = "tvHome" }, "list" => new() { ["call"] = "tvMyListPage" }, _ => new() { ["call"] = "tvBrowse", ["cat"] = cat } };
+            foreach (var low in new[] { false, true })
+            {
+                var words = Text(name, low ? 11 : 15, FontWeights.SemiBold);
+                words.HorizontalAlignment = HorizontalAlignment.Center;
+                var line = new Border { Height = 3, CornerRadius = new(2), Background = Warm, Margin = new(low ? 14 : 0, 3, low ? 14 : 0, 0) };
+                var b = Bare(low ? Column(Look.Icon(icon, 20).At(0, 0, 0, 3), words, line) : Column(words.At(0, 3), line), name, () => Section(to));
+                b.Padding = low ? new(0, 6, 0, 4) : new(12, 4, 12, 3);
+                b.VerticalAlignment = VerticalAlignment.Center;
+                (low ? (Panel)LowLinks : Links).Children.Add(b);
+                links.Add((b, to));
+            }
+        }
+        Side.Children.Add(Look.Round("search", "Search (Ctrl+F)", Search, bare: true));
+        Side.Children.Add(Look.Round("settings", "Settings", () => Open(new() { ["call"] = "tvSettings" }), bare: true).At(4, 0, 8));
+        Side.Children.Add(me = Bare(new Border(), "Profile", ShowMe));
+        me.VerticalAlignment = VerticalAlignment.Center;
+        SourceInitialized += (_, _) => { var on = 1; _ = DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, ref on, 4); };
+        SizeChanged += (_, _) =>
+        {
+            var narrow = ActualWidth < 860;
+            (Links.Visibility, Low.Visibility) = narrow ? (Visibility.Collapsed, Visibility.Visible) : (Visibility.Visible, Visibility.Collapsed);
+            Places.Margin = new(0, 0, 0, narrow ? 58 : 0);
+        };
+        // The place in a film is on its way before the window is gone.
+        Closing += (_, _) => film.Leave();
+        MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.XButton1) { Back(); e.Handled = true; } };
+        PreviewKeyDown += (_, e) => { if (At("film") && !e.IsRepeat | e.Key is Key.Left or Key.Right or Key.Up or Key.Down && film.Press(e.Key == Key.System ? e.SystemKey : e.Key)) e.Handled = true; };
+        KeyDown += (_, e) =>
+        {
+            if (!At("app")) return;
+            var ctrl = Keyboard.Modifiers == ModifierKeys.Control;
+            if (e.Key is Key.Escape or Key.BrowserBack) Back();
+            else if (ctrl && e.Key == Key.F || e.Key == Key.BrowserSearch) Search();
+            else if (ctrl && e.Key == Key.R || e.Key == Key.F5) Refresh();
+            else return;
+            e.Handled = true;
+        };
+        often.Tick += (_, _) => { if (At("app")) Refresh(); };
+        bread.Tick += (_, _) => { bread.Stop(); Toast.Visibility = Visibility.Collapsed; };
+        Loaded += async (_, _) => { await Start(); await WalkIfAsked(); };
+    }
+
+    public bool At(string name) => stage == name;
+    public void Stage(string name)
+    {
+        stage = name;
+        static Visibility On(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
+        (Loading.Visibility, Welcome.Visibility, SignInPage.Visibility, WhoPage.Visibility) = (On(name == "loading"), On(name is "sign-in" or "who"), On(name == "sign-in"), On(name == "who"));
+        // Under a film the pages stay as they are.
+        Main.Visibility = On(name == "app");
+        film.Visibility = On(name == "film");
+    }
+
+    // ---- start and problems ---------------------------------------------------------------------
+
+    private async Task Start()
+    {
+        var saved = demo ? null : await Task.Run(Keep.Read);
+        // An unreadable saved sign-in shouldn't stop a new one.
+        if (!await Begin(saved) && saved != null) await Begin(null);
+        if (At("loading")) ShowStep(Step.Phone);
+    }
+    private Task<bool> Begin(string? saved) => Guarded(async () =>
+    {
+        var a = await Engine.Ask("start", new { app = "tv", device = $"Nimbus TV on {Environment.MachineName}", saved, cache = Keep.Cache, demo });
+        if (a.Is("signedIn")) Enter(); else ShowStep(Step.Phone);
+    });
+    /// <summary>Shows what went wrong instead of throwing.</summary>
+    public async Task<bool> Guarded(Func<Task> work)
+    {
+        try { await work(); return true; }
+        catch (Exception e) when (e is Problem or DllNotFoundException or IOException or System.Text.Json.JsonException)
+        {
+            var p = e as Problem ?? new Problem("Something went wrong inside Nimbus TV.", e.GetType().Name);
+            if (p.SignedOut) await SignedOut();
+            if (p.Code != "CANCELLED") Tell(p);
+            return false;
+        }
+    }
+    private void Tell(Problem p)
+    {
+        last = p;
+        if (walking) return;
+        var copy = new Button { Content = "Copy details" };
+        copy.Click += (_, _) => { try { Clipboard.SetText($"{p.Message}\nNimbus TV Preview (Windows {Environment.OSVersion.Version.Build}): {p.Code}"); } catch (System.Runtime.InteropServices.COMException) { } };
+        Ask("Nimbus TV", p.Message, null, "OK", null, copy);
+    }
+    /// <summary>Asks before something that can't be taken back.</summary>
+    public bool Sure(string title, string about, string yes) => walking || Ask(title, about, null, yes, "Cancel");
+    private bool Ask(string title, string about, FrameworkElement? field, string yes, string? no, Button? extra = null)
+    {
+        var w = new Window { Title = "Nimbus TV", Owner = this, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false };
+        var ok = new Button { Content = yes, MinWidth = 90, IsDefault = true, Margin = new(8, 0, 0, 0) };
+        ok.Click += (_, _) => w.DialogResult = true;
+        var row = Look.Row(extra, no == null ? null : new Button { Content = no, MinWidth = 90, IsCancel = true, Margin = new(8, 0, 0, 0) }, ok).At(0, 22);
+        row.HorizontalAlignment = HorizontalAlignment.Right;
+        if (no == null) ok.IsCancel = true;
+        w.Content = Column(Text(title, 18, FontWeights.Bold, lines: 0), Text(about, 14, lines: 0).At(0, 8), field, row).At(24, 20, 24, 20);
+        ((FrameworkElement)w.Content).MaxWidth = 440;
+        if (field != null) w.Loaded += (_, _) => field.Focus();
+        return w.ShowDialog() == true;
+    }
+    public void Say(string words)
+    {
+        (ToastText.Text, Toast.Visibility) = (words, Visibility.Visible);
+        AutomationPeerSay(words);
+        bread.Stop();
+        bread.Start();
+    }
+    private void AutomationPeerSay(string words) => System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(ToastText)?.RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.MostRecent, words, "toast");
+    /// <summary>Asks the engine to do something, and shows the page as it is then.</summary>
+    public async void Act(string call, object fields) { if (await Guarded(() => Engine.Ask(call, fields))) Here?.Fill(); }
+
+    private void Save(string saved)
+    {
+        if (demo || saved == "" || Keep.Write(saved) || toldKeep) return;
+        toldKeep = true;
+        Tell(new Problem("Windows couldn't keep your sign-in, so you'll need to sign in again next time.", "KEEP"));
+    }
+
+    private void Enter()
+    {
+        Stage("app");
+        Section(new() { ["call"] = "tvHome" });
+        Refresh();
+        Listen();
+        often.Start();
+    }
+    /// <summary>Reads what's new in Telegram.</summary>
+    public async void Refresh()
+    {
+        if (refreshing) return;
+        refreshing = true;
+        try
+        {
+            Save((await Engine.Ask("ready")).Str("saved"));
+            await Engine.Ask("refresh");
+        }
+        catch (Problem p)
+        {
+            if (p.SignedOut) await Guarded(() => throw p);
+            // Home says what's wrong while there's nothing to show.
+            else if (Here is { HasSomething: true } && p.Code != "CANCELLED") Say(p.Message);
+        }
+        finally { refreshing = false; }
+        Redraw();
+    }
+    /// <summary>Draws again whenever the engine knows something new.</summary>
+    private void Listen()
+    {
+        if (listening) return;
+        listening = true;
+        new Thread(() =>
+        {
+            long seen = 0;
+            while (true)
+            {
+                try
+                {
+                    var now = (long)Engine.Now("tvWait", new { seen })!;
+                    if (now == seen) continue;
+                    seen = now;
+                }
+                // Signed out: it starts again with the next account.
+                catch (Problem) { seen = 0; Thread.Sleep(1000); }
+                Dispatcher.InvokeAsync(Redraw);
+                Thread.Sleep(250);
+            }
+        }) { IsBackground = true, Name = "News" }.Start();
+    }
+    private async void Redraw()
+    {
+        if (!At("app") && !At("who")) return;
+        try
+        {
+            var p = await Engine.Ask("tvProfiles");
+            if (!At("app") && !At("who")) return;
+            if (p.Is("ask")) { Who(p); return; }
+            if (At("who")) Stage("app");
+            if (p.All("list").FirstOrDefault(x => x.Str("id") == p.Str("active")) is { } mine)
+            {
+                (me.Content, me.ToolTip) = (Avatar(mine, 32), mine.Str("name"));
+                AutomationProperties.SetName(me, mine.Str("name"));
+                me.Tag = (p.All("list").Skip(1).Any(), mine.Is("kid"));
+            }
+        }
+        catch (Problem) { }
+        Here?.Fill();
+    }
+    private void ShowMe()
+    {
+        var (several, kid) = me.Tag is (bool a, bool b) ? (a, b) : (false, false);
+        var m = new ContextMenu { PlacementTarget = me, Placement = PlacementMode.Bottom };
+        void Add(string words, Action act) { var i = new MenuItem { Header = words }; i.Click += (_, _) => act(); m.Items.Add(i); }
+        if (several) Add("Switch profile", async () => { if (await Guarded(() => Engine.Ask("tvSwitch"))) Redraw(); });
+        Add("Look for new videos", Refresh);
+        // Kids can't sign out.
+        if (!kid) Add("Sign out", async () => { if (Sure("Sign out of this computer?", "Your videos stay in Telegram.", "Sign out")) await SignOut(); });
+        m.IsOpen = true;
+    }
+    private async Task SignOut()
+    {
+        Stage("loading");
+        try { await Engine.Ask("signOut"); } catch (Problem) { }
+        await SignedOut();
+    }
+    private async Task SignedOut()
+    {
+        film.Leave();
+        Clear();
+        Pictures.Forget();
+        if (!demo) Keep.Clear();
+        await Begin(null);
+    }
+
+    // ---- sign-in ---------------------------------------------------------------------------------
+
+    private void ShowStep(Step s, string? hint = null)
+    {
+        step = s;
+        (SignInTitle.Text, SignInText.Text, FieldLabel.Text) = s switch
+        {
+            Step.Qr => ("Sign in with your phone", "In Telegram on your phone, open Settings, Devices, Link Desktop Device, and point it at this code.", ""),
+            Step.Code => ("Enter the code", "Telegram sent a code to your Telegram app.", "Code"),
+            Step.Password => ("Enter your password", "Your account has two-step verification." + (string.IsNullOrEmpty(hint) ? "" : $" Hint: {hint}"), "Telegram password"),
+            _ => ("Sign in to Nimbus TV", "Your movies and shows, from your own Telegram. Use the phone number of your account.", "Phone number, like +1 555 0100"),
+        };
+        (Plain.Text, Secret.Password, CodeDots.Source) = ("", "", null);
+        scan++;
+        static Visibility On(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
+        Code.Visibility = On(s == Step.Qr);
+        FieldLabel.Visibility = Next.Visibility = On(s != Step.Qr);
+        Plain.Visibility = On(s is Step.Phone or Step.Code);
+        Secret.Visibility = On(s == Step.Password);
+        Other.Content = s switch { Step.Phone => "Use a QR code", Step.Qr => "Use a phone number", _ => "Use another number" };
+        Next.Content = s == Step.Phone ? "Next" : "Sign in";
+        Stage("sign-in");
+        if (s == Step.Password) Secret.Focus(); else if (s == Step.Qr) Other.Focus(); else Plain.Focus();
+    }
+    private async Task Submit(string value)
+    {
+        if (busy || string.IsNullOrWhiteSpace(value)) return;
+        busy = true;
+        SignInPage.IsEnabled = false;
+        await Guarded(async () => NextStep(step switch
+        {
+            Step.Phone => await Engine.Ask("sendCode", new { phone = value }),
+            Step.Code => await Engine.Ask("code", new { code = value }),
+            _ => await Engine.Ask("password", new { password = value }),
+        }));
+        busy = false;
+        SignInPage.IsEnabled = true;
+        if (At("sign-in")) (step == Step.Password ? (Control)Secret : Plain).Focus();
+    }
+    private void NextStep(JsonNode? a)
+    {
+        switch (a.Str("step"))
+        {
+            case "code": ShowStep(Step.Code); break;
+            case "password": ShowStep(Step.Password, a.Str("hint")); break;
+            default: Save(a.Str("saved")); Enter(); break;
+        }
+    }
+    /// <summary>Shows a code, and asks every few seconds whether it was scanned. Each code works for half a minute.</summary>
+    private async Task Scan()
+    {
+        ShowStep(Step.Qr);
+        var mine = scan;
+        if (!await Guarded(async () =>
+        {
+            while (scan == mine)
+            {
+                JsonNode? a;
+                try { a = await Engine.Ask("qr"); } catch (Problem) when (scan != mine) { return; }
+                if (scan != mine) return;
+                if (a.Str("step") != "qr") { NextStep(a); return; }
+                CodeDots.Source = Dots([.. a.All("dots").Select(d => (string)d!)]);
+                await Task.Delay(3000);
+            }
+        }) && scan == mine) ShowStep(Step.Phone);
+    }
+    private static DrawingImage Dots(string[] rows)
+    {
+        var all = new GeometryGroup();
+        for (var y = 0; y < rows.Length; y++)
+            for (var x = 0; x < rows[y].Length; x++)
+                if (rows[y][x] == '1') all.Children.Add(new RectangleGeometry(new Rect(x, y, 1, 1)));
+        var image = new DrawingImage(new GeometryDrawing(Brushes.Black, null, all));
+        image.Freeze();
+        return image;
+    }
+    private async void OnNext(object sender, RoutedEventArgs e) => await Submit(step == Step.Password ? Secret.Password : Plain.Text);
+    private async void OnFieldKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        await Submit(step == Step.Password ? Secret.Password : Plain.Text);
+    }
+    private async void OnOther(object sender, RoutedEventArgs e) { if (step == Step.Phone) await Scan(); else ShowStep(Step.Phone); }
+
+    // ---- who's watching --------------------------------------------------------------------------
+
+    private void Who(JsonNode? p)
+    {
+        var all = p!["list"]!.ToJsonString();
+        if (At("who") && all == faces) return;
+        faces = all;
+        Faces.Children.Clear();
+        foreach (var x in p.All("list"))
+        {
+            var (id, name, pin) = (x.Str("id"), x.Str("name"), x.Is("pin"));
+            var face = new Grid { Children = { Avatar(x, 128) } };
+            if (x.Is("kid")) face.Children.Add(new Border { Background = Solid("#FFB020"), CornerRadius = new(9), Padding = new(8, 2, 8, 3), Margin = new(0, 0, 0, 8), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Child = Text("KIDS", 11, FontWeights.Black, Brushes.Black) });
+            var words = Look.Row(Text(name, 15, FontWeights.SemiBold), pin ? Look.Icon("lock", 13).At(6) : null).At(0, 12);
+            words.HorizontalAlignment = HorizontalAlignment.Center;
+            Faces.Children.Add(Look.Card(Column(face, words), name, async () =>
+            {
+                var digits = "";
+                if (pin)
+                {
+                    var box = new PasswordBox { Margin = new(0, 14, 0, 0) };
+                    AutomationProperties.SetName(box, "PIN");
+                    if (!Ask($"{name}'s PIN", "", box, "Watch", "Cancel")) return;
+                    digits = box.Password;
+                }
+                await Watch(id, digits);
+            }).At(12, 0, 12, 16));
+        }
+        Stage("who");
+        Dispatcher.InvokeAsync(() => (Faces.Children.Count > 0 ? Faces.Children[0] : null)?.Focus(), DispatcherPriority.Background);
+    }
+    private Task<bool> Watch(string id, string pin) => Guarded(async () =>
+    {
+        await Engine.Ask("tvProfile", new { id, pin });
+        Stage("app");
+        Clear();
+        Section(new() { ["call"] = "tvHome" });
+        Redraw();
+    });
+
+    // ---- going around ----------------------------------------------------------------------------
+
+    public Page? Here => pages.LastOrDefault();
+    private void Clear() { pages.Clear(); Places.Children.Clear(); }
+    /// <summary>One of the main places: nothing to go back to.</summary>
+    private void Section(JsonObject to)
+    {
+        if (pages is [var only] && JsonNode.DeepEquals(only.Call["call"], to["call"]) && JsonNode.DeepEquals(only.Call["cat"], to["cat"])) { only.ToTop(); return; }
+        Clear();
+        Open(to.Copy()!.AsObject());
+    }
+    public void Open(JsonObject call)
+    {
+        if (Here is { } old) old.Visibility = Visibility.Collapsed;
+        var p = new Page(this, call);
+        pages.Add(p);
+        Places.Children.Add(p);
+        p.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
+        Arrived();
+        p.Fill();
+    }
+    public void Back()
+    {
+        if (At("film")) { film.Close(); return; }
+        if (!At("app") || pages.Count < 2) return;
+        Places.Children.Remove(Here!);
+        pages.RemoveAt(pages.Count - 1);
+        Here!.Visibility = Visibility.Visible;
+        Arrived();
+        Here.Fill();
+        Dispatcher.InvokeAsync(Here.Start, DispatcherPriority.Background);
+    }
+    private void Search()
+    {
+        if (Here is { Kind: "tvSearch" } p) p.Start(); else Open(new() { ["call"] = "tvSearch", ["query"] = "" });
+    }
+    private void Arrived()
+    {
+        var (root, here) = (pages[0].Call, Here!);
+        foreach (var (b, to) in links)
+        {
+            var on = JsonNode.DeepEquals(root["call"], to["call"]) && JsonNode.DeepEquals(root["cat"], to["cat"]) && here.Kind is not ("tvSearch" or "tvSettings");
+            var inside = (StackPanel)b.Content;
+            inside.Children[^1].Visibility = on ? Visibility.Visible : Visibility.Hidden;
+            b.Opacity = on ? 1 : 0.72;
+        }
+        Named(here);
+        Cover(here);
+    }
+    public void Named(Page p) { if (p == Here && !At("film")) Title = p.Title == "" ? "Nimbus TV Preview" : p.Title; }
+    /// <summary>The bar is clear over a big picture, and solid once that's scrolled away.</summary>
+    public void Cover(Page p) { if (p == Here) Bar.Background = p.Under && p.Scrolled < 24 ? Slope("#CC0B0A10", "#000B0A10", 90) : Night; }
+
+    /// <summary>A card was pressed: it plays, or its page opens.</summary>
+    public void Chosen(JsonNode c)
+    {
+        if (c.Is("collection")) Open(new() { ["call"] = "tvCollection", ["id"] = c["id"].Copy() });
+        else if (c.Str("play") is { Length: > 0 } key) Play(c.Str("id"), key, false);
+        else if (c.Is("person")) Open(new() { ["call"] = "tvPerson", ["id"] = c["id"].Copy() });
+        // Not in the library: what it's about, and nothing to play.
+        else if (c["id"] == null) Ask(c.Str("name"), string.Join("\n\n", new[] { c.Str("sub"), c.Str("overview"), "It isn't in your library." }.Where(x => x != "")), null, "Close", null);
+        else Open(new() { ["call"] = "tvTitle", ["id"] = c["id"].Copy() });
+    }
+    public void Play(string id, string key, bool start) => film.Open(id, key, start);
+    public void Played()
+    {
+        Stage("app");
+        if (Here is not { } p) return;
+        Named(p);
+        Redraw();
+        Dispatcher.InvokeAsync(p.Start, DispatcherPriority.Background);
+    }
+}
