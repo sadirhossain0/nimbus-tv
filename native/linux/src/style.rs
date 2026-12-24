@@ -4,7 +4,7 @@ use gtk::glib;
 use gtk::gdk;
 
 macro_rules! icons { ($($n:literal),*) => { &[$(($n, include_str!(concat!("../icons/tv-", $n, "-symbolic.svg")))),*] } }
-const ICONS: &[(&str, &str)] = icons!("small", "share", "together", "downloaded", "downloading", "search", "home", "movies", "shows", "anime", "list", "listadd", "settings", "play", "pause", "back", "less", "more", "next", "info", "shuffle", "again", "done", "notdone", "subs", "sound", "muted", "full", "unfull", "trailer", "menu", "star", "people", "lock", "sort", "filter", "close", "add", "download", "small", "into", "chat", "cloud");
+const ICONS: &[(&str, &str)] = icons!("go", "small", "share", "together", "downloaded", "downloading", "search", "home", "movies", "shows", "anime", "list", "listadd", "settings", "play", "pause", "back", "less", "more", "next", "info", "shuffle", "again", "done", "notdone", "subs", "sound", "muted", "full", "unfull", "trailer", "menu", "star", "people", "lock", "sort", "filter", "close", "add", "download", "small", "into", "chat", "cloud");
 
 const CSS: &str = r#"
 @define-color accent_color #b794ff; @define-color accent_bg_color #6f4ee0; @define-color accent_fg_color #fff;
@@ -19,7 +19,8 @@ checkbutton check:not(:checked) { box-shadow: inset 0 0 0 2px rgba(255,255,255,.
 .overhead .round { background: none; } .overhead .round:hover, .overhead .round:focus-visible { background: rgba(255,255,255,.1); }
 .goto { background: none; padding: 6px 12px; font-size: 15px; font-weight: 600; color: rgba(255,255,255,.7); border-radius: 8px; box-shadow: none; }
 .goto:hover, .goto:focus-visible { color: #fff; background: rgba(255,255,255,.08); }
-.goto.on { color: #fff; font-weight: 800; background: linear-gradient(135deg, #8b5cff, #ff4d7d) no-repeat 50% 100% / 60% 3px; }
+.goto { background: linear-gradient(135deg, #8b5cff, #ff4d7d) no-repeat 50% 100% / 0 3px; transition: background-size 200ms ease-out, background-color 160ms, color 160ms; }
+.goto.on { color: #fff; font-weight: 800; background-size: 60% 3px; }
 .aside { background: #131219; }
 .aside-link { background: none; padding: 10px 18px; font-size: 15px; font-weight: 600; color: rgba(255,255,255,.7); border-radius: 0; box-shadow: none; }
 .aside-link:hover, .aside-link:focus-visible { color: #fff; background: rgba(255,255,255,.1); outline-offset: -3px; }
@@ -30,7 +31,7 @@ checkbutton check:not(:checked) { box-shadow: inset 0 0 0 2px rgba(255,255,255,.
 .tab { background: none; padding: 6px 0; font-size: 11px; font-weight: 600; color: rgba(255,255,255,.65); border-radius: 0; box-shadow: none; }
 .tab.on { color: #fff; }
 .card { background: none; padding: 0; border-radius: 18px; box-shadow: none; transition: transform 200ms cubic-bezier(.2,.8,.2,1); outline: 0 solid transparent; }
-.card:hover, .card:focus-visible { transform: scale(1.05); background: none; }
+.card:hover, .card:focus-visible { transform: translateY(-5px) rotate(-1.2deg) scale(1.05); background: none; }
 .card:focus-visible .frame, gridview > child:focus-visible .frame { box-shadow: 0 0 0 3px #fff; }
 .frame { border-radius: 18px; background: #1d1a27; }
 .frame.poster { border-radius: 14px; }
@@ -45,7 +46,7 @@ checkbutton check:not(:checked) { box-shadow: inset 0 0 0 2px rgba(255,255,255,.
 .big { font-size: 118px; font-weight: 900; color: rgba(255,255,255,.2); margin-right: -14px; }
 .row-title { font-size: 20px; font-weight: 800; }
 gridview { background: none; padding: 4px 36px 48px; } gridview > child { padding: 10px; border-radius: 18px; background: none; outline: none; transition: transform 200ms cubic-bezier(.2,.8,.2,1); }
-gridview > child:hover, gridview > child:focus-visible { transform: scale(1.04); }
+gridview > child:hover, gridview > child:focus-visible { transform: translateY(-4px) rotate(-1.2deg) scale(1.04); }
 .hero-shade { background: linear-gradient(90deg, rgba(11,10,16,.92), rgba(11,10,16,.35) 55%, rgba(11,10,16,0)), linear-gradient(rgba(11,10,16,0) 45%, #0b0a10); }
 .title-shade { background: linear-gradient(90deg, rgba(11,10,16,.94), rgba(11,10,16,.55) 60%, rgba(11,10,16,.25)), linear-gradient(rgba(11,10,16,.1) 40%, #0b0a10); }
 .kicker { font-weight: 800; font-size: 13px; color: #d9c7ff; }
@@ -56,7 +57,6 @@ gridview > child:hover, gridview > child:focus-visible { transform: scale(1.04);
 .play { background: #fff; color: #0b0a10; font-weight: 800; font-size: 16px; padding: 9px 22px; border-radius: 10px; }
 .play:hover { background: #e4e0ef; }
 .other { background: rgba(255,255,255,.16); color: #fff; font-weight: 700; font-size: 15px; padding: 9px 18px; border-radius: 10px; }
-.other:hover { background: rgba(255,255,255,.26); }
 .round { background: rgba(255,255,255,.14); border-radius: 99px; min-width: 42px; min-height: 42px; padding: 0; }
 .round:hover { background: rgba(255,255,255,.26); } .round.on { background: #6f4ee0; }
 .chip { border-radius: 99px; padding: 5px 15px; background: rgba(255,255,255,.09); font-weight: 600; box-shadow: none; }
@@ -65,7 +65,7 @@ gridview > child:hover, gridview > child:focus-visible { transform: scale(1.04);
 button:focus-visible, menubutton > button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .card:focus-visible { outline: none; }
 .episode label { font-weight: 400; } .episode .name { font-weight: 700; }
-.episode { background: none; padding: 10px; border-radius: 16px; box-shadow: none; } .episode:hover { background: rgba(255,255,255,.07); }
+.episode { background: none; padding: 10px; border-radius: 16px; box-shadow: none; }
 .episode .name { font-weight: 700; font-size: 16px; }
 .person .name { font-weight: 700; font-size: 13px; } .face { border-radius: 99px; background: #2a2636; font-size: 30px; font-weight: 800; }
 .note { background: rgba(255,255,255,.07); border-radius: 14px; padding: 12px 18px; font-weight: 600; box-shadow: none; }
@@ -97,6 +97,34 @@ preferencesgroup .subtitle, preferencesgroup .description { font-size: 13px; }
 .going { background: rgba(42,38,54,.96); padding: 7px 14px; border-radius: 99px; font-size: 13px; }
 .party { background: #17151f; padding: 10px 24px; border-top: 1px solid rgba(255,255,255,.1); }
 .film-party { border-radius: 99px; padding: 4px 13px; background: rgba(111,78,224,.85); color: #fff; font-weight: 600; }
+/* Small answers to what's pressed or pointed at. The system's own switch for animations turns every one of them off. */
+/* The line under the place: it hops over from where it was. */
+@keyframes hop-on { from { background-position: 0% 100%; background-size: 0 3px; } 60% { background-size: 80% 3px; } to { background-position: 50% 100%; background-size: 60% 3px; } }
+@keyframes hop-back { from { background-position: 100% 100%; background-size: 0 3px; } 60% { background-size: 80% 3px; } to { background-position: 50% 100%; background-size: 60% 3px; } }
+.goto.on.hop-on { animation: hop-on 300ms ease-out; } .goto.on.hop-back { animation: hop-back 300ms ease-out; }
+.tab.on image { animation: hop-up 280ms ease-out; } @keyframes hop-up { from { transform: none; } 45% { transform: translateY(-5px); } to { transform: none; } }
+/* Letters roll over, one after the other. */
+.roll label { transition: transform 260ms cubic-bezier(.3,.7,.2,1); } .roll .under { transform: translateY(28px); }
+button:hover .roll .over, button:focus-visible .roll .over { transform: translateY(-28px); } button:hover .roll .under, button:focus-visible .roll .under { transform: none; }
+/* One arrow leaves, the next one comes. */
+.relay image { transition: transform 260ms cubic-bezier(.3,.7,.2,1); } .relay .under { transform: translateX(-30px); }
+button:hover .relay .over, button:focus-visible .relay .over { transform: translateX(30px); } button:hover .relay .under, button:focus-visible .relay .under { transform: none; }
+/* A line is drawn around it. */
+.other { background: linear-gradient(#b794ff,#b794ff) no-repeat 0 0 / 0 2px, linear-gradient(#b794ff,#b794ff) no-repeat 100% 0 / 2px 0, linear-gradient(#b794ff,#b794ff) no-repeat 100% 100% / 0 2px, linear-gradient(#b794ff,#b794ff) no-repeat 0 100% / 2px 0, rgba(255,255,255,.16); transition: background-size 320ms ease-out, background-color 160ms; }
+.other:hover { background-color: rgba(255,255,255,.22); background-size: 100% 2px, 2px 100%, 100% 2px, 2px 100%; }
+/* Corners around the episode or person it's at. */
+.episode { background: linear-gradient(#fff,#fff) no-repeat 0 0 / 0 2px, linear-gradient(#fff,#fff) no-repeat 0 0 / 2px 0, linear-gradient(#fff,#fff) no-repeat 100% 0 / 0 2px, linear-gradient(#fff,#fff) no-repeat 100% 0 / 2px 0, linear-gradient(#fff,#fff) no-repeat 0 100% / 0 2px, linear-gradient(#fff,#fff) no-repeat 0 100% / 2px 0, linear-gradient(#fff,#fff) no-repeat 100% 100% / 0 2px, linear-gradient(#fff,#fff) no-repeat 100% 100% / 2px 0; border-radius: 4px; transition: background-size 180ms ease-out, background-color 160ms; }
+.episode:hover, .episode:focus-visible { background-color: rgba(255,255,255,.05); background-size: 16px 2px, 2px 16px, 16px 2px, 2px 16px, 16px 2px, 2px 16px, 16px 2px, 2px 16px; }
+/* A line drawn under a name, as with a pen. */
+.person .name, .penned { background: linear-gradient(90deg, #b794ff, #ff4d7d) no-repeat 0 100% / 0 2px; padding-bottom: 3px; transition: background-size 260ms ease-out; }
+button:hover .person .name, button:focus-visible .person .name, button:hover .penned, button:focus-visible .penned { background-size: 100% 2px; }
+/* The plus is a cross while what it opened is there. */
+.plus image { transition: transform 220ms cubic-bezier(.3,1.4,.5,1); } .plus:hover image { transform: rotate(90deg); } .plus.open image { transform: rotate(135deg); }
+/* Sent: the arrow has become a tick. */
+@keyframes sent { from { transform: translateY(-14px) scale(.5); opacity: 0; } 65% { transform: translateY(2px) scale(1.15); opacity: 1; } to { transform: none; opacity: 1; } } .sent image { animation: sent 420ms ease-out; }
+/* A box fills from its middle. */
+checkbutton > check { background-image: linear-gradient(#6f4ee0,#6f4ee0); background-repeat: no-repeat; background-position: 50% 50%; background-size: 0 0; transition: background-size 180ms ease-out; background-color: transparent; }
+checkbutton > check:checked { background-size: 100% 100%; }
 .upnext { background: rgba(23,21,31,.96); border-radius: 18px; padding: 12px; border: 1px solid rgba(255,255,255,.12); }
 "#;
 
@@ -104,7 +132,9 @@ pub fn begin() {
     adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
     let Some(display) = gdk::Display::default() else { return };
     let css = gtk::CssProvider::new();
-    css.load_from_string(CSS);
+    // Each letter a little after the one before.
+    let after: String = (0..16).map(|n| format!(".roll .n{n} {{ transition-delay: {}ms; }}\n", n * 16)).collect();
+    css.load_from_string(&format!("{CSS}{after}"));
     gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     // The icon theme only reads files.
     let at = crate::engine::cache().join("icons");
@@ -130,8 +160,52 @@ pub fn round(name: &str, tip: &str, size: i32) -> gtk::Button {
 pub fn worded(name: &str, words: &str, class: &str) -> gtk::Button {
     let b = gtk::Box::builder().spacing(8).build();
     b.append(&image(name, 22));
-    b.append(&gtk::Label::new(Some(words)));
-    gtk::Button::builder().child(&b).css_classes([class]).valign(gtk::Align::Center).build()
+    if class == "play" { b.append(&roll(words)) } else { b.append(&gtk::Label::new(Some(words))) }
+    let x = gtk::Button::builder().child(&b).css_classes([class]).valign(gtk::Align::Center).build();
+    x.update_property(&[gtk::accessible::Property::Label(words)]);
+    if name == "add" {
+        x.add_css_class("plus");
+        x.connect_clicked(|x| {
+            let Some(w) = x.root().and_downcast::<adw::ApplicationWindow>() else { return };
+            x.add_css_class("open");
+            let x = x.downgrade();
+            let id = std::rc::Rc::new(std::cell::Cell::new(None));
+            let me = id.clone();
+            id.set(Some(w.connect_visible_dialog_notify(move |w| if w.visible_dialog().is_none() {
+                if let Some(x) = x.upgrade() { x.remove_css_class("open") }
+                if let Some(id) = me.take() { w.disconnect(id) }
+            })));
+        });
+    }
+    x
+}
+/// Words whose letters roll over when their button is pointed at.
+fn roll(words: &str) -> gtk::Box {
+    let b = gtk::Box::builder().css_classes(["roll"]).build();
+    for (n, c) in words.chars().enumerate() {
+        let one = |class: &str| {
+            let l = gtk::Label::builder().label(if c == ' ' { "\u{a0}".to_string() } else { c.to_string() }).css_classes([class.to_string(), format!("n{}", n.min(15))]).build();
+            l.set_accessible_role(gtk::AccessibleRole::Presentation);
+            l
+        };
+        let o = gtk::Overlay::builder().child(&one("over")).overflow(gtk::Overflow::Hidden).build();
+        o.add_overlay(&one("under"));
+        b.append(&o);
+    }
+    b
+}
+/// An arrow that leaves and comes again when its button is pointed at.
+pub fn relay(size: i32) -> gtk::Overlay {
+    let one = |class: &str| { let i = image("go", size); i.add_css_class(class); i };
+    let o = gtk::Overlay::builder().child(&one("over")).css_classes(["relay"]).overflow(gtk::Overflow::Hidden).halign(gtk::Align::Center).build();
+    o.add_overlay(&one("under"));
+    o
+}
+/// Whether this has only now become done: that's shown once, not each time its page is made again.
+pub fn just_done(what: &str, state: &str) -> bool {
+    thread_local! { static WAS: std::cell::RefCell<std::collections::HashMap<String, bool>> = Default::default() }
+    let done = state == "done";
+    WAS.with_borrow_mut(|w| w.insert(what.into(), done) == Some(false) && done)
 }
 pub fn words(text: &str, class: &str) -> gtk::Label {
     gtk::Label::builder().label(text).css_classes([class]).xalign(0.0).halign(gtk::Align::Start).build()

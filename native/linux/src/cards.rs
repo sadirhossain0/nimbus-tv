@@ -212,8 +212,11 @@ impl Ui {
         if let Some(n) = r["more"]["count"].as_i64() {
             let b = gtk::Button::builder().css_classes(["card"]).valign(gtk::Align::Center).build();
             let inside = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["frame"]).width_request(168).height_request(if style == "posters" { TALL.1 } else { WIDE.1 }).build();
-            let l = gtk::Label::builder().label(format!("See all\n{n}")).justify(gtk::Justification::Center).vexpand(true).css_classes(["row-title"]).build();
-            inside.append(&l);
+            let l = gtk::Label::builder().label(format!("See all\n{n}")).justify(gtk::Justification::Center).css_classes(["row-title"]).build();
+            let v = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(10).valign(gtk::Align::Center).vexpand(true).build();
+            v.append(&l);
+            v.append(&crate::style::relay(26));
+            inside.append(&v);
             b.set_child(Some(&inside));
             let (ui, to) = (Rc::downgrade(self), if r["more"]["source"].is_string() { json!({ "call": "tvSource", "id": r["more"]["source"] }) } else { json!({ "call": "tvBrowse", "cat": r["more"]["browse"] }) });
             b.connect_clicked(move |_| if let Some(ui) = ui.upgrade() { ui.open(to.clone()) });
@@ -251,7 +254,7 @@ pub fn person(c: &Value) -> gtk::Box {
     f.set_halign(gtk::Align::Center);
     b.append(&f);
     for (k, class) in [("name", "name"), ("sub", "dim")] {
-        let l = gtk::Label::builder().label(text(c, k)).css_classes([class]).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(14).build();
+        let l = gtk::Label::builder().label(text(c, k)).css_classes([class]).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(14).halign(gtk::Align::Center).build();
         b.append(&l);
     }
     b

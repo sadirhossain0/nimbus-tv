@@ -125,7 +125,7 @@ private struct Contents: View {
                         Button { model.open(["call": "tvPerson", "id": c.all["id"] ?? ""]) } label: {
                             VStack(spacing: 2) {
                                 Group { if c.words("pictures").isEmpty { Color(0x2A2636).overlay { Text(c.str("name").prefix(1)).font(.system(size: 32, weight: .bold)) } } else { Picture(from: c.words("pictures"), name: c.str("name"), wide: 96) } }.frame(width: 96, height: 96).clipShape(Circle())
-                                Text(c.str("name")).font(.system(size: 13, weight: .bold)).padding(.top, 6)
+                                Text(c.str("name")).font(.system(size: 13, weight: .bold)).padding(.top, 6).overlay(alignment: .bottom) { Pen().offset(y: 3) }
                                 Text(c.str("sub")).font(.system(size: 12.5)).foregroundStyle(Color.dim)
                             }
                             .lineLimit(1).frame(width: 120)
@@ -150,7 +150,7 @@ private struct Contents: View {
             if let h = a.sub("hero") { Hero(model: model, h: h, size: size) }
             if a.list("pills").count > 1 { Flow { ForEach(a.list("pills"), id: \.key) { p in Chip(p.str("name"), on: a.str("pill") == p.str("id")) { model.again("pill", p.str("id")) } } }.padding(.horizontal, side).padding(.top, 14) }
             if !a.str("away").isEmpty { Text(a.str("away")).font(.system(size: 14)).foregroundStyle(Color.dim).padding(.horizontal, side).padding(.top, 12) }
-            if !a.str("toSort").isEmpty { Worded("tray.full", a.str("toSort")) { model.open(["call": "tvSort"]) }.padding(.horizontal, side).padding(.top, 12) }
+            if !a.str("toSort").isEmpty { Worded("tray.full", a.str("toSort"), arrow: true) { model.open(["call": "tvSort"]) }.padding(.horizontal, side).padding(.top, 12) }
             ForEach(Array(a.list("rows").enumerated()), id: \.element.key) { _, r in VStack(alignment: .leading, spacing: 0) { row(r.str("title"), r.str("style"), r.list("cards"), more: r.sub("more")) } }
         }
     }
@@ -204,7 +204,7 @@ struct Row: View {
                     if style == "channels" { Worded("slider.horizontal.3", "Edit Channels") { model.open(["call": "tvChannels"]) }.frame(height: 144) }
                     if let count = more?.num("count") {
                         Button { model.open(more!.str("source").isEmpty ? ["call": "tvBrowse", "cat": more!.str("browse")] : ["call": "tvSource", "id": more!.str("source")]) } label: {
-                            Text("See all\n\(Int(count))").font(.system(size: 18, weight: .heavy)).multilineTextAlignment(.center).frame(width: 168, height: tall ? 252 : 144).background(Color(0x1D1A27), in: RoundedRectangle(cornerRadius: 18))
+                            VStack(spacing: 8) { Text("See all\n\(Int(count))").font(.system(size: 18, weight: .heavy)).multilineTextAlignment(.center); Relay(size: 20) }.frame(width: 168, height: tall ? 252 : 144).background(Color(0x1D1A27), in: RoundedRectangle(cornerRadius: 18))
                         }
                         .buttonStyle(Lift()).steered(18) { model.open(more!.str("source").isEmpty ? ["call": "tvBrowse", "cat": more!.str("browse")] : ["call": "tvSource", "id": more!.str("source")]) }.id(cards.count)
                     }
@@ -312,6 +312,7 @@ private extension Told { var crew: String { "\(str("label")): \(list("people").m
 private struct Episode: View {
     let model: Model, of: String, e: Told
     @State private var over = false
+    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
         HStack(spacing: 6) {
             line
@@ -331,7 +332,8 @@ private struct Episode: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(10).background(.white.opacity(over ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 18)).contentShape(Rectangle())
+            .padding(10).background(.white.opacity(over ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 4))
+            .overlay { Corners(long: over ? 16 : 0).stroke(.white, lineWidth: 2).animation(still ? nil : .easeOut(duration: 0.18), value: over) }.contentShape(Rectangle())
         }
         .buttonStyle(.plain).steered(18) { model.film.open(of, key, start: false) }.onHover { over = $0 }.accessibilityElement(children: .combine)
         .contextMenu {

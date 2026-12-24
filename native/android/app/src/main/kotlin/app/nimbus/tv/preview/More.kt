@@ -246,7 +246,7 @@ private fun ChannelForm(m: Model, c: JSONObject?, shows: List<JSONObject>) {
         // The ones already in it first.
         shows.sortedBy { it.str("show") !in was }.forEach { s ->
             val id = s.str("show")
-            Pick(s.str("name"), s.str("episodes"), { Checkbox(id in on, null) }) { on = if (id in on) on - id else on + id }
+            Pick(s.str("name"), s.str("episodes"), { Filled(id in on) }) { on = if (id in on) on - id else on + id }
         }
     }
 }

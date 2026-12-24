@@ -78,7 +78,7 @@ struct Main: View {
     }
     private var app: some View {
         ZStack {
-            Shell(model: model).opacity(film.on ? 0 : 1).disabled(film.on).accessibilityHidden(film.on)
+            Shell(model: model).environment(\.opened, model.form != nil).opacity(film.on ? 0 : 1).disabled(film.on).accessibilityHidden(film.on)
             if film.on { FilmPage(film: film).environment(\.overFilm, true) }
         }
     }
@@ -260,13 +260,16 @@ private struct Aside: View {
 private struct Bar: View {
     @ObservedObject var model: Model
     @ObservedObject var page: Page
+    @Namespace private var hops
+    @Environment(\.accessibilityReduceMotion) private var still
+    private var at: String { page.kind == "tvSearch" || page.kind == "tvFind" ? "" : places.first { model.isAt($0.to) }?.name ?? "" }
     var body: some View {
         HStack(spacing: 4) {
             if model.pages.count > 1 { Round("chevron.left", "Back", bare: true) { model.back() } }
             if !model.beside { ForEach(places, id: \.name) { p in
                 let on = model.isAt(p.to) && page.kind != "tvSearch" && page.kind != "tvFind"
                 Button { model.section(p.to) } label: {
-                    VStack(spacing: 3) { Text(p.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(on ? .white : Color.dim); Capsule().fill(warm).frame(height: 3).opacity(on ? 1 : 0) }.fixedSize().padding(.horizontal, 12).padding(.top, 4)
+                    VStack(spacing: 3) { Text(p.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(on ? .white : Color.dim); ZStack { Color.clear; if on { Capsule().fill(warm).matchedGeometryEffect(id: "line", in: hops) } }.frame(height: 3) }.fixedSize().padding(.horizontal, 12).padding(.top, 4)
                 }
                 .buttonStyle(Lift(grow: 1)).steered { model.section(p.to) }.accessibilityAddTraits(on ? .isSelected : [])
             } }
@@ -284,6 +287,7 @@ private struct Bar: View {
                     .menuStyle(.borderlessButton).fixedSize().padding(.leading, 6)
             }
         }
+        .animation(still ? nil : .spring(response: 0.34, dampingFraction: 0.78), value: at)
         // Beside the window's own buttons.
         .padding(.leading, model.beside ? 18 : 84).padding(.trailing, 18).frame(height: 58)
         .background { if page.under && !page.down { LinearGradient(colors: [.night.opacity(0.8), .clear], startPoint: .top, endPoint: .bottom) } else { Color.night.opacity(0.98) } }

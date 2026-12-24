@@ -30,7 +30,7 @@ public static class Look
     public static TextBlock Icon(string name, double size = 18) => new() { Text = Glyph(name), FontFamily = Icons, FontSize = size, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
     public static string Glyph(string name) => name switch
     {
-        "home" => "\uE80F", "movies" => "\uE8B2", "shows" => "\uE7F4", "anime" => "\uE734", "list" => "\uE8A4", "listadd" => "\uE710", "added" => "\uE73E", "search" => "\uE721", "settings" => "\uE713",
+        "go" => "\uE72A", "home" => "\uE80F", "movies" => "\uE8B2", "shows" => "\uE7F4", "anime" => "\uE734", "list" => "\uE8A4", "listadd" => "\uE710", "added" => "\uE73E", "search" => "\uE721", "settings" => "\uE713",
         "play" => "\uE768", "pause" => "\uE769", "back" => "\uE72B", "info" => "\uE946", "shuffle" => "\uE8B1", "again" => "\uE72C", "done" => "\uE73E", "trailer" => "\uE714", "menu" => "\uE712",
         "star" => "\uE735", "lock" => "\uE72E", "sort" => "\uE8F1", "filter" => "\uE71C", "less" => "\uEB9E", "more" => "\uEB9D", "next" => "\uE893", "subs" => "\uED1E", "sound" => "\uE767", "muted" => "\uE74F",
         "full" => "\uE740", "small" => "\uE8A7", "unfull" => "\uE73F", "left" => "\uE76B", "right" => "\uE76C", "tracks" => "\uE8D6", "download" => "\uE896", "downloaded" => "\uE930", "downloading" => "\uE895", "close" => "\uE711", "together" => "\uE716", "share" => "\uE8F4", _ => "\uE946",
@@ -60,8 +60,21 @@ public static class Look
         var l = Text(words, main ? 16 : 15, FontWeights.Bold, ink);
         var i = icon == null ? null : Icon(icon, 16).At(0, 1, 10);
         if (i != null) i.Foreground = ink;
-        var b = Make("Bare", Row(i, l), words, act);
-        (b.Background, b.Padding, b.VerticalAlignment, b.HorizontalAlignment) = (main ? Brushes.White : Glass, new(20, 9, 22, 10), VerticalAlignment.Center, HorizontalAlignment.Left);
+        var room = new Thickness(20, 9, 22, 10);
+        Button b = null!;
+        if (main)
+        {
+            var (rolls, go) = Moves.Roll(words, c => Text(c, 16, FontWeights.Bold, ink));
+            b = Make("Bare", Row(i, rolls), words, act);
+            b.Pointed(go);
+        }
+        else
+        {
+            b = Make("Bare", l, words, () => act());
+            b.Content = Moves.Traced(b, Row(i, l), room);
+            if (icon == "listadd") { var plus = Moves.Plus(b, i!, act); act = plus; }
+        }
+        (b.Background, b.Padding, b.VerticalAlignment, b.HorizontalAlignment) = (main ? Brushes.White : Glass, room, VerticalAlignment.Center, HorizontalAlignment.Left);
         return b;
     }
     public static Button Round(string icon, string tip, Action act, bool on = false, bool bare = false, double size = 40)
@@ -83,18 +96,7 @@ public static class Look
     public static Button Card(object content, string words, Action act)
     {
         var b = Make("Card", content, words, act);
-        void Grow(bool on)
-        {
-            if (b.RenderTransform is not ScaleTransform { IsFrozen: false } s) b.RenderTransform = s = new ScaleTransform();
-            Panel.SetZIndex(b, on ? 1 : 0);
-            var to = new DoubleAnimation(on ? 1.05 : 1, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-            s.BeginAnimation(ScaleTransform.ScaleXProperty, to);
-            s.BeginAnimation(ScaleTransform.ScaleYProperty, to);
-        }
-        b.MouseEnter += (_, _) => Grow(true);
-        b.MouseLeave += (_, _) => Grow(b.IsKeyboardFocused && InputManager.Current.MostRecentInputDevice is KeyboardDevice);
-        b.GotKeyboardFocus += (_, _) => { if (InputManager.Current.MostRecentInputDevice is KeyboardDevice) Grow(true); };
-        b.LostKeyboardFocus += (_, _) => Grow(b.IsMouseOver);
+        Moves.Lift(b);
         return b;
     }
     /// <summary>How far they are, at the bottom of a card.</summary>

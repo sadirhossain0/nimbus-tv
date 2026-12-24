@@ -80,7 +80,7 @@ private fun Ticked(m: Model, p: JSONObject, at: String) {
         Modifier.padding(LocalSizes.current.side, 5.dp).fillMaxWidth().press(at, RoundedCornerShape(16.dp), 1.01f) { p.obj("tap")?.let(m::does) }.semantics { toggleableState = ToggleableState(on) }.background(Color.White.copy(alpha = .06f)).padding(14.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
-        if (!p.yes("switch")) Checkbox(on, null)
+        if (!p.yes("switch")) Filled(on)
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Words(p.str("title"), 16.sp, FontWeight.Bold, lines = 2)
             p.words("about").forEach { Words(it, 13.sp, colour = Dim, lines = 3) }

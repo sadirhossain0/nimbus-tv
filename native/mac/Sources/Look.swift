@@ -16,29 +16,35 @@ struct Lift: ButtonStyle {
         @State private var over = false
         @Environment(\.accessibilityReduceMotion) private var still
         var body: some View {
-            c.label.contentShape(Rectangle()).scaleEffect(over && !still ? grow : 1).brightness(c.isPressed ? 0.12 : over ? 0.04 : 0).zIndex(over ? 1 : 0)
+            let up = over && !still, card = grow >= 1.05
+            c.label.environment(\.pointed, over).contentShape(Rectangle()).scaleEffect(up ? grow : 1)
+                // Cards come up a little aslant.
+                .rotation3DEffect(.degrees(up && card ? 6 : 0), axis: (x: 1, y: -0.35, z: 0), perspective: 0.5).offset(y: up && card ? -4 : 0)
+                .brightness(c.isPressed ? 0.12 : over ? 0.04 : 0).zIndex(over ? 1 : 0)
                 .animation(.easeOut(duration: 0.18), value: over).onHover { over = $0 }
         }
     }
 }
 struct Worded: View {
     let icon: String?, words: String
-    var main = false
+    var main = false, arrow = false
     let act: () -> Void
-    init(_ icon: String?, _ words: String, main: Bool = false, act: @escaping () -> Void) { (self.icon, self.words, self.main, self.act) = (icon, words, main, act) }
+    @State private var pressed = false
+    @Environment(\.opened) private var opened
+    init(_ icon: String?, _ words: String, main: Bool = false, arrow: Bool = false, act: @escaping () -> Void) { (self.icon, self.words, self.main, self.arrow, self.act) = (icon, words, main, arrow, act) }
     var body: some View {
-        Button(action: act) {
-            HStack(spacing: 8) { if let icon { Image(systemName: icon) }; Text(words).lineLimit(1) }
+        Button { pressed = true; act() } label: {
+            HStack(spacing: 8) { if let icon { Turning(icon: icon, pressed: pressed) }; if main { Roll(words: words) } else { Text(words).lineLimit(1) }; if arrow { Relay() } }
                 .font(.system(size: 15, weight: .bold)).foregroundStyle(main ? Color.night : .white).padding(.horizontal, 18).padding(.vertical, 10)
-                .background(main ? Color.white : .white.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
+                .background(main ? Color.white : .white.opacity(0.16), in: RoundedRectangle(cornerRadius: 10)).modifier(Traced(on: !main))
         }
-        .buttonStyle(Lift(grow: 1.03)).steered(10, act)
+        .buttonStyle(Lift(grow: 1.03)).steered(10, act).onChange(of: opened) { if !$0 { pressed = false } }
     }
 }
 struct RoundIcon: View {
     let icon: String
     var on = false, bare = false
-    var body: some View { Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).frame(width: 40, height: 40).background(on ? Color.purple : bare ? .clear : .white.opacity(0.16), in: Circle()).contentShape(Circle()) }
+    var body: some View { Turning(icon: icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).frame(width: 40, height: 40).background(on ? Color.purple : bare ? .clear : .white.opacity(0.16), in: Circle()).contentShape(Circle()) }
 }
 struct Round: View {
     let icon: String, words: String

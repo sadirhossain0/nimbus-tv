@@ -306,6 +306,7 @@ impl Ui {
             "hero" => self.hero(a),
             "note" => {
                 let b = worded("sort", &text(a, "text"), "note");
+                if let Some(x) = b.child().and_downcast::<gtk::Box>() { x.append(&crate::style::relay(18)) }
                 b.set_halign(gtk::Align::Start);
                 b.set_margin_start(48);
                 b.set_margin_top(10);
@@ -603,6 +604,7 @@ impl Ui {
             let p = worded(match d["state"].as_str() { Some("done") => "downloaded", Some("busy") => "downloading", _ => "download" }, &text(&d, "words"), "other");
             p.set_tooltip_text(d["tip"].as_str());
             if on { p.add_css_class("on") }
+            if crate::style::just_done(&format!("{id} {}", t["season"]), d["state"].as_str().unwrap_or_default()) { p.add_css_class("sent") }
             p.set_widget_name("title download");
             self.pressed(&p, move |ui| ui.does(&d));
             act.append(&p);
@@ -718,6 +720,7 @@ impl Ui {
                 let d = e["download"].clone();
                 let p = round(match d["state"].as_str() { Some("done") => "downloaded", Some("busy") => "downloading", _ => "download" }, &text(&d, if d["state"] == "none" { "tip" } else { "words" }), 20);
                 if d["state"] == "done" { p.add_css_class("on") }
+                if crate::style::just_done(&text(e, "key"), d["state"].as_str().unwrap_or_default()) { p.add_css_class("sent") }
                 p.set_widget_name(&format!("download {}", text(e, "key")));
                 self.pressed(&p, move |ui| ui.does(&d));
                 l.append(&p);

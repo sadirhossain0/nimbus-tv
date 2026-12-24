@@ -38,6 +38,7 @@ public partial class MainWindow : Window
         try { Engine.Now("settings", new { at = Path.Combine(Keep.Folder, "settings.json") }); }
         catch (Exception e) when (e is Problem or DllNotFoundException) { }
         InitializeComponent();
+        Moves.Boxes();
         film = new(this) { Visibility = Visibility.Collapsed };
         Stages.Children.Add(film);
         foreach (var (icon, name, cat) in new[] { ("home", "Home", ""), ("movies", "Movies", "movies"), ("shows", "Shows", "series"), ("anime", "Anime", "anime"), ("list", "My List", "list"), ("downloaded", "Downloads", "down") })
@@ -589,11 +590,14 @@ public partial class MainWindow : Window
     private void Arrived()
     {
         var (root, here) = (pages[0].Call, Here!);
+        // The lines under the places, in the bar and at the bottom.
+        var was = links.Where(l => l.Button.Content is StackPanel p && p.Children[^1].Visibility == Visibility.Visible && l.Button.Opacity == 1).Select(l => l.Button).ToList();
         foreach (var (b, to) in links)
         {
             var on = JsonNode.DeepEquals(root["call"], to["call"]) && JsonNode.DeepEquals(root["cat"], to["cat"]) && here.Kind is not ("tvSearch" or "tvSettings");
             if (b.Content is DockPanel) { Lit(b, on); continue; }
             var inside = (StackPanel)b.Content;
+            if (on && was.Count > 0 && !was.Contains(b) && was.FirstOrDefault(w => w.Parent == b.Parent) is { } from) { inside.Children[^1].Visibility = Visibility.Visible; Moves.Hop((FrameworkElement)((StackPanel)from.Content).Children[^1], (FrameworkElement)inside.Children[^1]); }
             inside.Children[^1].Visibility = on ? Visibility.Visible : Visibility.Hidden;
             b.Opacity = on ? 1 : 0.72;
         }

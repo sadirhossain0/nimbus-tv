@@ -28,6 +28,8 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -64,7 +66,7 @@ class MainActivity : ComponentActivity() {
                     Stage.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                     Stage.SignIn -> SignIn(model)
                     Stage.Who -> Who(model)
-                    Stage.App -> if (model.film.on) FilmView(model.film, tiny) else Shell(model)
+                    Stage.App -> if (model.film.on) FilmView(model.film, tiny) else CompositionLocalProvider(LocalOpened provides (model.form != null)) { Shell(model) }
                 }
                 Asked(model)
                 Listens(model)
@@ -207,6 +209,7 @@ private fun Shell(m: Model) {
     val side = !s.narrow && m.people.str("layout") == "sidebar"
     val kept = rememberSaveableStateHolder()
     val chosen = remember { FocusRequester() }
+    val spots = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
     BackHandler(m.pages.size > 1) { m.back() }
     // Back on another place goes Home first, as everywhere on Android.
     BackHandler(m.pages.size == 1 && root.str("call") != "tvHome") { m.section(places[0].third) }
@@ -222,10 +225,10 @@ private fun Shell(m: Model) {
                     // The name gives way on a small phone, never the buttons after it.
                     val named = s.narrow && m.pages.size == 1
                     if (s.narrow) { if (named) Words("Nimbus TV", 17.sp, FontWeight.ExtraBold, modifier = Modifier.weight(1f)) }
-                    else if (!side) Row(Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { places.forEach { (_, name, to) ->
-                        Column((if (on(to)) Modifier.focusRequester(chosen) else Modifier).press("place $name", RoundedCornerShape(10.dp)) { m.section(to) }.padding(12.dp, 6.dp).width(IntrinsicSize.Max), horizontalAlignment = Alignment.CenterHorizontally) {
+                    else if (!side) Row(Modifier.hops(spots, places.indexOfFirst { on(it.third) }), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { places.forEachIndexed { n, (_, name, to) ->
+                        Column((if (on(to)) Modifier.focusRequester(chosen) else Modifier).onPlaced { spots[n] = it.positionInParent().x to it.size.width.toFloat() }.press("place $name", RoundedCornerShape(10.dp)) { m.section(to) }.padding(12.dp, 6.dp).width(IntrinsicSize.Max), horizontalAlignment = Alignment.CenterHorizontally) {
                             Words(name, 15.sp, FontWeight.SemiBold, if (on(to)) Color.White else Dim)
-                            Box(Modifier.padding(top = 3.dp).height(3.dp).fillMaxWidth().then(if (on(to)) Modifier.background(Warm, RoundedCornerShape(2.dp)) else Modifier))
+                            Spacer(Modifier.height(6.dp))
                         }
                     } }
                     if (!named) Spacer(Modifier.weight(1f))

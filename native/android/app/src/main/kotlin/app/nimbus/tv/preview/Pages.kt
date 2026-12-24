@@ -126,7 +126,7 @@ private fun LazyListScope.parts(m: Model, p: Page, a: JSONObject, plain: BringIn
                 val pills = a.all("pills")
                 if (pills.size > 1) item("pills") { Box(Modifier.padding(top = 6.dp)) { Line(plain, 8.dp) { items(pills.size) { i -> val x = pills[i]; Chip("pill ${x.str("id")}", x.str("name"), a.str("pill") == x.str("id")) { m.again("pill" to x.str("id")) } } } } }
                 if (a.str("away") != "") item("away") { Text(a.str("away"), Modifier.padding(LocalSizes.current.side, 10.dp), Gold, 14.sp) }
-                if (a.str("toSort") != "") item("note") { Box(Modifier.padding(LocalSizes.current.side, 12.dp)) { Worded("note", "sort", a.str("toSort")) { m.open(want("tvSort")) } } }
+                if (a.str("toSort") != "") item("note") { Box(Modifier.padding(LocalSizes.current.side, 12.dp)) { Worded("note", "sort", a.str("toSort"), arrow = true) { m.open(want("tvSort")) } } }
                 a.all("rows").forEach { r -> row(r.str("id"), r.str("title"), r.str("style"), r.all("cards"), r.obj("more")) }
             }
         }
@@ -199,8 +199,9 @@ internal fun Row(m: Model, id: String, title: String, style: String, cards: List
         if (style == "channels") item { Box(Modifier.height(wide * 9f / 16f), Alignment.Center) { Worded("$id edit", "settings", "Edit channels") { m.open(want("tvChannels")) } } }
         more?.num("count")?.toInt()?.let { count ->
             item {
-                Box(Modifier.width(s.poster).height(if (tall) wide * 1.5f else wide * 9f / 16f).press("$id all", RoundedCornerShape(18.dp)) { m.open(if (more.str("source") != "") want("tvSource", "id" to more.str("source")) else want("tvBrowse", "cat" to more.str("browse"))) }.background(Color(0xFF1D1A27)), Alignment.Center) {
-                    Text("See all\n$count", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, textAlign = TextAlign.Center)
+                var on by remember { mutableStateOf(false) }
+                Box(Modifier.width(s.poster).height(if (tall) wide * 1.5f else wide * 9f / 16f).press("$id all", RoundedCornerShape(18.dp), tilt = true, seen = { on = it }) { m.open(if (more.str("source") != "") want("tvSource", "id" to more.str("source")) else want("tvBrowse", "cat" to more.str("browse"))) }.background(Color(0xFF1D1A27)), Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) { Text("See all\n$count", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, textAlign = TextAlign.Center); Relay(22.dp, on) }
                 }
             }
         }
@@ -212,10 +213,12 @@ internal fun Cards(m: Model, id: String, all: List<JSONObject>) = Flow { val s =
 @Composable
 private fun People(m: Model, all: List<JSONObject>, plain: BringIntoViewSpec) = Line(plain, 6.dp) {
     items(all) { c ->
-        Column(Modifier.width(108.dp).press("person ${c.opt("id")}", RoundedCornerShape(12.dp)) { m.open(want("tvPerson", "id" to c.get("id"))) }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        var on by remember { mutableStateOf(false) }
+        Column(Modifier.width(108.dp).press("person ${c.opt("id")}", RoundedCornerShape(12.dp), seen = { on = it }) { m.open(want("tvPerson", "id" to c.get("id"))) }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (c.optJSONArray("pictures").any().isNotEmpty()) Picture(c.optJSONArray("pictures"), c.str("name"), 84.dp, Modifier.size(84.dp).clip(CircleShape))
             else Box(Modifier.size(84.dp).background(Color(0xFF2A2636), CircleShape), Alignment.Center) { Words(c.str("name").take(1), 30.sp, FontWeight.Bold) }
             Words(c.str("name"), 13.sp, FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+            Pen(on, Modifier.padding(horizontal = 8.dp).fillMaxWidth())
             Words(c.str("sub"), 12.sp, colour = Dim)
         }
     }
@@ -370,7 +373,7 @@ private fun Episode(m: Model, of: String, e: JSONObject) {
     val n = e.num("n")?.toInt()
     Row(Modifier.padding(horizontal = (s.side - 10.dp).coerceAtLeast(6.dp), vertical = 2.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-        Row(Modifier.fillMaxWidth().press("episode $key", RoundedCornerShape(14.dp), 1.01f, { menu = true }) { m.film.open(of, key, false) }.padding(10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().press("episode $key", RoundedCornerShape(6.dp), 1.01f, { menu = true }, corners = true) { m.film.open(of, key, false) }.padding(10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             val wide = if (s.narrow) 128.dp else 176.dp
             Box(Modifier.width(wide).aspectRatio(16 / 9f).clip(RoundedCornerShape(12.dp))) {
                 Picture(e.optJSONArray("pictures"), e.str("name"), wide, Modifier.fillMaxSize())

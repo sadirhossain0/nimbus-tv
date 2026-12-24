@@ -352,7 +352,7 @@ struct Slab<P: View, B: View>: View {
             Section("Shows") {
                 ForEach(shows, id: \.shown) { s in
                     let id = s.str("show")
-                    Toggle(isOn: Binding(get: { on.contains(id) }, set: { v in on.removeAll { $0 == id }; if v { on.append(id) } })) { Text(s.str("name")); Text(s.str("episodes")) }.toggleStyle(.checkbox)
+                    Toggle(isOn: Binding(get: { on.contains(id) }, set: { v in on.removeAll { $0 == id }; if v { on.append(id) } })) { Text(s.str("name")); Text(s.str("episodes")) }.toggleStyle(Filled())
                 }
             }
         }

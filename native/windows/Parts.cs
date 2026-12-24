@@ -140,6 +140,8 @@ public sealed partial class Parts(MainWindow ui)
     private Button Note(JsonNode? a)
     {
         var b = Worded("sort", a.Str("text"), false, () => ui.Open(a!["to"].Copy()!.AsObject()));
+        // Its line around it holds the words: the arrow goes after them.
+        if (b.Content is Grid g && g.Children[0] is StackPanel line) { var (arrow, go) = Moves.Relay(15); line.Children.Add(((FrameworkElement)arrow).At(12, 1)); b.Pointed(go); }
         return b.At(48, 12).Named("note");
     }
 
@@ -218,7 +220,12 @@ public sealed partial class Parts(MainWindow ui)
             var words = Text($"See all\n{all}", 18, FontWeights.ExtraBold, lines: 0);
             (words.TextAlignment, words.VerticalAlignment) = (TextAlignment.Center, VerticalAlignment.Center);
             var to = r["more"].Str("source") is { Length: > 0 } s ? To("tvSource", "id", s) : To("tvBrowse", "cat", r["more"]!["browse"]);
-            line.Children.Add(Look.Card(new Border { Width = 168, Height = tall ? 252 : 144, CornerRadius = new(18), Background = Solid("#1D1A27"), Child = words }, $"See all {all}", () => ui.Open(to)));
+            var (arrow, go) = Moves.Relay(22);
+            var both = Column(words, ((FrameworkElement)arrow).At(0, 8));
+            both.VerticalAlignment = VerticalAlignment.Center;
+            var seeAll = Look.Card(new Border { Width = 168, Height = tall ? 252 : 144, CornerRadius = new(18), Background = Solid("#1D1A27"), Child = both }, $"See all {all}", () => ui.Open(to));
+            seeAll.Pointed(go);
+            line.Children.Add(seeAll);
         }
         return Column(Text(r.Str("title"), 20, FontWeights.ExtraBold).At(48, 14, 48), new Sideways(line));
     }
@@ -252,10 +259,12 @@ public sealed partial class Parts(MainWindow ui)
             else face.Child = new TextBlock { Text = Letter(c.Str("name")), FontSize = 32, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var (name, sub) = (Text(c.Str("name"), 13, FontWeights.Bold).At(0, 8), Text(c.Str("sub"), 12.5, color: Dim));
             (name.TextAlignment, sub.TextAlignment) = (TextAlignment.Center, TextAlignment.Center);
-            var all = Column(face, name, sub);
+            var (pen, go) = Moves.Pen();
+            var all = Column(face, name, pen, sub);
             all.Width = 116;
             var b = Bare(all, $"{c.Str("name")}, {c.Str("sub")}", () => ui.Open(To("tvPerson", "id", c["id"]))).Named($"person {c["id"]}");
             b.Padding = new(8);
+            b.Pointed(go);
             line.Children.Add(b);
         }
         return new(line);
@@ -334,7 +343,7 @@ public sealed partial class Parts(MainWindow ui)
         var mine = t.Is("myList");
         Add(Round(mine ? "added" : "listadd", mine ? "Take off My List" : "Add to My List", () => ui.Act("tvMyList", new { id, on = !mine }), mine).Named("my list"));
         if (t["watched"].All("keys").Any()) { var w = t["watched"]!; Add(Round("done", w.Str("label"), () => ui.Act("tvMark", new { id, keys = w["keys"], on = !w.Is("on") }), w.Is("on")).Named("watched")); }
-        if (t["download"] is JsonObject d) { var b = Worded(Saved(d), d.Str("words"), false, () => Do(d)); (b.ToolTip, b.Background) = (d.Str("tip"), d.Str("state") == "done" ? Purple : b.Background); Add(b.Named("download")); }
+        if (t["download"] is JsonObject d) { var b = Worded(Saved(d), d.Str("words"), false, () => Do(d)); (b.ToolTip, b.Background) = (d.Str("tip"), d.Str("state") == "done" ? Purple : b.Background); Moves.Sent(b, $"{id} {t["season"]}", d.Str("state")); Add(b.Named("download")); }
         if (t["trailer"].Str("url") is { Length: > 0 } url && Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == "https") Add(Round("trailer", "Watch the trailer", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose()).Named("trailer"));
         Button more = null!;
         more = Round("menu", "More", () => { var m = More(t); (m.PlacementTarget, m.Placement, m.IsOpen) = (more, PlacementMode.Bottom, true); });
@@ -408,12 +417,15 @@ public sealed partial class Parts(MainWindow ui)
         words.VerticalAlignment = VerticalAlignment.Center;
         var d = new DockPanel { Children = { f, words } };
         var b = Bare(d, $"{e.Num("n")}. {e.Str("name")}{(e.Is("watched") ? ", watched" : "")}", () => ui.Play(e.Str("of"), e.Str("key"), false)).Named($"episode {e.Str("key")}");
-        (b.Padding, b.HorizontalContentAlignment) = (new(10), HorizontalAlignment.Left);
+        (b.Padding, b.HorizontalContentAlignment) = (new(10), HorizontalAlignment.Stretch);
+        b.Content = null;
+        b.Content = Moves.Brackets(b, d, 10);
         b.ContextMenu = Menu(("Play from the start", () => ui.Play(e.Str("of"), e.Str("key"), true)), (e.Is("watched") ? "Mark as not watched" : "Mark as watched", () => ui.Act("tvMark", new { id = e["of"], keys = new[] { e.Str("key") }, on = !e.Is("watched") })));
         var line = new DockPanel { Margin = new(38, 2, 38, 2) };
         if (e["download"] is JsonObject save)
         {
             var x = Round(Saved(save), save.Str(save.Str("state") == "none" ? "tip" : "words"), () => Do(save), save.Str("state") == "done").At(6).Named($"download {e.Str("key")}");
+            Moves.Sent(x, e.Str("key"), save.Str("state"));
             DockPanel.SetDock(x, Dock.Right);
             line.Children.Add(x);
         }

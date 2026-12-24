@@ -72,6 +72,8 @@ private fun Modifier.stays(): Modifier {
 }
 /** The page these things are on, which remembers where the remote was. */
 val LocalPage = compositionLocalOf<Page?> { null }
+/** Something is asked over the page. */
+val LocalOpened = compositionLocalOf { false }
 
 @Composable
 fun Look(content: @Composable () -> Unit) = MaterialTheme(colours) { CompositionLocalProvider(LocalContentColor provides Color(0xFFF4F2FB)) { BoxWithConstraints(Modifier.stays().fillMaxSize().background(Night)) {
@@ -82,6 +84,7 @@ fun Look(content: @Composable () -> Unit) = MaterialTheme(colours) { Composition
 } } }
 
 fun icon(name: String): Int = when (name) {
+    "go" -> R.drawable.ic_go
     "add" -> R.drawable.ic_add; "again" -> R.drawable.ic_again; "anime" -> R.drawable.ic_anime; "back" -> R.drawable.ic_back; "done" -> R.drawable.ic_done; "filter" -> R.drawable.ic_filter; "home" -> R.drawable.ic_home
     "less" -> R.drawable.ic_less; "list" -> R.drawable.ic_list; "listadd" -> R.drawable.ic_listadd; "lock" -> R.drawable.ic_lock; "menu" -> R.drawable.ic_menu; "more" -> R.drawable.ic_more; "movies" -> R.drawable.ic_movies; "next" -> R.drawable.ic_next
     "pause" -> R.drawable.ic_pause; "play" -> R.drawable.ic_play; "search" -> R.drawable.ic_search; "settings" -> R.drawable.ic_settings; "shows" -> R.drawable.ic_shows; "shuffle" -> R.drawable.ic_shuffle; "sort" -> R.drawable.ic_sort
@@ -96,7 +99,7 @@ fun Words(text: String, size: TextUnit = 14.sp, weight: FontWeight? = null, colo
 
 /** Where the remote is: a white line around it, a little larger. A long press, or the remote's menu key, does [more]. */
 @OptIn(ExperimentalFoundationApi::class)
-fun Modifier.press(name: String, shape: Shape, grow: Float = 1.05f, more: (() -> Unit)? = null, act: () -> Unit): Modifier = composed {
+fun Modifier.press(name: String, shape: Shape, grow: Float = 1.05f, more: (() -> Unit)? = null, tilt: Boolean = false, corners: Boolean = false, seen: ((Boolean) -> Unit)? = null, act: () -> Unit): Modifier = composed {
     val page = LocalPage.current
     var on by remember { mutableStateOf(false) }
     val to = remember { FocusRequester() }
@@ -104,9 +107,10 @@ fun Modifier.press(name: String, shape: Shape, grow: Float = 1.05f, more: (() ->
     var held by remember { mutableStateOf(false) }
     if (page != null && page.wants && page.at == name) LaunchedEffect(Unit) { runCatching { to.requestFocus() }; page.wants = false }
     focusRequester(to)
-        .onFocusChanged { on = it.isFocused; if (it.isFocused) page?.at = name }
-        .graphicsLayer { scaleX = size; scaleY = size }
-        .then(if (on) Modifier.border(2.5.dp, Color.White, shape) else Modifier)
+        .onFocusChanged { on = it.isFocused; seen?.invoke(on); if (it.isFocused) page?.at = name }
+        // A card comes up a little aslant.
+        .graphicsLayer { scaleX = size; scaleY = size; if (tilt) { val up = (size - 1f) / .05f; rotationX = -5f * up; translationY = -4.dp.toPx() * up; cameraDistance = 12f * density } }
+        .ring(on, shape, corners)
         .clip(shape)
         .onPreviewKeyEvent { e ->
             val k = e.nativeKeyEvent
@@ -124,17 +128,22 @@ fun Modifier.press(name: String, shape: Shape, grow: Float = 1.05f, more: (() ->
 }
 
 @Composable
-fun Worded(name: String, icon: String?, words: String, main: Boolean = false, act: () -> Unit) {
+fun Worded(name: String, icon: String?, words: String, main: Boolean = false, arrow: Boolean = false, act: () -> Unit) {
     val ink = if (main) Night else Color.White
-    Row(Modifier.press(name, RoundedCornerShape(10.dp), act = act).background(if (main) Color.White else Color.White.copy(alpha = .16f)).padding(18.dp, 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        icon?.let { Icon(painterResource(icon(it)), null, Modifier.size(20.dp), ink) }
-        Words(words, 15.sp, FontWeight.Bold, ink)
+    var on by remember { mutableStateOf(false) }
+    var pressed by remember { mutableStateOf(false) }
+    val open = pressed && LocalOpened.current
+    LaunchedEffect(LocalOpened.current) { if (!open) pressed = false }
+    Row(Modifier.press(name, RoundedCornerShape(10.dp), seen = { on = it }) { pressed = true; act() }.background(if (main) Color.White else Color.White.copy(alpha = .16f)).padding(18.dp, 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        icon?.let { Turning(it, 20.dp, ink, on, open) }
+        if (main) Roll(words, 15.sp, ink, on) else Words(words, 15.sp, FontWeight.Bold, ink)
+        if (arrow) Relay(18.dp, on)
     }
 }
 @Composable
 fun Round(name: String, icon: String, words: String, on: Boolean = false, bare: Boolean = false, size: Dp = 42.dp, act: () -> Unit) =
     Box(Modifier.press(name, CircleShape, act = act).size(size).background(if (on) Purple else if (bare) Color.Transparent else Color.White.copy(alpha = .16f)).semantics { contentDescription = words; role = Role.Button }, Alignment.Center) {
-        Icon(painterResource(icon(icon)), null, Modifier.size(size * .52f), Color.White)
+        Turning(icon, size * .52f, Color.White)
     }
 @Composable
 fun Chip(name: String, words: String, on: Boolean = false, act: () -> Unit) =
@@ -216,7 +225,7 @@ fun Card(m: Model, c: JSONObject, name: String, wide: Dp, tall: Boolean = false,
     val has = c.str("id") != "" && !c.yes("collection") && !c.yes("person") && !c.yes("channel")
     val quick = has && !m.tv && LocalSizes.current.narrow && c.str("play") == "" && !c.isNull("id") && m.film.side == null
     Box(modifier) {
-        Face(c, wide, tall, Modifier.press(name, RoundedCornerShape(if (tall) 14.dp else 18.dp), more = if (has) ({ menu = true }) else null) { if (quick) m.glance(c) else m.chosen(c) }.semantics(mergeDescendants = true) { contentDescription = listOf(c.str("name"), c.str("sub")).filter { it != "" }.joinToString(", ") })
+        Face(c, wide, tall, Modifier.press(name, RoundedCornerShape(if (tall) 14.dp else 18.dp), more = if (has) ({ menu = true }) else null, tilt = true) { if (quick) m.glance(c) else m.chosen(c) }.semantics(mergeDescendants = true) { contentDescription = listOf(c.str("name"), c.str("sub")).filter { it != "" }.joinToString(", ") })
         DropdownMenu(menu, { menu = false }) {
             fun close(act: () -> Unit) = { menu = false; act() }
             DropdownMenuItem({ Text("Open") }, close { m.open(want("tvTitle", "id" to c.get("id"))) })

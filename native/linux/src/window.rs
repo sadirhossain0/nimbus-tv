@@ -536,8 +536,14 @@ impl Ui {
     /// The link of where it is.
     fn mark(&self, page: &Rc<Page>) {
         let (root, here) = (self.pages.borrow().first().cloned(), page.call.borrow().clone());
-        for (b, to) in &self.links {
+        let was = self.links.iter().position(|l| l.0.has_css_class("on") && l.0.has_css_class("goto"));
+        for (n, (b, to)) in self.links.iter().enumerate() {
             let on = root.as_ref().is_some_and(|r| { let c = r.call.borrow(); c["call"] == to["call"] && c["cat"] == to["cat"] }) && here["call"] != "tvSearch" && here["call"] != "tvSettings";
+            if on && was != Some(n) {
+                b.remove_css_class("hop-on");
+                b.remove_css_class("hop-back");
+                if let Some(was) = was { b.add_css_class(if was < n { "hop-on" } else { "hop-back" }) }
+            }
             if on { b.add_css_class("on") } else { b.remove_css_class("on") }
         }
         let mut b = self.from.first_child();

@@ -36,7 +36,7 @@ private let symbols = ["cloud": "cloud", "chat": "bubble.left", "done": "checkma
         if let tap = p.sub("tap") {
             let on = Binding(get: { p.yes("on") }, set: { _ in model.does(tap) })
             Slab(title: p.str("title"), about: p.words("about")) {
-                if !p.yes("switch") { Toggle(p.str("title"), isOn: on).toggleStyle(.checkbox).labelsHidden() }
+                if !p.yes("switch") { Toggle(p.str("title"), isOn: on).toggleStyle(Filled(bare: true)).labelsHidden() }
             } buttons: {
                 if p.yes("switch") { Toggle(p.str("title"), isOn: on).toggleStyle(.switch).labelsHidden() }
             }
