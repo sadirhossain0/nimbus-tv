@@ -335,7 +335,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
             // Once it's added, its pictures.
             while ((Engine.ask("tvAddPage") as JSONObject).all("jobs").none { it.yes("done") }) delay(500)
             makeLooks(app) { film.on }
-            said = "Its pictures are there"
+            said = "Its pictures are there"; android.util.Log.i("nimbus", "Its pictures are there")
         }
     }
     val kid get() = me.yes("kid")
