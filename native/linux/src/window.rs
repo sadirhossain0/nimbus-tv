@@ -1,0 +1,387 @@
+//! The window: starting, the bar at the top, and going from page to page. What's on a page is in pages.rs.
+use crate::cards::{letter, look};
+use crate::engine::{ask, cache, keep, simple, text, Problem};
+use crate::pages::Page;
+use crate::sign::Sign;
+use crate::style::{image, round, words};
+use adw::prelude::*;
+use gtk::{gio, glib};
+use serde_json::{json, Value};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+pub struct Ui {
+    pub window: adw::ApplicationWindow,
+    /// loading, sign-in, who, app or film.
+    pub stages: gtk::Stack,
+    pub toasts: adw::ToastOverlay,
+    pub sign: Sign,
+    pub who: gtk::Box,
+    pub film: crate::film::Film,
+    pub places: gtk::Stack,
+    pub pages: RefCell<Vec<Rc<Page>>>,
+    bar: adw::HeaderBar,
+    links: Vec<(gtk::Button, Value)>,
+    me: gtk::MenuButton,
+    pub demo: bool,
+    refreshing: Cell<bool>,
+    listening: Cell<bool>,
+    told_keyring: Cell<bool>,
+    made: Cell<u32>,
+}
+
+const LINKS: [(&str, &str, &str); 5] = [("home", "Home", ""), ("movies", "Movies", "movies"), ("shows", "Shows", "series"), ("anime", "Anime", "anime"), ("list", "My List", "")];
+fn place(name: &str, cat: &str) -> Value {
+    match name {
+        "home" => json!({ "call": "tvHome" }),
+        "list" => json!({ "call": "tvMyListPage" }),
+        _ => json!({ "call": "tvBrowse", "cat": cat }),
+    }
+}
+
+impl Ui {
+    pub fn new(app: &adw::Application, demo: bool) -> Rc<Ui> {
+        let bar = adw::HeaderBar::builder().show_title(false).css_classes(["overhead", "clear"]).build();
+        let logo = gtk::Image::builder().pixel_size(28).margin_start(8).build();
+        if let Ok(t) = gtk::gdk::Texture::from_bytes(&glib::Bytes::from_static(include_bytes!("../../../public/icon-192.png"))) {
+            logo.set_paintable(Some(&t));
+        }
+        bar.pack_start(&logo);
+        let brand = words("Nimbus TV", "brand");
+        brand.set_margin_end(14);
+        bar.pack_start(&brand);
+        let low = gtk::Box::builder().homogeneous(true).css_classes(["overhead", "solid"]).build();
+        let mut links = vec![];
+        let mut wide = vec![];
+        for (icon, name, cat) in LINKS {
+            let b = gtk::Button::builder().label(name).css_classes(["goto"]).build();
+            bar.pack_start(&b);
+            wide.push(b.clone());
+            links.push((b, place(icon, cat)));
+            let inside = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(2).build();
+            inside.append(&image(icon, 24));
+            inside.append(&gtk::Label::new(Some(name)));
+            let b = gtk::Button::builder().child(&inside).css_classes(["tab"]).build();
+            low.append(&b);
+            links.push((b, place(icon, cat)));
+        }
+        let me = gtk::MenuButton::builder().css_classes(["flat"]).tooltip_text("Profile").valign(gtk::Align::Center).build();
+        bar.pack_end(&me);
+        let settings = round("settings", "Settings", 22);
+        let search = round("search", "Search (Ctrl+F)", 22);
+        bar.pack_end(&settings);
+        bar.pack_end(&search);
+
+        let places = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(160).build();
+        let all = adw::ToolbarView::builder().content(&places).extend_content_to_top_edge(true).build();
+        all.add_top_bar(&bar);
+        all.add_bottom_bar(&low);
+        all.set_reveal_bottom_bars(false);
+        let toasts = adw::ToastOverlay::new();
+        toasts.set_child(Some(&all));
+        let stages = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
+        let sign = Sign::new();
+        let who = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["welcome"]).build();
+        let film = crate::film::Film::new();
+        stages.add_named(&gtk::Spinner::builder().spinning(true).width_request(36).height_request(36).halign(gtk::Align::Center).valign(gtk::Align::Center).build(), Some("loading"));
+        stages.add_named(&sign.all, Some("sign-in"));
+        stages.add_named(&who, Some("who"));
+        stages.add_named(&toasts, Some("app"));
+        stages.add_named(&film.all, Some("film"));
+        let window = adw::ApplicationWindow::builder().application(app).title("Nimbus TV Preview").default_width(1280).default_height(760).width_request(360).height_request(320).content(&stages).build();
+        // Narrow, the links are at the bottom, like on a phone.
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 860sp").expect("a condition"));
+        for b in &wide { narrow.add_setter(b, "visible", Some(&false.to_value())) }
+        narrow.add_setter(&all, "reveal-bottom-bars", Some(&true.to_value()));
+        window.add_breakpoint(narrow);
+
+        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, places, pages: RefCell::default(), bar, links, me, demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), made: Cell::new(0) });
+        for (b, to) in &ui.links {
+            let (me, to) = (Rc::downgrade(&ui), to.clone());
+            b.connect_clicked(move |_| if let Some(ui) = me.upgrade() { ui.section(to.clone()) });
+        }
+        ui.pressed(&search, |ui| ui.search());
+        ui.pressed(&settings, |ui| ui.open(json!({ "call": "tvSettings" })));
+        ui.action("search", |ui| if ui.at("app") { ui.search() });
+        ui.action("refresh", |ui| ui.refresh());
+        ui.action("back", |ui| ui.back());
+        ui.action("sign-out", |ui| ui.ask_sign_out());
+        ui.action("switch", |ui| ui.act(json!({ "call": "tvSwitch" }), |ui| ui.who()));
+        let act = gio::SimpleAction::new("do", Some(glib::VariantTy::STRING));
+        let me = Rc::downgrade(&ui);
+        act.connect_activate(move |_, v| {
+            let (Some(ui), Some(what)) = (me.upgrade(), v.and_then(|v| v.str()).and_then(|v| serde_json::from_str::<Value>(v).ok())) else { return };
+            if what["open"].is_object() { return ui.open(what["open"].clone()) }
+            let Some(about) = what["sure"].as_str() else { return ui.act(what, |ui| ui.redraw()) };
+            let name = text(&what, "name");
+            let mut call = what.clone();
+            call.as_object_mut().map(|o| { o.remove("sure"); o.remove("name") });
+            // Its page is about nothing then.
+            ui.sure(&format!("Remove “{name}”?"), about, "Remove", move |ui| ui.act(call.clone(), |ui| { ui.say("Removed"); ui.back() }));
+        });
+        ui.window.add_action(&act);
+        let keys = gtk::EventControllerKey::builder().propagation_phase(gtk::PropagationPhase::Bubble).build();
+        let me = Rc::downgrade(&ui);
+        keys.connect_key_pressed(move |_, key, _, _| {
+            let Some(ui) = me.upgrade() else { return glib::Propagation::Proceed };
+            if ui.at("film") { return ui.film_key(key) }
+            if key == gtk::gdk::Key::Escape && ui.at("app") { ui.back(); return glib::Propagation::Stop }
+            glib::Propagation::Proceed
+        });
+        ui.window.add_controller(keys);
+        let mouse = gtk::GestureClick::builder().button(8).build();
+        let me = Rc::downgrade(&ui);
+        mouse.connect_pressed(move |_, _, _, _| if let Some(ui) = me.upgrade() { ui.back() });
+        ui.window.add_controller(mouse);
+        for n in ["default-width", "default-height", "maximized", "fullscreened"] { ui.window.connect_notify_local(Some(n), |_, _| look()); }
+        let me = Rc::downgrade(&ui);
+        // The place in a film is on its way before the window is gone.
+        ui.window.connect_close_request(move |_| { if let Some(ui) = me.upgrade() { ui.leave_film() } glib::Propagation::Proceed });
+        ui.connect_sign_in();
+        ui.connect_film();
+        ui
+    }
+
+    pub fn at(&self, stage: &str) -> bool {
+        self.stages.visible_child_name().as_deref() == Some(stage)
+    }
+    pub fn pressed(self: &Rc<Self>, b: &gtk::Button, f: impl Fn(&Rc<Ui>) + 'static) {
+        let me = Rc::downgrade(self);
+        b.connect_clicked(move |_| if let Some(ui) = me.upgrade() { f(&ui) });
+    }
+    fn action(self: &Rc<Self>, name: &str, f: impl Fn(&Rc<Ui>) + 'static) {
+        let a = gio::SimpleAction::new(name, None);
+        let me = Rc::downgrade(self);
+        a.connect_activate(move |_, _| if let Some(ui) = me.upgrade() { f(&ui) });
+        self.window.add_action(&a);
+    }
+    pub fn say(&self, words: &str) {
+        self.toasts.add_toast(adw::Toast::new(words));
+    }
+    /// Shows a problem, with its code for whoever is asked about it.
+    pub fn trouble(self: &Rc<Self>, p: Problem) {
+        if p.signed_out { self.signed_out() }
+        if p.code == "CANCELLED" { return }
+        let d = adw::AlertDialog::new(None, Some(&p.text));
+        d.add_responses(&[("copy", "Copy details"), ("ok", "OK")]);
+        d.set_default_response(Some("ok"));
+        d.set_close_response("ok");
+        let clipboard = self.window.clipboard();
+        d.connect_response(Some("copy"), move |_, _| clipboard.set_text(&format!("{}\nNimbus TV Preview (Linux): {}", p.text, p.code)));
+        d.present(Some(&self.window));
+    }
+    /// Asks before something that can't be taken back.
+    pub fn sure(self: &Rc<Self>, title: &str, about: &str, yes: &str, then: impl Fn(&Rc<Ui>) + 'static) {
+        let d = adw::AlertDialog::new(Some(title), Some(about));
+        d.add_responses(&[("cancel", "Cancel"), ("yes", yes)]);
+        d.set_response_appearance("yes", adw::ResponseAppearance::Destructive);
+        d.set_close_response("cancel");
+        let me = Rc::downgrade(self);
+        d.connect_response(Some("yes"), move |_, _| if let Some(ui) = me.upgrade() { then(&ui) });
+        d.present(Some(&self.window));
+    }
+    /// Asks the engine to do something, and shows what goes wrong.
+    pub fn act(self: &Rc<Self>, what: Value, then: impl FnOnce(&Rc<Ui>) + 'static) {
+        let ui = self.clone();
+        glib::spawn_future_local(async move {
+            match ask(what).await {
+                Ok(_) => then(&ui),
+                Err(p) => ui.trouble(p),
+            }
+        });
+    }
+
+    // ---- starting ------------------------------------------------------------------------------
+
+    pub fn start(self: &Rc<Self>) {
+        self.stages.set_visible_child_name("loading");
+        let ui = self.clone();
+        glib::spawn_future_local(async move {
+            let _ = ask(json!({ "call": "settings", "at": glib::user_config_dir().join(crate::engine::ID).join("settings.json") })).await;
+            let saved = if ui.demo { None } else { gio::spawn_blocking(keep::read).await.ok().flatten() };
+            let had = saved.is_some();
+            let mut r = ui.begin(saved).await;
+            if r.is_err() && had {
+                // An unreadable saved sign-in shouldn't stop a new one.
+                r = ui.begin(None).await;
+            }
+            match r {
+                Ok(true) => ui.enter(),
+                Ok(_) => ui.sign_in(),
+                Err(p) => { ui.sign_in(); ui.trouble(p) }
+            }
+        });
+    }
+    /// Whether someone is signed in.
+    async fn begin(&self, saved: Option<String>) -> Result<bool, Problem> {
+        let name = glib::os_info("PRETTY_NAME").unwrap_or_else(|| "Linux".into());
+        let a = ask(json!({ "call": "start", "app": "tv", "device": format!("Nimbus TV on {name}"), "saved": saved, "cache": cache(), "demo": self.demo })).await?;
+        Ok(a["signedIn"] == true)
+    }
+    pub fn save(self: &Rc<Self>, saved: String) {
+        if self.demo || saved.is_empty() { return }
+        let ui = self.clone();
+        glib::spawn_future_local(async move {
+            let kept = gio::spawn_blocking(move || keep::write(&saved)).await.unwrap_or(false);
+            if !kept && !ui.told_keyring.replace(true) {
+                ui.trouble(Problem { text: "This computer has no keyring to keep your sign-in safe, so you'll need to sign in again next time.".into(), code: "NO_KEYRING".into(), signed_out: false });
+            }
+        });
+    }
+    pub fn enter(self: &Rc<Self>) {
+        self.stages.set_visible_child_name("app");
+        self.section(json!({ "call": "tvHome" }));
+        self.refresh();
+        self.listen();
+    }
+    /// Reads what's new in Telegram.
+    pub fn refresh(self: &Rc<Self>) {
+        if self.refreshing.replace(true) { return }
+        let ui = self.clone();
+        glib::spawn_future_local(async move {
+            let r = async { let a = simple("ready").await?; ui.save(text(&a, "saved")); simple("refresh").await }.await;
+            ui.refreshing.set(false);
+            match r {
+                Err(p) if p.signed_out => ui.trouble(p),
+                // Home says what's wrong while there's nothing to show.
+                Err(p) if ui.pages.borrow().last().is_some_and(|x| x.shows_something()) && p.code != "CANCELLED" => ui.say(&p.text),
+                _ => {}
+            }
+            ui.redraw();
+        });
+    }
+    /// Draws again whenever the engine knows something new.
+    fn listen(self: &Rc<Self>) {
+        if self.listening.replace(true) { return }
+        let (tell, news) = async_channel::bounded(1);
+        std::thread::spawn(move || {
+            let mut seen = json!(0);
+            loop {
+                match crate::engine::now(json!({ "call": "tvWait", "seen": seen })) {
+                    Ok(v) if v != seen => seen = v,
+                    Ok(_) => continue,
+                    // Signed out: it starts again with the next account.
+                    Err(_) => { seen = json!(0); std::thread::sleep(std::time::Duration::from_secs(1)) }
+                }
+                if tell.send_blocking(()).is_err() { return }
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+        });
+        let me = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            while news.recv().await.is_ok() {
+                let Some(ui) = me.upgrade() else { return };
+                ui.redraw();
+            }
+        });
+        let me = Rc::downgrade(self);
+        glib::timeout_add_seconds_local(300, move || { let Some(ui) = me.upgrade() else { return glib::ControlFlow::Break }; if ui.at("app") { ui.refresh() } glib::ControlFlow::Continue });
+    }
+    pub fn redraw(self: &Rc<Self>) {
+        if !self.at("app") && !self.at("who") { return }
+        let ui = self.clone();
+        glib::spawn_future_local(async move {
+            if let Ok(p) = simple("tvProfiles").await {
+                if p["ask"] == true { return ui.who_of(&p) }
+                if ui.at("who") { ui.stages.set_visible_child_name("app") }
+                ui.show_me(&p);
+            }
+            let page = ui.pages.borrow().last().cloned();
+            if let Some(page) = page { ui.fill(&page) }
+        });
+    }
+    fn show_me(self: &Rc<Self>, p: &Value) {
+        let Some(who) = p["list"].as_array().and_then(|l| l.iter().find(|x| x["id"] == p["active"])) else { return };
+        let face = gtk::Label::builder().label(letter(&text(who, "name"))).width_request(32).height_request(32).css_classes(["avatar", "mini", &format!("a{}", who["picture"].as_i64().unwrap_or(0) % 8)]).build();
+        self.me.set_child(Some(&face));
+        self.me.set_tooltip_text(Some(&text(who, "name")));
+        let menu = gio::Menu::new();
+        if p["list"].as_array().is_some_and(|l| l.len() > 1) { menu.append(Some("Switch profile"), Some("win.switch")) }
+        menu.append(Some("Look for new videos"), Some("win.refresh"));
+        // Kids can't sign out.
+        if who["kid"] != true { menu.append(Some("Sign out"), Some("win.sign-out")) }
+        self.me.set_menu_model(Some(&menu));
+    }
+    fn ask_sign_out(self: &Rc<Self>) {
+        self.sure("Sign out of this computer?", "Your videos stay in Telegram.", "Sign out", |ui| {
+            let ui = ui.clone();
+            ui.stages.set_visible_child_name("loading");
+            glib::spawn_future_local(async move {
+                let _ = simple("signOut").await;
+                ui.signed_out();
+            });
+        });
+    }
+    pub fn signed_out(self: &Rc<Self>) {
+        let ui = self.clone();
+        self.leave_film();
+        self.clear();
+        crate::cards::forget_pictures();
+        glib::spawn_future_local(async move {
+            if !ui.demo { let _ = gio::spawn_blocking(keep::clear).await; }
+            let _ = ui.begin(None).await;
+            ui.sign_in();
+        });
+    }
+
+    // ---- going around --------------------------------------------------------------------------
+
+    pub fn clear(&self) {
+        for p in self.pages.take() { self.places.remove(&p.root) }
+    }
+    /// One of the main places: nothing to go back to.
+    pub fn section(self: &Rc<Self>, call: Value) {
+        if self.pages.borrow().len() == 1 && self.pages.borrow()[0].call.borrow()["call"] == call["call"] && self.pages.borrow()[0].call.borrow()["cat"] == call["cat"] {
+            return self.pages.borrow()[0].to_top();
+        }
+        let old = self.pages.take();
+        self.open(call);
+        for p in old { self.forget_later(p) }
+    }
+    /// Once it has faded away.
+    fn forget_later(self: &Rc<Self>, p: Rc<Page>) {
+        let places = self.places.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || if p.root.parent().is_some() { places.remove(&p.root) });
+    }
+    pub fn search(self: &Rc<Self>) {
+        let there = self.pages.borrow().last().filter(|p| p.call.borrow()["call"] == "tvSearch").cloned();
+        match there { Some(p) => p.focus(), None => self.open(json!({ "call": "tvSearch", "query": "" })) }
+    }
+    pub fn open(self: &Rc<Self>, call: Value) {
+        self.made.set(self.made.get() + 1);
+        let page = Page::new(self, call);
+        let name = format!("page {}", self.made.get());
+        self.places.add_named(&page.root, Some(&name));
+        self.places.set_visible_child(&page.root);
+        self.pages.borrow_mut().push(page.clone());
+        self.arrived(&page);
+        self.fill(&page);
+    }
+    pub fn back(self: &Rc<Self>) {
+        if self.at("film") { return self.close_film() }
+        if self.pages.borrow().len() < 2 { return }
+        let gone = self.pages.borrow_mut().pop();
+        let Some(page) = self.pages.borrow().last().cloned() else { return };
+        self.places.set_visible_child(&page.root);
+        self.arrived(&page);
+        self.fill(&page);
+        page.focus();
+        if let Some(p) = gone { self.forget_later(p) }
+    }
+    fn arrived(&self, page: &Rc<Page>) {
+        let (root, here) = (self.pages.borrow().first().cloned(), page.call.borrow().clone());
+        for (b, to) in &self.links {
+            let on = root.as_ref().is_some_and(|r| { let c = r.call.borrow(); c["call"] == to["call"] && c["cat"] == to["cat"] }) && here["call"] != "tvSearch" && here["call"] != "tvSettings";
+            if on { b.add_css_class("on") } else { b.remove_css_class("on") }
+        }
+        self.cover(page);
+        if here["call"] == "tvHome" { self.window.set_title(Some("Home")) }
+        look();
+    }
+    /// The bar is clear over a big picture, and solid once that's scrolled away.
+    pub fn cover(&self, page: &Page) {
+        let clear = page.under.get() && page.scrolled() < 24.0;
+        self.bar.remove_css_class(if clear { "solid" } else { "clear" });
+        self.bar.add_css_class(if clear { "clear" } else { "solid" });
+    }
+}

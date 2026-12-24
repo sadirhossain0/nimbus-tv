@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Goes through the demo account with a real keyboard and mouse on a virtual screen, and saves pictures.
+#   cargo build --features demo && ./walk.sh target/debug/nimbus-tv-linux FOLDER
+# Needs xvfb, xdotool, imagemagick and dbus. The window's title says where it is.
+set -euo pipefail
+if [ -z "${WALKING:-}" ]; then
+  ALL=(); for PART in 1 2 3; do PART=$PART WALKING=1 xvfb-run -a -s "-screen 0 1280x720x24" dbus-run-session bash "$0" "$@" & ALL+=($!); sleep 1.5; done
+  for P in "${ALL[@]}"; do wait "$P" || BAD=1; done; exit ${BAD:-0}
+fi
+mkdir -p "$2"; OUT="$(cd "$2" && pwd)"; HOME_DIR=$(mktemp -d)
+export GSK_RENDERER=cairo XDG_CACHE_HOME="$HOME_DIR/cache" XDG_CONFIG_HOME="$HOME_DIR/config"
+"$1" --demo > "$OUT/log-$PART.txt" 2>&1 & APP=$!
+trap 'kill $APP 2>/dev/null || true; rm -rf "$HOME_DIR"' EXIT
+shot() { sleep "${2:-1.5}"; import -window root "$OUT/$1.png"; }
+fail() { shot "failed-$PART" 0; echo "FAILED: $1"; cat "$OUT/log-$PART.txt"; exit 1; }
+at() { for _ in $(seq 60); do xdotool search --onlyvisible --name "^$1" >/dev/null 2>&1 && return; kill -0 $APP || fail "it stopped before \"$1\""; sleep 0.25; done; fail "never got to \"$1\""; }
+key() { xdotool key "$@"; sleep 0.7; }
+click() { xdotool mousemove "$1" "$2" click "${3:-1}"; sleep 0.7; }
+at "Nimbus TV"; W=$(xdotool search --onlyvisible --name "^Nimbus TV" | head -1)
+xdotool windowmove "$W" 0 0 windowsize "$W" 1280 720; sleep 1; xdotool windowfocus "$W"
+[ $PART = 1 ] && shot 1-sign-in
+xdotool type "+1 555 0100"; key Return; sleep 1; [ $PART = 1 ] && shot 2-code
+xdotool type "12345"; key Return; sleep 2; [ $PART = 1 ] && shot 3-who
+key Return; sleep 3
+if [ $PART = 1 ]; then
+# Home from top to bottom, then every list.
+shot 4-home; xdotool mousemove 640 500; for _ in $(seq 9); do xdotool click 5; done; shot 5-rows; for _ in $(seq 30); do xdotool click 5; done; shot 6-end
+click 263 35; at "Movies"; shot 7-movies; click 1220 97; shot 8-filters; key Escape
+click 346 35; at "TV Series"; shot 9-shows; click 480 35; at "My List"; shot 10-my-list
+key ctrl+f; at "Search"; shot 11-search; xdotool type "harbor"; shot 12-found 2.5; key Escape
+click 1070 35; at "Settings"; shot 13-settings
+elif [ $PART = 2 ]; then
+# The next episode plays, jumps, stops; the place is kept, and it goes on from there.
+key Return; at "Harbor Lights"; shot 20-episode 4; key space; key Right Right Right; shot 21-jumped; key space; sleep 6; key Escape; at "Home"; shot 22-back
+grep -rlE '"t":(2[5-9]|[3-5][0-9])' "$HOME_DIR" | grep -q nimbustv-watch || fail "the place wasn't kept"
+click 263 35; at "Movies"; key Return; at "Glass Harbor"; shot 23-title 3; key Return; shot 24-subtitles 5
+key Escape; at "Glass Harbor"; shot 26-title-again
+else
+# A show: another season, one watched by hand; then a person, and somebody else watching.
+click 346 35; at "TV Series"; key Return; at "Harbor Lights"; shot 30-show 3
+xdotool mousemove 640 600; for _ in 1 2 3; do xdotool click 5; done; shot 31-episodes; click 400 640 3; shot 32-marked
+for _ in $(seq 20); do xdotool click 5; done; shot 33-cast; key Escape; at "TV Series"
+click 1127 35; click 1040 86; sleep 1; shot 34-who; key Right Right Return; shot 35-kids 3; click 263 35; at "Movies"; shot 36-kids-movies 2
+fi
+if grep -iE "panicked|critical" "$OUT/log-$PART.txt"; then fail "it complained"; fi
+echo "part $PART done"

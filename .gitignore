@@ -23,4 +23,4 @@ webos/out/
 screens/
 
 # Native apps
-native/core/target/
+native/**/target/

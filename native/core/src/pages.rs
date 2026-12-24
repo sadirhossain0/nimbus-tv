@@ -289,6 +289,13 @@ impl Tv {
             json!({ "name": s.as_ref().map_or("Nothing here any more".into(), |s| format!("From {}", s.label)), "cards": s.iter().flat_map(|s| &s.titles).map(|t| lib.placed(t)).collect::<Vec<_>>() })
         })
     }
+    pub fn my_list_page(&self) -> Res<Value> {
+        let mine = self.my_list()?;
+        self.page(|lib| {
+            let cards: Vec<Value> = lists::on_list(lib.titles, &mine).iter().map(|t| lib.placed(t)).collect();
+            json!({ "name": "My List", "empty": if cards.is_empty() { json!({ "title": "Nothing on your list yet", "text": "Add titles from their page with My List." }) } else { Value::Null }, "cards": cards })
+        })
+    }
     pub fn upcoming(&self) -> Res<Value> {
         let kid = self.profile()?.is_kid();
         let on = self.asking_tmdb();

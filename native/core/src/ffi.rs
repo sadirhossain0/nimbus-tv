@@ -25,6 +25,7 @@ enum Call {
     TvBrowse { cat: Cat, #[serde(default)] sort: String, #[serde(default)] filters: Filters },
     /// Everything from one place, like a chat.
     TvSource { id: String },
+    TvMyListPage,
     TvUpcoming,
     TvTitle { id: String, season: Option<i64> },
     TvSearch { #[serde(default)] query: String },
@@ -115,6 +116,7 @@ fn run(c: Call) -> Res<Value> {
         Call::TvHome { pill } => tv.home(if pill.is_empty() { "all" } else { &pill })?,
         Call::TvBrowse { cat, sort, filters } => tv.browse(cat, &sort, &filters)?,
         Call::TvSource { id } => tv.source(&id)?,
+        Call::TvMyListPage => tv.my_list_page()?,
         Call::TvUpcoming => tv.upcoming()?,
         Call::TvTitle { id, season } => tv.title_page(&id, season)?,
         Call::TvSearch { query } => tv.search(&query)?,

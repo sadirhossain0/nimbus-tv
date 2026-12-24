@@ -42,6 +42,14 @@ fn id(cat: &str, name: &str) -> String {
 fn title(cat: &str, name: &str) -> Value {
     ask(json!({ "call": "tvTitle", "id": id(cat, name) }))
 }
+/// Every file under it, by its path.
+fn files(at: &std::path::Path) -> Vec<String> {
+    let mut out = vec![];
+    for f in std::fs::read_dir(at).into_iter().flatten().flatten() {
+        if f.path().is_dir() { out.extend(files(&f.path())) } else { out.push(f.path().display().to_string()) }
+    }
+    out
+}
 fn start(at: &std::path::Path, saved: &str) {
     ask(json!({ "call": "settings", "at": at.join("settings.json") }));
     ask(json!({ "call": "start", "app": "tv", "device": "Test", "cache": at.join("cache"), "demo": true, "saved": saved }));
@@ -153,8 +161,10 @@ fn an_evening() {
     assert_eq!((s["watched"]["label"].as_str(), s["watched"]["on"].as_bool()), (Some("Mark season 2 unwatched"), Some(true)));
     ask(json!({ "call": "tvMark", "id": s["id"], "keys": [s["episodes"][3]["key"]], "on": false }));
     assert_eq!(title("series", "Harbor Lights")["play"]["label"], "Play S2:E4");
+    let already = names(&ask(json!({ "call": "tvMyListPage" }))["cards"]);
     ask(json!({ "call": "tvMyList", "id": shift["id"], "on": true }));
     assert_eq!(names(&row(&home(""), "mylist")["cards"])[0], "Night Shift");
+    assert_eq!(names(&ask(json!({ "call": "tvMyListPage" }))["cards"]), [vec!["Night Shift".to_string()], already].concat());
     assert_eq!(title("movies", "Night Shift")["myList"], true);
     ask(json!({ "call": "tvMyList", "id": shift["id"], "on": false }));
     assert_eq!(title("movies", "Night Shift")["myList"], false);
@@ -209,6 +219,7 @@ fn an_evening() {
     assert_eq!(g2["play"]["label"], "Resume", "the place belongs to every copy");
     ask(json!({ "call": "tvRemoveCopy", "id": g2["id"], "key": g["play"]["key"] }));
     let g3 = title("movies", "Glass Harbor");
+    assert_eq!(no(json!({ "call": "tvRemoveCopy", "id": g3["id"], "key": g3["play"]["key"] })), "That's the only copy.");
     assert!(g3["versions"].is_null() && g3["play"]["label"] == "Resume", "{g3}");
 
     // Profiles: each their own place and list; kids see what's rated for them.
@@ -216,10 +227,15 @@ fn an_evening() {
     assert_eq!(names(&p["list"]), ["Alex", "Maya", "Kids"], "{p}");
     let who = |n: usize| p["list"][n]["id"].clone();
     assert!(no(json!({ "call": "tvProfile", "id": who(1), "pin": "0000" })).contains("PIN"), "{}", no(json!({ "call": "tvProfile", "id": who(1), "pin": "0000" })));
+    assert_eq!(p["ask"], true, "nobody said who is watching");
+    ask(json!({ "call": "tvProfile", "id": who(1), "pin": "1234" }));
+    assert_eq!(ask(json!({ "call": "tvProfiles" }))["ask"], false);
+    ask(json!({ "call": "tvSwitch" }));
+    assert_eq!(ask(json!({ "call": "tvProfiles" }))["ask"], true);
     ask(json!({ "call": "tvProfile", "id": who(1), "pin": "1234" }));
     assert!(row(&home(""), "continue").is_null() && row(&home(""), "mylist").is_null());
     ask(json!({ "call": "tvPosition", "key": key, "at": 300.0, "of": 480.0, "done": true }));
-    until("Maya's place in Telegram, beside Alex's", || stored(&key).to_string().contains("300") && stored(&key)["wp"][0] == 185.5);
+    until("Maya's place in Telegram, beside Alex's", || stored(&key)["wpp"]["maya0001"][0] == 300 && stored(&key)["wp"][0] == 185.5);
     ask(json!({ "call": "tvProfile", "id": who(2) }));
     assert_eq!((browse("movies"), browse("series")), (vec!["A Quiet Orbit".to_string(), "Paper Planets".into()], vec!["Fern & Frost".to_string(), "Northbound".into()]));
     let k = title("movies", "Paper Planets");
@@ -235,7 +251,13 @@ fn an_evening() {
     ask(json!({ "call": "tvProfileSave", "name": "Guest", "avatar": 3 }));
     assert_eq!(names(&ask(json!({ "call": "tvProfiles" }))["list"]), ["Alex", "Maya", "Kids", "Guest"]);
     let guest = ask(json!({ "call": "tvProfiles" }))["list"][3]["id"].clone();
+    ask(json!({ "call": "tvProfile", "id": guest }));
+    ask(json!({ "call": "tvPosition", "key": key, "at": 60.0, "of": 480.0, "done": true }));
+    let its = || files(&at).iter().filter(|f| f.contains(guest.as_str().unwrap())).count();
+    assert!(its() > 0, "{:?}", files(&at));
+    ask(json!({ "call": "tvProfile", "id": who(0) }));
     ask(json!({ "call": "tvProfileDelete", "id": guest }));
+    assert_eq!(its(), 0, "{:?}", files(&at));
 
     // Sorting downloads, and taking it back.
     ask(json!({ "call": "tvSortNow" }));
@@ -255,6 +277,10 @@ fn an_evening() {
     assert!(browse("series").contains(&"Fox Letters".into()));
     ask(json!({ "call": "tvRemove", "id": id("movies", "Copper Valley") }));
     assert!(!browse("movies").contains(&"Copper Valley".into()));
+    let trash = ask(json!({ "call": "list", "view": "trash" }));
+    assert!(!trash.to_string().contains("Copper"), "it's gone for good: {trash}");
+    ask(json!({ "call": "tvMove", "id": id("unsorted", "Sea Glass Summer"), "to": "movies" }));
+    assert!(nimbus_core::ffi::client().ok().unwrap().every().iter().any(|f| f.folder == "/Movies/Sea Glass Summer (2018)"));
 
     // The look.
     ask(json!({ "call": "tvSettings", "set": { "layout": "pills" } }));
@@ -265,8 +291,11 @@ fn an_evening() {
     assert!(home("")["hero"].is_null());
 
     // Signing out leaves nothing of this account behind.
+    let (before, about) = (files(&at), |all: &[String]| all.iter().any(|f| f.contains("nimbustv-watch") || f.contains("/tmdb/")));
+    assert!(about(&before) && before.iter().any(|f| f.contains("tv-pictures")), "{before:?}");
     ask(json!({ "call": "signOut" }));
     assert_eq!(no(json!({ "call": "tvHome" })), "The app hasn't started yet.");
-    assert!(std::fs::read_dir(at.join("cache").join("tv")).map_or(true, |mut d| d.next().is_none()));
+    let left = files(&at);
+    assert!(!about(&left) && !left.iter().any(|f| f.contains("tv-pictures")), "{left:?}");
     std::fs::remove_dir_all(&at).ok();
 }

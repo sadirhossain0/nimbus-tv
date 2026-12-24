@@ -1,0 +1,49 @@
+# The native Nimbus TV apps: built on their own systems, run on the made-up demo library with a picture of each screen,
+# then built again as test versions to install (under Artifacts, on this run's page). Nothing here is a release.
+name: Native apps
+
+on:
+  pull_request:
+    paths: ["native/**", "nimbus", ".github/workflows/native-apps.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Read while the engine is compiled. Pull requests from forks get none: their builds can't sign in.
+  NIMBUS_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+  NIMBUS_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-4-dev libadwaita-1-dev adwaita-icon-theme xvfb xdotool imagemagick dbus-x11 libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
+      - name: Run it on the demo library
+        working-directory: native/linux
+        run: |
+          cargo build --locked --features demo
+          ./walk.sh target/debug/nimbus-tv-linux ../../shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens-linux, path: shots/*.png }
+      - name: Test version
+        working-directory: native/linux
+        run: |
+          cargo build --release --locked
+          mkdir nimbus-tv-preview && cp target/release/nimbus-tv-linux nimbus-tv-preview/
+          tar czf ../../Nimbus-TV-Preview-linux-x64.tar.gz nimbus-tv-preview
+      - uses: actions/upload-artifact@v4
+        with: { name: Nimbus-TV-Preview-Linux, path: Nimbus-TV-Preview-linux-x64.tar.gz }

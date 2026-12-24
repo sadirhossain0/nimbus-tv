@@ -76,6 +76,8 @@ pub struct Tv {
     /// A video is playing: nothing else edits or looks things up.
     pub playing: AtomicBool,
     closed: AtomicBool,
+    /// Answers and pictures from elsewhere.
+    told: [std::path::PathBuf; 2],
 }
 
 impl Tv {
@@ -94,7 +96,7 @@ impl Tv {
             account: kept.get("account").unwrap_or_default(), active, shown: Arc::new(latest.clone()), latest, waiting: kept.get("nimbustv-watch-pending").unwrap_or_default(),
             profiles: Profiles { list: vec![Profile { id: MAIN.into(), n: "Me".into(), ..Default::default() }], ..Default::default() }, ..Default::default()
         };
-        Arc::new(Tv { kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), closed: AtomicBool::new(false) })
+        Arc::new(Tv { kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
     }
     /// What goes on by itself while the app is open.
     pub fn begin(self: &Arc<Self>) {
@@ -117,6 +119,8 @@ impl Tv {
     pub fn close(&self) {
         self.stop();
         self.kept.clear();
+        // What TMDB said about them and their pictures also tell what's in the library.
+        for f in &self.told { let _ = std::fs::remove_dir_all(f); }
     }
     /// Something the screens show is different.
     pub fn stir(&self) {
