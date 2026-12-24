@@ -212,10 +212,13 @@ enum Shots {
         await until("what's downloaded isn't there") { model.here?.answer?.list("plain").contains { !$0.str("row").isEmpty } == true }
         await shot("44e-downloads", after: 1.5)
         _ = try? await Engine.ask("tvAway", ["on": true])
+        // It notices when it next asks Telegram for something.
+        _ = try? await Engine.ask("refresh")
         model.section(["call": "tvHome"])
         await until("Home doesn't say it's offline") { model.here?.answer?.str("away").isEmpty == false }
         await shot("44f-offline", after: 1.5)
         _ = try? await Engine.ask("tvAway", ["on": false])
+        _ = try? await Engine.ask("refresh")
         // A phone as the remote: its page, and going to a film with it.
         _ = try? await Engine.ask("tvRemoteSet", ["on": true])
         model.open(["call": "tvRemote"])
@@ -265,6 +268,32 @@ enum Shots {
         await shot("44m-page")
         _ = try? await Engine.ask("tvPartyLeave")
         await until("the party goes on") { model.party == nil }
+        // Sharing: a section and a film for a friend, and the friend's library here.
+        func act(_ id: String) -> Told? { model.here?.answer?.list("plain").flatMap { $0.list("acts") }.first { $0.str("id") == id } }
+        model.visit("tvSharePage")
+        await until("nothing can be shared") { act("new") != nil }
+        await shot("44n-share", after: 0.5)
+        if let x = act("new") { model.does(x) }
+        await at("New share")
+        _ = try? await Engine.ask("tvShareSet", ["cat": "anime"])
+        _ = try? await Engine.ask("tvShareSet", ["title": glass])
+        await until("the section isn't taken") { model.here?.answer?.list("plain").contains { $0.str("id") == "cat anime" && $0.yes("on") } == true }
+        await shot("44o-choosing", after: 0.7)
+        if let x = act("save") { model.does(x) }
+        await until("the share has no link", 600) { model.here?.answer?.list("plain").contains { !$0.str("code").isEmpty } == true }
+        await shot("44p-invite", after: 0.7)
+        model.visit("tvSharePage")
+        await until("the copies don't arrive", 600) { model.here?.answer?.list("plain").contains { $0.words("about").contains { $0.contains("Up to date") } } == true }
+        await shot("44q-shared", after: 0.5)
+        _ = try? await Engine.ask("tvSharedJoin", ["link": "https://t.me/+samlibrary"])
+        model.visit("tvSharedPage")
+        await until("the friend's library isn't there") { act("see") != nil }
+        await shot("44r-with-you", after: 0.5)
+        if let x = act("see") { model.does(x) }
+        await until("its titles aren't there") { model.here?.answer?.list("cards").contains { $0.str("name") == "The Paper Lighthouse" } == true }
+        if let x = model.here?.answer?.list("cards").first(where: { $0.str("name") == "The Paper Lighthouse" }) { model.open(["call": "tvTitle", "id": x.str("id")]) }
+        await at("The Paper Lighthouse")
+        await shot("44s-from-sam", after: 1.5)
         model.visit("tvTime")
         await until("there's no year") { (model.here?.answer?.list("months").count ?? 0) == 12 }
         await shot("45-year", after: 1.5)

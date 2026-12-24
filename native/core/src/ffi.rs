@@ -152,6 +152,19 @@ enum Call {
     /// For trying it: what a made-up friend does.
     #[cfg(feature = "demo")]
     TvPartyFriend { #[serde(rename = "does")] does: String, at: Option<f64>, name: Option<String> },
+    /// Sharing the library: the shares, a link to one, and choosing what one holds (`tvShareSet` until `tvShareSave`). `turn` comes
+    /// with the act that opens it.
+    TvSharePage,
+    TvShareInvite { id: String },
+    TvShareEdit { id: Option<String>, #[serde(default)] turn: u64 },
+    TvShareSet { #[serde(flatten)] wish: crate::shares::Wish },
+    TvShareSave,
+    TvShareStop { id: String },
+    /// Libraries other people share.
+    TvSharedPage,
+    TvSharedJoin { link: String },
+    TvSharedLeave { id: String },
+    TvSharedCheck,
     TvRemove { id: String, op: Option<String> },
     TvMove { id: String, to: Cat, op: Option<String> },
     /// The copy this device plays; without `key`, the best one.
@@ -371,6 +384,16 @@ fn run(c: Call) -> Res<Value> {
         Call::TvPartyDid { here, played } => tv.party_did(here, played),
         #[cfg(feature = "demo")]
         Call::TvPartyFriend { does, at, name } => tv.party_friend(&does, at, name)?,
+        Call::TvSharePage => tv.share_page()?,
+        Call::TvShareInvite { id } => tv.share_invite(&id)?,
+        Call::TvShareEdit { id, turn } => tv.share_edit(id.as_deref(), turn)?,
+        Call::TvShareSet { wish } => done(tv.share_set(wish)?),
+        Call::TvShareSave => done(tv.share_save()?),
+        Call::TvShareStop { id } => done(tv.share_stop(&id)?),
+        Call::TvSharedPage => tv.shared_page()?,
+        Call::TvSharedJoin { link } => done(tv.shared_join(&link)?),
+        Call::TvSharedLeave { id } => done(tv.shared_leave(&id)?),
+        Call::TvSharedCheck => done(tv.shared_check()?),
         Call::TvTmdbCheck => json!(tv.tmdb.check()),
         Call::TvRemote | Call::TvRemoteSet { .. } | Call::TvRemoteCode | Call::TvRemoteWait | Call::TvRemoteShown { .. } => Value::Null,
     })
@@ -382,6 +405,7 @@ fn opened(cache: &std::path::Path, demo: bool) -> Res<()> {
     if let Some(old) = lock(&TV).replace(tv.clone()) {
         old.stop();
     }
+    tv.shares_begin();
     tv.begin();
     Ok(())
 }

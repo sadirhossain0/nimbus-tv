@@ -228,7 +228,10 @@ impl Tv {
             rows.push(row(cat.id(), label, "wide", list.iter().take(ROW).map(|t| lib.plain(t)).collect(), see_all(list.len(), json!({ "browse": cat.id() }))));
         }
         rows.push(posters("unwatched", "Unwatched in your library", find::unwatched(titles), None));
-        let from: Vec<_> = find::sources(titles, |_| "A shared library".into()).into_iter().filter(|s| s.titles.len() >= 2 && !s.id.starts_with("share:")).take(6).collect();
+        let from: Vec<_> = find::sources(titles, |_| String::new()).into_iter().filter(|s| s.titles.len() >= 2 && !s.id.starts_with("share:")).take(6).collect();
+        for s in find::sources(titles, |id| self.share_name(id)).iter().filter(|s| s.id.starts_with("share:")) {
+            rows.push(row(&s.id, format!("From {}", s.label), "wide", s.titles.iter().take(ROW).map(|t| lib.placed(t)).collect(), see_all(s.titles.len(), json!({ "source": s.id }))));
+        }
         // One place holding everything says nothing about where things came from.
         for s in from.iter().filter(|_| from.len() > 1) {
             rows.push(row(&format!("from:{}", s.id), format!("From {}", s.label), "wide", s.titles.iter().take(ROW).map(|t| lib.placed(t)).collect(), see_all(s.titles.len(), json!({ "source": s.id }))));
@@ -246,7 +249,7 @@ impl Tv {
     /// Where things came from, for the list beside the pages.
     pub fn side_sources(&self) -> Vec<Value> {
         let all = self.titles().unwrap_or_default();
-        find::sources(&all, |_| "A shared library".into()).iter().filter(|s| !s.id.starts_with("share:")).take(6).map(|s| json!({ "id": s.id, "name": s.label, "count": s.titles.len() })).collect()
+        find::sources(&all, |_| String::new()).iter().filter(|s| !s.id.starts_with("share:")).take(6).map(|s| json!({ "id": s.id, "name": s.label, "count": s.titles.len() })).collect()
     }
     fn under(&self, all: &[Title], pill: &str) -> Res<Vec<Title>> {
         Ok(match pill {
@@ -298,7 +301,7 @@ impl Tv {
                 Cat::Unsorted => ("unsorted videos", "Videos that aren't in a category yet show up here."),
             };
             let owned: Vec<Title> = list.iter().map(|t| (*t).clone()).collect();
-            let sources: Vec<Value> = find::sources(&owned, |_| "A shared library".into()).iter().map(|s| json!({ "id": s.id, "name": s.label })).collect();
+            let sources: Vec<Value> = find::sources(&owned, |id| self.share_name(id)).iter().map(|s| json!({ "id": s.id, "name": s.label })).collect();
             json!({
                 "name": cat_name(cat), "cards": shown, "all": list.len(), "filters": filters.count(), "offered": find::offered(&list, |t| lib.info(t)), "sources": if sources.len() > 1 { sources } else { vec![] },
                 "count": if filters.count() > 0 { json!(format!("{} of {} titles", shown.len(), list.len())) } else { Value::Null },
@@ -309,7 +312,7 @@ impl Tv {
     }
     pub fn source(&self, id: &str) -> Res<Value> {
         self.page(|lib| {
-            let s = find::sources(lib.titles, |_| "A shared library".into()).into_iter().find(|s| s.id == id);
+            let s = find::sources(lib.titles, |id| self.share_name(id)).into_iter().find(|s| s.id == id);
             json!({ "name": s.as_ref().map_or("Nothing here any more".into(), |s| format!("From {}", s.label)), "cards": s.iter().flat_map(|s| &s.titles).map(|t| lib.placed(t)).collect::<Vec<_>>() })
         })
     }
@@ -388,7 +391,7 @@ impl Tv {
         let crew: Vec<Value> = i.map(|i| i.makers().into_iter().map(|(l, who)| json!({ "label": l, "people": who.iter().map(|p| json!({ "id": if kid { None } else { p.id }, "name": p.name })).collect::<Vec<_>>() })).collect()).unwrap_or_default();
         Ok(json!({
             "id": t.id, "name": t.name, "show": show, "cat": t.cat.id(), "catName": cat_name(t.cat), "pictures": pictures(&t, None, i, true), "poster": poster(i, "w500"),
-            "badges": badges(&if show { vec![&*up.file] } else { t.all().map(|v| &*v.file).collect() }), "subtitles": t.videos.iter().any(|v| v.sidecars.len() + v.art.subs.len() > 0),
+            "badges": badges(&if show { vec![&*up.file] } else { t.all().map(|v| &*v.file).collect() }).into_iter().map(Into::into).chain(self.share_of(&t)).collect::<Vec<String>>(), "subtitles": t.videos.iter().any(|v| v.sidecars.len() + v.art.subs.len() > 0),
             "rating": i.and_then(|i| i.rating).map(|r| format!("{r:.1}")), "facts": info::facts(&t, i), "overview": i.map(|i| &i.overview).filter(|o| !o.is_empty()), "crew": crew,
             "next": (show && how != How::Done).then(|| format!("{}: {} · {}", if how == How::Resume { "Resume" } else { "Up next" }, up.label(), up.name)),
             "left": up.progress.filter(|_| how == How::Resume).map(|p| json!({ "progress": p.t / p.d, "text": format!("{} left", duration((p.d - p.t).max(60.0))) })),

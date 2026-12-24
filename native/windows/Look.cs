@@ -33,7 +33,7 @@ public static class Look
         "home" => "\uE80F", "movies" => "\uE8B2", "shows" => "\uE7F4", "anime" => "\uE734", "list" => "\uE8A4", "listadd" => "\uE710", "added" => "\uE73E", "search" => "\uE721", "settings" => "\uE713",
         "play" => "\uE768", "pause" => "\uE769", "back" => "\uE72B", "info" => "\uE946", "shuffle" => "\uE8B1", "again" => "\uE72C", "done" => "\uE73E", "trailer" => "\uE714", "menu" => "\uE712",
         "star" => "\uE735", "lock" => "\uE72E", "sort" => "\uE8F1", "filter" => "\uE71C", "less" => "\uEB9E", "more" => "\uEB9D", "next" => "\uE893", "subs" => "\uED1E", "sound" => "\uE767", "muted" => "\uE74F",
-        "full" => "\uE740", "unfull" => "\uE73F", "left" => "\uE76B", "right" => "\uE76C", "tracks" => "\uE8D6", "download" => "\uE896", "downloaded" => "\uE930", "downloading" => "\uE895", "close" => "\uE711", "together" => "\uE716", _ => "\uE946",
+        "full" => "\uE740", "unfull" => "\uE73F", "left" => "\uE76B", "right" => "\uE76C", "tracks" => "\uE8D6", "download" => "\uE896", "downloaded" => "\uE930", "downloading" => "\uE895", "close" => "\uE711", "together" => "\uE716", "share" => "\uE8F4", _ => "\uE946",
     };
     public static StackPanel Row(params UIElement?[] all) => Stack(Orientation.Horizontal, all);
     public static StackPanel Column(params UIElement?[] all) => Stack(Orientation.Vertical, all);

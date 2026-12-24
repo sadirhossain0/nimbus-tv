@@ -23,7 +23,7 @@ fn main() -> glib::ExitCode {
     app.connect_startup(|app| {
         let _ = deck::THROUGH.set(film::through);
         style::begin();
-        for (action, keys) in [("win.search", &["<Ctrl>f", "slash"][..]), ("win.settings", &["<Ctrl>comma"]), ("win.refresh", &["<Ctrl>r", "F5"]), ("win.back", &["<Alt>Left"]), ("window.close", &["<Ctrl>w", "<Ctrl>q"])] {
+        for (action, keys) in [("win.search", &["<Ctrl>f"][..]), ("win.settings", &["<Ctrl>comma"]), ("win.refresh", &["<Ctrl>r", "F5"]), ("win.back", &["<Alt>Left"]), ("window.close", &["<Ctrl>w", "<Ctrl>q"])] {
             app.set_accels_for_action(action, keys);
         }
     });

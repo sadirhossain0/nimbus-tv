@@ -2,6 +2,7 @@
 //!
 //! The web app's rules (src/*.ts) decide what a title is called and which id it has. Watch progress, My List and kids'
 //! choices are kept under those ids, so this gives exactly the same answers: tests/same.rs compares them.
+#![recursion_limit = "256"]
 pub mod adding;
 pub mod from;
 pub mod app;
@@ -25,6 +26,7 @@ pub mod party;
 pub mod plain;
 pub mod people;
 pub mod remote;
+pub mod shares;
 pub mod skips;
 pub mod sort;
 mod captions;

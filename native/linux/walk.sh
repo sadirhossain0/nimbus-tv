@@ -46,7 +46,7 @@ key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; sleep 2; key Right Right
 key ctrl+3; at "TV Series"; key Return; at "Harbor Lights"; sleep 2; key Down Down Right Return; sleep 3; shot 52-episode
 key ctrl+6; at "Downloads"; sleep 1; shot 53-downloads; for _ in $(seq 20); do xdotool click 5; done; shot 54-how
 # A phone as the remote, steering it from there: searching, playing, and back Home.
-key ctrl+comma; at "Settings"; sleep 1; for _ in $(seq 15); do key Down; done; key Return; at "Phone remote"; sleep 1; key Return; sleep 1; shot 55-remote
+key ctrl+comma; at "Settings"; sleep 1; for _ in $(seq 17); do key Down; done; key Return; at "Phone remote"; sleep 1; key Return; sleep 1; shot 55-remote
 FILE=$(grep -rl '"token"' "$HOME_DIR/config" | head -1); [ -n "$FILE" ] || fail "the remote isn't on"
 PHONE="http://127.0.0.1:$(sed 's/.*"port":\([0-9]*\).*/\1/' "$FILE")/$(sed 's/.*"token":"\([^"]*\)".*/\1/' "$FILE")"
 curl -sN "$PHONE/events" > "$OUT/told-$PART.txt" & sleep 1; send() { curl -sf -d "$1" "$PHONE/cmd" || fail "the phone isn't heard"; sleep 0.7; }
@@ -59,6 +59,11 @@ elif [ $PART = 6 ]; then
 key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; sleep 1; key Return; sleep 4; shot 60-alone 0; xdotool mousemove 640 400; sleep 0.5; click 1184 682; shot 60b-menu 1; key Escape
 click 1184 682; key Up Return; shot 61-start 2; key Tab Return; shot 62-link 2; sleep 4; shot 63-together 0; sleep 8; shot 64-paused 0; sleep 6; key Escape; shot 65-goes-on 0; key space; shot 65b-stopped 1; key Escape; at "Glass Harbor"; shot 66-bar 2
 key ctrl+comma; at "Settings"; sleep 1; for _ in $(seq 14); do key Down; done; shot 67-settings; key Return; at "Watch together"; shot 68-page 2; [ -n "$(find "$HOME_DIR" -name "nimbustv-party.json")" ] || fail "the party is gone"; key Tab Tab Return; sleep 1; click 714 411; sleep 1; shot 69-ended 2; [ -z "$(find "$HOME_DIR" -name "nimbustv-party.json")" ] || fail "the party goes on"
+# Sharing: a section and a film for a friend, and the friend's library here.
+key Escape; at "Settings"; sleep 1; key Down Return; at "Share your library"; sleep 1; key Return; at "New share"; sleep 1; shot 70-new-share 1
+key Tab Tab Tab space; sleep 1; key Down Down Down space; sleep 1; key Up Return; shot 71-invite 3; key Escape; at "Share your library"; shot 71b-shared 3
+key Escape; at "Settings"; key slash; at "Search"; key ctrl+comma; at "Settings"; sleep 1; for _ in $(seq 15); do key Down; done; key Return; at "Share your library"; sleep 1
+key Escape; at "Settings"; sleep 1; key Down Return; at "Shared with you"; sleep 1; key Return; sleep 1; shot 72-link 0; xdotool type "https://t.me/+samlibrary"; key Return; shot 73-with-you 2
 elif [ $PART = 4 ]; then
 # With only the keyboard: a download is sorted, a channel made and played, a profile changed, and the year looked at.
 key Down Return; at "Sort downloads"; sleep 2; shot 40-sort; key Down Down Left Return; shot 41-sorted 3

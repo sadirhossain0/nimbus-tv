@@ -96,6 +96,7 @@ pub struct Tv {
     pub from: Mutex<crate::from::Elsewhere>,
     pub watching: Mutex<crate::watching::Watching>,
     pub party: Mutex<crate::party::Together>,
+    pub shares: Mutex<crate::shares::Shares>,
     closed: AtomicBool,
     /// Answers and pictures from elsewhere.
     told: [std::path::PathBuf; 2],
@@ -134,7 +135,7 @@ impl Tv {
         Arc::new(Tv {
             #[cfg(feature = "demo")]
             demo,
-            trakt, subs, downloads: Default::default(), kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), ends: Mutex::default(), tried: Mutex::default(), adding: Mutex::default(), draft: Mutex::default(), from: Mutex::default(), watching: Mutex::default(), party: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
+            trakt, subs, downloads: Default::default(), kept, device, tmdb, filing: Filing::default(), state: Mutex::new(state), changed: AtomicU64::new(1), sending: Mutex::default(), playing: AtomicBool::new(false), on_channel: Mutex::default(), ends: Mutex::default(), tried: Mutex::default(), adding: Mutex::default(), draft: Mutex::default(), from: Mutex::default(), watching: Mutex::default(), party: Mutex::default(), shares: Mutex::default(), closed: AtomicBool::new(false), told: [cache.join("tmdb"), cache.join("tv-pictures")] })
     }
     /// What goes on by itself while the app is open.
     pub fn begin(self: &Arc<Self>) {
@@ -154,6 +155,7 @@ impl Tv {
             }
             me.trakt_goes_on();
             me.look_for_internet();
+            if !me.playing.load(Relaxed) { me.shares_go_on() }
             if !me.playing.load(Relaxed) {
                 me.file_next();
                 me.find_skips();
@@ -293,7 +295,7 @@ impl Tv {
             if let Some(b) = s.built.as_ref().filter(|b| b.of == of) {
                 return b.titles.clone();
             }
-            let files: Vec<File> = c.every().into_iter().map(Arc::new).collect();
+            let files: Vec<File> = c.every().into_iter().chain(c.shared()).map(Arc::new).collect();
             let o = Options { chosen: self.device.get("nimbustv-versions").unwrap_or_default(), can_hevc: true, kept: s.away.then(|| c.all_here().into_keys().collect()), offline: s.away, profile: s.active.clone() };
             let titles = Arc::new(build(&files, &s.shown, &o));
             s.built = Some(Built { of, titles: titles.clone() });
@@ -581,6 +583,10 @@ impl Tv {
         add("Downloads", "Movies and episodes kept on this device, to watch without internet", "tvDownloads");
         if self.trakt_there() { add("Trakt", "What you watch, your watched marks and your watchlist, in step with trakt.tv", "tvTrakt") }
         if self.party_there() { add("Watch together", "With friends, each on their own screen, in step", "tvPartyPage") }
+        if self.profile().is_ok_and(|p| !p.is_kid()) {
+            add("Share your library", "Movies and shows you pick, for friends to watch in their own Nimbus TV", "tvSharePage");
+            add("Shared with you", "Libraries friends share with you: join one, or leave", "tvSharedPage");
+        }
         add("Phone remote", "Steer it from your phone and type with its keyboard, with nothing to install", "tvRemote");
         add("Subtitles online", "Find them while a video plays, from OpenSubtitles.com", "tvSubsOnline");
         all

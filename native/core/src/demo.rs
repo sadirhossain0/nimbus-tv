@@ -3,7 +3,7 @@ use crate::app::now;
 use crate::people::{my_list_meta, pin_hash, Profile, Profiles, MAIN};
 use nimbus_core::client::Client;
 use nimbus_core::config::App;
-use nimbus_core::demo::{made, Made, NIMBUS};
+use nimbus_core::demo::{made, Made, NIMBUS, SHARED};
 use nimbus_core::meta::Meta;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -278,6 +278,12 @@ fn chats() -> Vec<(i64, Option<i32>, Made)> {
         (103, None, film("/", "The.Glass.Kite.2020.1080p.WEB.mp4", json!({}))), (103, None, film("/", "Sunday.Trains.2017.720p.mp4", json!({}))), (103, None, film("/", "N-4294968973.mp4", json!({}))),
         (103, None, Made { bytes: b"Popcorn".to_vec(), video: None, ..film("/", "Club rules.txt", json!({})) }),
     ]);
+    // What Sam shares: a film that's here too, one that isn't, and a show. Sam's own place in it doesn't come along.
+    let shared = |n: i64, m: Made| { let mut m = m; m.meta.insert("so".into(), json!(format!("main:{n}"))); m.meta.insert("wp".into(), json!([200, 480, 1])); (SHARED, None, m) };
+    out.push((SHARED, None, Made { meta: [("v", json!(1)), ("k", json!("about")), ("p", json!("/")), ("o", json!("Sam")), ("n", json!("Sam's library")), ("at", json!(1))].into_iter().map(|(k, v)| (k.into(), v)).collect(), ..Default::default() }));
+    out.extend([shared(50, film("/Movies/Night Shift (2024)", "Night.Shift.2024.2160p.WEB-DL.H264.mp4", json!({ "md": { "id": "sam1" } }))), shared(51, film("/Movies/The Paper Lighthouse (2021)", "The.Paper.Lighthouse.2021.1080p.WEB-DL.mp4", json!({ "md": { "id": "sam2" } })))]);
+    out.push(shared(52, Made { bytes: b"1\n00:00:01,000 --> 00:03:40,000\nThe lamp was out again.\n".to_vec(), video: None, ..film("/Movies/The Paper Lighthouse (2021)", "The.Paper.Lighthouse.2021.en.srt", json!({ "as": { "of": "sam2", "k": "sub", "lang": "en", "label": "English" } })) }));
+    out.extend((1..4).map(|e| shared(60 + e, film("/TV Series/Cloud Ferry/Season 1", &format!("Cloud Ferry S01E{e:02} 1080p.mp4"), json!({ "md": { "id": format!("ferry{e}") } })))));
     out.extend((1..4).map(|e| (104, Some(10), film("/", &format!("Rain.Walkers.S01E{e:02}.1080p.mp4"), json!({})))));
     out
 }

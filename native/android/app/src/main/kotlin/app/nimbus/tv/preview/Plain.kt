@@ -2,6 +2,8 @@ package app.nimbus.tv.preview
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,7 +48,9 @@ internal fun LazyListScope.plain(m: Model, a: JSONObject, big: Boolean = true) {
             id == "" -> {
                 val all = p.all("acts").map { it to name("act ${it.str("id")}") }
                 item("acts $n") {
-                    Box(Modifier.padding(vertical = 6.dp)) { Flow { all.forEach { (x, at) -> if (p.yes("chips")) Chip(at, x.str("words"), x.yes("on")) { m.does(x) } else Small(at, x.str("words"), x.yes("main"), !x.yes("off")) { m.does(x) } } } }
+                    // On a low screen, many choices are one line to go along: what they're for stays in sight.
+                    if (p.yes("chips") && all.size > 4 && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 600) Row(Modifier.padding(vertical = 6.dp).horizontalScroll(rememberScrollState()).padding(horizontal = LocalSizes.current.side), Arrangement.spacedBy(8.dp)) { all.forEach { (x, at) -> Chip(at, x.str("words"), x.yes("on")) { m.does(x) } } }
+                    else Box(Modifier.padding(vertical = 6.dp)) { Flow { all.forEach { (x, at) -> if (p.yes("chips")) Chip(at, x.str("words"), x.yes("on")) { m.does(x) } else Small(at, x.str("words"), x.yes("main"), !x.yes("off")) { m.does(x) } } } }
                 }
             }
             p.obj("tap") != null -> { val at = name("tap $id"); item("line $id") { Ticked(m, p, at) } }

@@ -60,8 +60,9 @@ if [ -n "$TV" ]; then
   key DPAD_RIGHT DPAD_CENTER; see "Newest first"; shot 7-movies 2
   # The first film: its page, playing, jumping, and back to where the remote was.
   key DPAD_DOWN DPAD_DOWN DPAD_DOWN; shot 8-card; key DPAD_CENTER; see "Add to My List"; on "Play"; shot 9-title 2
-  key DPAD_CENTER; see "Position"; on "Position"; shot 10-film 4
-  key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT DPAD_CENTER; see "Play"; shot 11-jumped
+  # Stopped, its bars stay: a slow emulator takes longer to look than they do to go.
+  key DPAD_CENTER; see "Position"; key DPAD_CENTER; see "Play"; on "Position"; shot 10-film
+  key DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; sleep 1; shot 11-jumped
   key DPAD_DOWN; shot 12-buttons; key BACK; see "Start over"; shot 13-place-kept 2
   key BACK; see "Newest first"; shot 14-back-at-card
   # What a long press offers.
@@ -96,13 +97,17 @@ else
   adb shell input swipe 150 500 150 150 500; shot 15-episodes 2
   # An intro is skipped, and the sleep timer is on.
   key BACK; see "TV Series"; down "Northbound"; tap "Play|"; tap "On 10 seconds"; tap "On 10 seconds"; see "Skip intro"; shot 26-skip-intro; tap "Skip intro"; sleep 1; adb shell input tap 300 150
-  menu "Subtitles" "Find subtitles online"; tap "Find subtitles online"; see "Made for this file"; shot 26a-subtitles; tap "Use"; see "Found online"
+  menu "Subtitles" "Find subtitles online"; tap "Find subtitles online"; see "Made for this file"; shot 26a-subtitles; adb shell input swipe 480 280 480 120 400; sleep 1; tap "Use"; see "Found online"
   menu "Sound" "Clear voices"; shot 26b-night; tap "Night mode: loud scenes quieter"; sleep 1
   menu "Sleep timer" "End of episode"; shot 27-sleep; tap "End of episode"; see "At the end"; key BACK; see "Up next"
   # Watching together: a made-up friend comes in, pauses and plays, and the film follows.
   tap "Movies|"; see "Newest first"; down "Glass Harbor"; see "Download"; P=$(where "Resume"); [ -n "$P" ] || P=$(where "Play|"); adb shell input tap $P; see "Position"; menu "Watch together" "Start a watch party"; shot 28-party; tap "Start a watch party"; see "Copy link"; shot 28b-link 1
   see "You and Sam"; sleep 7; shot 28c-paused 0; sleep 7; tap "Close"; shot 28d-goes-on 0; key BACK; see "Watch party: Glass Harbor"; shot 28e-bar; tap "End the party"; tap "End|"; sleep 2; shot 28f-ended; key BACK
   tap "Settings|"; see "Appearance"; shot 16-settings
+  # Sharing: a section for a friend, and the friend's library here.
+  down "Share your library|"; see "New share"; tap "New share"; see "Whole sections"; tap "Anime"; sleep 1; shot 28g-choosing; down "Share|"; see "Copy link"; shot 28h-invite; key BACK; see "Up to date"; shot 28i-shared; key BACK; see "Appearance"
+  down "Shared with you|"; see "Nothing yet"; tap "Join with a link"; tap "https"; type "https://t.me/+samlibrary"; tap "Join|"; see "Shared by Sam"; shot 28j-with-you; tap "See its titles"; see "The Paper Lighthouse"; tap "The Paper Lighthouse"; see "From Sam"; shot 28k-from-sam 2
+  key BACK; see "Cloud Ferry"; key BACK; see "Shared by Sam"; key BACK; see "Appearance"
   # Another phone as the remote for this one.
   down "Phone remote|"; see "Steer Nimbus TV"; tap "Phone remote|"; see "http://"; shot 16b-remote
   phone; send '{"t":"home"}'; see "Continue watching"; send '{"t":"text","v":"glass harbor"}'; see "Movies & shows"; shot 16c-typed; tap "Settings|"; see "Appearance"

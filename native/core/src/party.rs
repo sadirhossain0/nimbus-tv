@@ -746,7 +746,7 @@ impl Tv {
         if let Some(t) = &t {
             let key = match key { Some(k) => k.to_string(), None => next_up(t).0.file.key.clone() };
             page.say(&format!("Watch {} with friends, each on their own screen: when anyone plays, pauses or skips, everyone does. It makes a small Telegram group for the party; send its link to who you're watching with.", t.name));
-            page.say(&format!("They need it in their library too: their own copy of the same {} works. Everyone in the party can see each other's Telegram accounts.", if t.kind == Kind::Show { "episode" } else { "movie" }));
+            page.say(&format!("They need it in their library too: their own copy of the same {} works, or share it with them (Settings, Share your library). Everyone in the party can see each other's Telegram accounts.", if t.kind == Kind::Show { "episode" } else { "movie" }));
             if self.away() { page.bad("You're offline. Connect to the internet to watch together.") } else {
                 page.acts(vec![main(act("start", "Start a watch party", json!({ "ask": { "call": "tvPartyStart", "id": t.id, "key": key } })))]);
             }
@@ -807,11 +807,6 @@ impl Tv {
             }
         }
         Ok(Value::Null)
-    }
-
-    /// The libraries this account shares, by their channels.
-    fn my_shares(&self) -> Vec<String> {
-        vec![]
     }
 }
 

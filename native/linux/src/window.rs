@@ -181,6 +181,8 @@ impl Ui {
             let Some(ui) = me.upgrade() else { return glib::Propagation::Proceed };
             if ui.at("film") { return ui.film_key(key) }
             if key == gtk::gdk::Key::Escape && ui.at("app") { ui.back(); return glib::Propagation::Stop }
+            // Not while something is being typed: a field keeps its own keys, and an accelerator wouldn't leave it this one.
+            if key == gtk::gdk::Key::slash && ui.at("app") && ui.window.visible_dialog().is_none() { let _ = WidgetExt::activate_action(&ui.window, "win.search", None); return glib::Propagation::Stop }
             // Ctrl and a number: the places, in the order they're in (each is there twice, for wide and narrow windows).
             if let Some(n) = key.to_unicode().and_then(|c| c.to_digit(10)).filter(|n| *n > 0 && state.contains(gtk::gdk::ModifierType::CONTROL_MASK) && ui.at("app")) {
                 if let Some((_, to)) = ui.links.get((n as usize - 1) * 2) { ui.section(to.clone()); return glib::Propagation::Stop }

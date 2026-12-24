@@ -276,10 +276,13 @@ public partial class MainWindow
             await Until(() => Here!.Shown.Any(p => p.Kind == "row"), "what's downloaded isn't there");
             await Shot("59f-downloads", 1500);
             await Engine.Ask("tvAway", new { on = true });
+            // It notices when it next asks Telegram for something.
+            try { await Engine.Ask("refresh"); } catch (Exception) { }
             Section(new() { ["call"] = "tvHome" });
             await Until(() => Here!.Shown.Any(p => p.Kind == "words"), "Home doesn't say it's offline");
             await Shot("59g-offline", 1500);
             await Engine.Ask("tvAway", new { on = false });
+            await Engine.Ask("refresh");
             // A phone as the remote: its page, then steered from there.
             Open(new() { ["call"] = "tvRemote" });
             await Engine.Ask("tvRemoteSet", new { on = true });
@@ -327,6 +330,31 @@ public partial class MainWindow
             await Shot("59m-page", 700);
             await Engine.Ask("tvPartyLeave");
             await Until(() => party == null, "the party goes on");
+            // Sharing: a section and a film for a friend, and the friend's library here.
+            Open(new() { ["call"] = "tvSharePage" });
+            System.Text.Json.Nodes.JsonNode Offered(string id) => Here!.Shown.SelectMany(p => p.Data is System.Text.Json.Nodes.JsonObject o ? o.All("acts") : []).First(a => a.Str("id") == id);
+            await Until(() => Here!.Shown.Any(p => p.Kind == "plain-acts"), "nothing can be shared");
+            await Shot("59n-share", 500);
+            new Parts(this).Do(Offered("new"));
+            await On("New share");
+            await Engine.Ask("tvShareSet", new { cat = "anime" });
+            await Engine.Ask("tvShareSet", new { title = glass });
+            await Until(() => Here!.Shown.Any(p => p.Data is System.Text.Json.Nodes.JsonObject o && o.Str("id") == "cat anime" && o.Is("on")), "the section isn't taken");
+            await Shot("59o-choosing", 700);
+            new Parts(this).Do(Offered("save"));
+            await Until(() => Here!.Shown.Any(p => p.Kind == "plain-code"), "the share has no link", 600);
+            await Shot("59p-invite", 700);
+            Open(new() { ["call"] = "tvSharePage" });
+            await Until(() => Here!.Shown.Any(p => p.Data is System.Text.Json.Nodes.JsonObject o && o.All("about").Any(a => ((string?)a ?? "").Contains("Up to date"))), "the copies don't arrive", 600);
+            await Shot("59q-shared", 500);
+            await Engine.Ask("tvSharedJoin", new { link = "https://t.me/+samlibrary" });
+            Open(new() { ["call"] = "tvSharedPage" });
+            await Until(() => Here!.Shown.Any(p => p.Data is System.Text.Json.Nodes.JsonObject o && o.Str("title") == "Sam's library"), "the friend's library isn't there");
+            await Shot("59r-with-you", 500);
+            new Parts(this).Do(Offered("see"));
+            await Press("The Paper Lighthouse", true);
+            await On("The Paper Lighthouse");
+            await Shot("59s-from-sam", 1500);
             // What's in Telegram already: from Nimbus, and what's ticked can be copied.
             Open(new() { ["call"] = "tvFrom", ["cat"] = "series" });
             await Until(() => Here!.Shown.Any(p => p.Id == "title Chats"), "the chats aren't there");

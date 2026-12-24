@@ -12,7 +12,7 @@ use std::collections::HashMap;
 pub const MAIN: &str = "main";
 pub const MOST: usize = 6;
 /// Telegram text messages hold up to 4096 characters, and what goes with a file 1024.
-const MARKER_MAX: usize = 3900;
+pub const MARKER_MAX: usize = 3900;
 const DETAILS_MAX: usize = 1000;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -83,7 +83,7 @@ fn markers(items: &[RawItem], fits: impl Fn(&Meta) -> bool) -> Vec<RawItem> {
 fn strings(m: Option<&Meta>, k: &str) -> Vec<String> {
     m.and_then(|m| m.get(k)).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect()
 }
-fn length(m: &Meta) -> usize {
+pub fn length(m: &Meta) -> usize {
     META_TAG.len() + json!(m).to_string().encode_utf16().count()
 }
 fn clean(name: &str) -> Result<String, String> {

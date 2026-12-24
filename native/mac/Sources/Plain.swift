@@ -3,7 +3,7 @@ import SwiftUI
 // Pages the engine describes itself: words, lines and buttons (native/core/src/plain.rs says what can be on them).
 
 private let side: CGFloat = 48
-private let symbols = ["cloud": "cloud", "chat": "bubble.left", "done": "checkmark.circle.fill", "info": "exclamationmark.triangle", "add": "arrow.down.circle", "people": "person.2", "lock": "lock"]
+private let symbols = ["cloud": "cloud", "chat": "bubble.left", "done": "checkmark.circle.fill", "info": "exclamationmark.triangle", "add": "arrow.down.circle", "people": "person.2", "share": "folder.badge.person.crop", "lock": "lock"]
 
 @MainActor struct PlainPage: View {
     let model: Model, a: Told
