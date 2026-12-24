@@ -69,7 +69,7 @@ function Brand({ big }: { big?: boolean }) {
     <ButtonBase data-testid="brand-home" aria-label="Nimbus TV: Home" onClick={() => section({ name: "home" })} focusRipple={false} tabIndex={-1}
       sx={{ display: "flex", alignItems: "center", gap: 1.25, flexShrink: 0, borderRadius: 2, px: 0.5, mx: -0.5,
         "& img": { transition: "transform .2s ease" }, "&:hover img": { transform: "rotate(-6deg) scale(1.06)" }, "&:active img": { transform: "scale(.92)" } }}>
-      <Box component="img" src="./icon.svg" alt="" sx={{ width: big ? 36 : 32, height: big ? 36 : 32, borderRadius: 1.5 }} />
+      <Box component="img" src="./icon-dark.svg" alt="" sx={{ width: big ? 36 : 32, height: big ? 36 : 32, borderRadius: 1.5 }} />
       <Typography sx={{ fontWeight: 800, fontSize: big ? 19 : 17, letterSpacing: "-0.01em", whiteSpace: "nowrap" }}>Nimbus TV</Typography>
     </ButtonBase>
   );

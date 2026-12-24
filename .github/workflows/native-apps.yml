@@ -1,0 +1,180 @@
+# The native Nimbus TV apps: built on their own systems, run on the made-up demo library with a picture of each screen,
+# then built again as test versions to install (under Artifacts, on this run's page). Nothing here is a release.
+name: Native apps
+
+on:
+  pull_request:
+    paths: ["native/**", "nimbus", ".github/workflows/native-apps.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Read while the engine is compiled. Pull requests from forks get none: their builds can't sign in.
+  NIMBUS_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+  NIMBUS_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+  NIMBUS_TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+  NIMBUS_TRAKT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+  NIMBUS_OPENSUBTITLES_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-4-dev libadwaita-1-dev adwaita-icon-theme xvfb xdotool imagemagick dbus-x11 libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg
+      - name: Run it on the demo library
+        working-directory: native/linux
+        run: |
+          cargo build --locked --features demo
+          # An episode to add, with subtitles inside. This is only the check's: the app looks for ffmpeg by itself.
+          mkdir -p pick && printf '1\n00:00:01,000 --> 00:00:04,000\nHello there\n' > pick/a.srt
+          ffmpeg -v error -f lavfi -i testsrc2=s=640x360:d=90 -f lavfi -i sine=d=90 -i pick/a.srt -map 0 -map 1 -map 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -c:s srt -metadata:s:s:0 language=eng "$PWD/pick/Paper.Lanterns.S01E01.The.Long.Way.mkv"
+          export NIMBUSTV_PICK="$PWD/pick/Paper.Lanterns.S01E01.The.Long.Way.mkv"
+          (cd ../core && ADD_INSIDE=1 ADD_FILM="$NIMBUSTV_PICK" NIMBUS_FFMPEG=/usr/bin/ffmpeg CARGO_TARGET_DIR=../linux/target cargo test --locked --features demo --test live a_film -- --ignored)
+          ./walk.sh target/debug/nimbus-tv-linux ../../shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens-linux, path: shots/*.png }
+      - name: Test version
+        working-directory: native/linux
+        run: |
+          cargo build --release --locked
+          mkdir nimbus-tv-preview && cp target/release/nimbus-tv-linux nimbus-tv-preview/
+          tar czf ../../Nimbus-TV-Preview-linux-x64.tar.gz nimbus-tv-preview
+      - uses: actions/upload-artifact@v4
+        with: { name: Nimbus-TV-Preview-Linux, path: Nimbus-TV-Preview-linux-x64.tar.gz }
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 9.0.x }
+      - name: Run it on the demo library
+        working-directory: native/windows
+        run: |
+          cargo build --release --locked --features demo --manifest-path ../core/Cargo.toml
+          dotnet publish -c Release -o demo
+          mkdir -p ../../shots
+          # Converts the films Windows can't play by itself.
+          node ../../nimbus/desktop/fetch-engine.cjs win-x64
+          cp ../../nimbus/desktop/engine/win-x64/ffmpeg.exe demo/
+          timeout 300 "demo/Nimbus TV Preview.exe" --demo --shots "$(cygpath -w "$(cd ../../shots && pwd)")" || true
+          cat ../../shots/failed.txt 2>/dev/null && exit 1
+          cat ../../shots/done.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens-windows, path: shots/*.png }
+      - name: Test version
+        working-directory: native/windows
+        run: |
+          cargo build --release --locked --manifest-path ../core/Cargo.toml
+          dotnet publish -c Release -o out
+          cp ../../nimbus/desktop/engine/win-x64/ffmpeg.exe out/
+          cp ../../nimbus/desktop/engine/win-x64/NOTICE.txt out/ffmpeg-NOTICE.txt
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: Nimbus-TV-Preview-Windows, path: native/windows/out }
+
+  mac:
+    # Apple-chip ones are often not free. The test version is for both kinds.
+    runs-on: macos-15-intel
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - name: Run it on the demo library
+        working-directory: native/mac
+        run: |
+          ARCHS=x86_64 ./build.sh --features demo
+          mkdir -p ../../shots
+          NIMBUS_DEMO=1 NIMBUS_SHOTS="$PWD/../../shots" "build/Nimbus TV Preview.app/Contents/MacOS/NimbusTV" & APP=$!
+          for i in $(seq 240); do kill -0 $APP 2>/dev/null || break; sleep 1; done
+          if kill -0 $APP 2>/dev/null; then
+            screencapture -x ../../shots/stuck.png || true
+            sample $APP 2 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -60
+            kill $APP; echo "It didn't finish"; exit 1
+          fi
+          wait $APP
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens-mac, path: shots/*.png }
+      - name: Test version
+        working-directory: native/mac
+        run: |
+          ./build.sh
+          ditto -c -k --keepParent "build/Nimbus TV Preview.app" ../../Nimbus-TV-Preview-mac.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: Nimbus-TV-Preview-Mac, path: Nimbus-TV-Preview-mac.zip }
+
+  android:
+    # The same app on a phone and on Android TV.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: phone, target: google_apis, api: 34, arch: x86_64, profile: "" }
+          - { on: tv, target: android-tv, api: 33, arch: x86, profile: tv_1080p }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17, cache: gradle }
+      - name: Build it with the demo library
+        working-directory: native/android
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          ./engine.sh --features demo -- ${{ matrix.arch }}
+          gradle -q --no-daemon :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk demo.apk
+          rm -rf app/src/main/jniLibs
+          # A film no Android can show by itself: DivX 3, and sound in two languages.
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          ffmpeg -v error -y -f lavfi -i testsrc2=s=640x360:r=24:d=90 -f lavfi -i sine=440:d=90 -f lavfi -i sine=660:d=90 -map 0:v -map 1:a -map 2:a \
+            -c:v msmpeg4v3 -b:v 400k -c:a ac3 -b:a 96k -metadata:s:a:0 language=eng -metadata:s:a:1 language=fre odd.mkv
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run it on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: native/android/walk.sh native/android/demo.apk shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "screens-android-${{ matrix.on }}", path: shots/*.png }
+      - name: Test version
+        if: matrix.on == 'phone'
+        working-directory: native/android
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          ./engine.sh -- arm64-v8a armeabi-v7a
+          gradle -q --no-daemon :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../../Nimbus-TV-Preview.apk
+          unzip -l ../../Nimbus-TV-Preview.apk | grep nimbus_tv_core
+      - uses: actions/upload-artifact@v4
+        if: matrix.on == 'phone'
+        with: { name: Nimbus-TV-Preview-Android, path: Nimbus-TV-Preview.apk }

@@ -27,9 +27,11 @@ for (let i = 0; i < 30 && !pid; i++) {
 }
 if (!pid) throw new Error("The app didn't start");
 let page;
-for (let i = 0; i < 30 && !page; i++) {
+for (let i = 0; i < 60 && !page; i++) {
   await sleep(1000);
   try {
+    // Just installed again, the app can start twice: the first one's number leads nowhere.
+    pid = adb("shell", "pidof", PKG);
     adb("forward", "tcp:9224", `localabstract:webview_devtools_remote_${pid}`);
     const list = await (await fetch("http://127.0.0.1:9224/json")).json();
     page = list.find((p) => p.type === "page" && p.webSocketDebuggerUrl);

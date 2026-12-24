@@ -206,7 +206,7 @@ export function SignIn() {
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1.1fr 0.9fr" }, gap: { xs: 4, md: 8 }, alignItems: "center", maxWidth: 1200, width: "100%" }}>
         <Box>
           <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-            <Box component="img" src="./icon.svg" alt="" sx={{ width: 64, height: 64, borderRadius: 3 }} />
+            <Box component="img" src="./icon-dark.svg" alt="" sx={{ width: 64, height: 64, borderRadius: 3 }} />
             <Typography component="h1" sx={{ fontWeight: 900, fontSize: { xs: 32, md: 44 }, letterSpacing: "-0.02em" }}>Nimbus TV</Typography>
           </Box>
           <Typography sx={{ mt: 2, fontSize: { xs: 22, md: 32 }, fontWeight: 800, lineHeight: 1.15 }}>Your movies and shows, streamed from your own Telegram.</Typography>
