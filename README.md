@@ -26,6 +26,7 @@ posters, seasons and episodes, and plays them on your TV, phone and computer.
 - **Sorts itself.** New videos are filed as movies, shows or anime, with seasons and episodes in order.
 - **One library everywhere.** Stop on the TV and carry on from your phone, right where you left off.
 - **Like a streaming service.** Posters, cast and trailers from TMDB, skip intro and credits, profiles with kids mode.
+- **Never stuck for what's next.** Channels that play your shows non-stop, new and missing episodes, and your year in review.
 - **Your phone is the remote.** Scan a code and type, search, pause and skip from your phone.
 - **Together and offline.** Watch in sync with friends, share a library, or download for the trip.
 

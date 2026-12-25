@@ -16,6 +16,7 @@ Everything about installing and using Nimbus TV. For a short overview, see the [
 - **Posters and seek previews** are made from frames of the video when you add it, and in the
   background for videos that arrive another way (the downloader bot, Nimbus, another device).
 - **Continue watching:** resumes where you stopped, on any of your devices, and offers the next episode.
+  The *Edit* card at the end of the row takes titles out of it; your place is kept.
 - **Movie and show info from TMDB:** posters, backdrops, overview, rating, genres, cast, and
   episode names and pictures. Matches are found automatically; **Find info** on a title fixes a
   wrong one (saved for all your devices). Settings → Movie & show info takes your own TMDB key or turns it off.
@@ -50,7 +51,15 @@ Everything about installing and using Nimbus TV. For a short overview, see the [
 - **Downloads sorted automatically** into Movies, TV Series and Anime (see Adding videos).
 - **Downloads:** keep movies, episodes or whole seasons on the device with their subtitles and
   artwork, and watch without internet (a flight, a trip). The Downloads page shows what's kept and
-  how much space it takes.
+  how much space it takes. Downloads pick up where they stopped, can be paused, and can have a storage
+  limit and a number of episodes to keep per show. The next one or two episodes can download by
+  themselves on Wi-Fi.
+- **Channels:** pick a few shows and they play non-stop, in random order (the *Channels* button on
+  Shows or Anime). Your place in each show stays as it is.
+- **Dozed off?** When the sleep timer or "Are you still watching?" stops the video, you can go back to
+  where you last pressed a button.
+- **Your year** (Settings → Watching): how long you watched, month by month, and what you watched most,
+  for each profile. Counted on this device.
 - **Add from Nimbus:** videos already in Nimbus are copied into Nimbus TV by Telegram, without
   uploading them again, and filed into Movies, TV Series or Anime.
 - **Backup & restore** (Settings): your settings, TMDB key, subtitle style, sound and player choice go
@@ -65,6 +74,10 @@ Everything about installing and using Nimbus TV. For a short overview, see the [
   last two weeks), Recently added movies, My List, Because you watched, Shows, Anime, Unwatched, and
   one row per chat or channel your videos came from. Older layouts become Top 10. The choice is part
   of settings backups.
+- **Filters** on Movies, Shows and Anime: watched or not, quality, genre, decade, subtitles, and where
+  the videos came from.
+- **The logo** has a light and a dark version, and your device picks the one that fits. On Android 13 and
+  newer, *Themed icons* gives it your phone's colours.
 - **Search everything:** titles by name, year, genre or actor ("comedy 2019", "cillian murphy";
   genres and cast come from TMDB info already loaded), episodes by number or name ("office s2e3",
   "2x03", "ozymandias") that play straight away, and the app itself: settings open on their card
@@ -78,8 +91,8 @@ Everything about installing and using Nimbus TV. For a short overview, see the [
   what they're about. Movies → Collections lists them, and Home has a row when you have two or more.
 - **New & coming up:** when your shows' newest episodes came out and when the next ones air, from
   TMDB: a row on Home, a page (TV Series → New & coming up, or search "coming up"), and a line on
-  each show's page ("Next episode: S2:E5 · Friday"). An episode out but not in your library yet is
-  pointed out. TMDB gives the latest and the next episode of each show; shows still airing are
+  each show's page ("Next episode: S2:E5 · Friday"). Episodes that are out but not in your library
+  are pointed out. TMDB gives the latest and the next episode of each show; shows still airing are
   looked up again every day.
 - **Versions:** the same movie or episode stored more than once (1080p and 4K, a re-upload) shows
   up once. Each device plays the best copy it can (a TV with the app plays HEVC/4K, a browser the
@@ -97,7 +110,8 @@ Everything about installing and using Nimbus TV. For a short overview, see the [
 - **The gist first, like Netflix:** on a phone or tablet, tapping a poster slides up a sheet with
   its picture, what it's about, who's in it, Play and More info; Back closes it. Titles on a
   person's page that aren't in your library show the same on every screen.
-- **Remote control:** everything works with a TV remote's arrows, OK and Back.
+- **Remote control:** everything works with a TV remote's arrows, OK and Back. On a computer, press
+  **?** for the keyboard shortcuts.
 - **Updates:** checks this repository's releases and offers the new version (Settings → App updates),
   with what's new in every version since yours, so you can update now, later, or skip one. After
   updating, *What's new* shows once; Settings shows it again any time.
