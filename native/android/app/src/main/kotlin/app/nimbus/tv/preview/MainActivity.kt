@@ -1,5 +1,7 @@
 package app.nimbus.tv.preview
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
 import android.os.Build
 import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
@@ -241,7 +243,11 @@ private fun Shell(m: Model) {
     if (side) CompositionLocalProvider(LocalPage provides null) { Aside(m, p, ::on) }
     Column(Modifier.weight(1f)) {
         Box(Modifier.weight(1f)) {
-            kept.SaveableStateProvider(p.id) { key(p.id) { PageView(m, p) { scrolled = it } } }
+            // The next page comes up a little while the picture is on its way there.
+            val comes = remember(p.id) { Animatable(0f) }
+            LaunchedEffect(p.id) { comes.animateTo(1f, tween(180)) }
+            Box(Modifier.graphicsLayer { alpha = comes.value }) { kept.SaveableStateProvider(p.id) { key(p.id) { PageView(m, p) { scrolled = it } } } }
+            Air(m)
             val under = (p.kind == "tvHome" && p.answer.obj("hero") != null || p.kind == "tvTitle") && !scrolled
             Row(Modifier.entersAt(chosen.takeIf { !s.narrow && !side && places.any { on(it.third) } }).fillMaxWidth().background(if (under) Brush.verticalGradient(listOf(Night.copy(alpha = .8f), Color.Transparent)) else Brush.verticalGradient(listOf(Night, Night.copy(alpha = .97f)))).statusBarsPadding().height(if (s.narrow) 56.dp else 60.dp).padding(horizontal = if (s.narrow) 8.dp else s.side - 8.dp), Arrangement.spacedBy(if (s.narrow) 0.dp else 4.dp), Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalPage provides null) {

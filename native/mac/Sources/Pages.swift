@@ -14,6 +14,9 @@ struct PageView: View {
     @FocusState private var typing: Bool
 
     var body: some View {
+        content.environment(\.pageMark, page.mark)
+    }
+    private var content: some View {
         GeometryReader { g in
             VStack(spacing: 0) {
                 if page.kind == "tvSearch" || page.kind == "tvFind" { search }
@@ -155,7 +158,7 @@ private struct Contents: View {
         }
     }
     @ViewBuilder private var title: some View {
-        Title(model: model, t: a, size: size)
+        Title(model: model, t: a, size: size).onAppear { DispatchQueue.main.async { model.lands(page) } }
         let seasons = a.numbers("seasons")
         if seasons.count > 1 {
             ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { ForEach(seasons, id: \.self) { n in Chip(n == 0 ? "Specials" : "Season \(n)", on: a.num("season") == Double(n)) { model.again("season", n) } } }.padding(.horizontal, side).padding(.vertical, 4) }.padding(.top, 14)
@@ -248,7 +251,7 @@ private struct Title: View {
     var body: some View {
         let name = t.str("name"), id = t.str("id")
         HStack(alignment: .bottom, spacing: 32) {
-            if !t.str("poster").isEmpty, size.width > 900 { Picture(from: [t.str("poster")], name: name, wide: 220).frame(width: 220, height: 330).clipShape(RoundedRectangle(cornerRadius: 14)) }
+            if !t.str("poster").isEmpty, size.width > 900 { Picture(from: [t.str("poster")], name: name, wide: 220, spot: "poster").frame(width: 220, height: 330).clipShape(RoundedRectangle(cornerRadius: 14)) }
             VStack(alignment: .leading, spacing: 7) {
                 Text(name).font(.system(size: name.count > 24 ? 34 : 52, weight: .black)).lineLimit(3)
                 Flow {
@@ -266,7 +269,7 @@ private struct Title: View {
         }
         .padding(.horizontal, side).padding(.top, 90).padding(.bottom, 14)
         .frame(width: size.width, alignment: .bottomLeading).frame(minHeight: 440, alignment: .bottomLeading)
-        .background { Picture(from: t.words("pictures"), name: name, wide: size.width).overlay(Color.night.opacity(0.4)).overlay(fromSide).overlay(shade) }
+        .background { Picture(from: t.words("pictures"), name: name, wide: size.width, spot: "back").overlay(Color.night.opacity(0.4)).overlay(fromSide).overlay(shade) }
     }
     @ViewBuilder private func buttons(_ id: String) -> some View {
         if let p = t.sub("play") { Worded("play.fill", p.str("label").isEmpty ? "Play" : p.str("label"), main: true) { model.film.open(id, p.str("key"), start: p.yes("start")) } }

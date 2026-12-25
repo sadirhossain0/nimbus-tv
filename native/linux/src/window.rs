@@ -20,6 +20,10 @@ pub struct Ui {
     pub film: crate::film::Film,
     pub outside: crate::outside::Outside,
     pub places: gtk::Stack,
+    /// Carries a title's picture between its card and its page.
+    pub air: crate::flight::Flight,
+    /// The card that was chosen just now.
+    pub lifted: RefCell<Option<crate::cards::Lifted>>,
     /// The watch party, under the pages; and what it says now.
     party: gtk::Box,
     going: gtk::Label,
@@ -122,6 +126,8 @@ impl Ui {
         // What's being added or downloaded, over the corner of the pages.
         let going = gtk::Label::builder().css_classes(["going"]).halign(gtk::Align::End).valign(gtk::Align::End).margin_end(20).margin_bottom(18).visible(false).can_target(false).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(48).build();
         let under = gtk::Overlay::builder().child(&places).build();
+        let air = crate::flight::Flight::new();
+        under.add_overlay(&air);
         under.add_overlay(&going);
         over.append(&under);
         over.append(&party);
@@ -148,7 +154,7 @@ impl Ui {
         narrow.add_setter(&all, "reveal-bottom-bars", Some(&true.to_value()));
         window.add_breakpoint(narrow.clone());
 
-        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, outside: Default::default(), places, party, going, party_was: RefCell::default(), pages: RefCell::default(), bar, links, wide, split, from, sources: RefCell::default(), kid: Cell::new(false), beside: Cell::new(false), narrow: Cell::new(false), me, set: settings.clone(), demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), telling: RefCell::default(), made: Cell::new(0) });
+        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, outside: Default::default(), places, air, lifted: RefCell::default(), party, going, party_was: RefCell::default(), pages: RefCell::default(), bar, links, wide, split, from, sources: RefCell::default(), kid: Cell::new(false), beside: Cell::new(false), narrow: Cell::new(false), me, set: settings.clone(), demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), telling: RefCell::default(), made: Cell::new(0) });
         for (b, to) in &ui.links {
             let (me, to) = (Rc::downgrade(&ui), to.clone());
             b.connect_clicked(move |_| if let Some(ui) = me.upgrade() { ui.section(to.clone()) });
@@ -534,6 +540,7 @@ impl Ui {
     }
     pub fn open(self: &Rc<Self>, call: Value) {
         self.made.set(self.made.get() + 1);
+        if let Some(p) = self.pages.borrow().last() { p.leaves(gtk::prelude::RootExt::focus(&self.window)) }
         let page = Page::new(self, call);
         let name = format!("page {}", self.made.get());
         self.places.add_named(&page.root, Some(&name));
@@ -549,10 +556,12 @@ impl Ui {
         if self.pages.borrow().len() < 2 { return }
         let gone = self.pages.borrow_mut().pop();
         let Some(page) = self.pages.borrow().last().cloned() else { return };
+        let back = gone.as_ref().and_then(|p| self.lowered(p));
         self.places.set_visible_child(&page.root);
         self.arrived(&page);
         self.fill(&page);
-        page.focus();
+        page.returns();
+        if let Some(go) = back { go() }
         if let Some(p) = gone { self.forget_later(p) }
     }
     fn arrived(&self, page: &Rc<Page>) {

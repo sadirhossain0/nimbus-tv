@@ -41,6 +41,8 @@ class Page(call: JSONObject) {
     var wants by mutableStateOf(true)
     internal var turn = 0
     internal var words = ""
+    /** The card its picture came from: it goes back there. */
+    internal var card: Lifted? = null
     private companion object { var made = 0 }
 }
 
@@ -351,9 +353,17 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         guarded { Engine.ask("tvAddPick", "cat" to cat, "files" to all) }
         redraw()
     }
+    /** A title's picture on its way between its card and its page. */
+    var flight by mutableStateOf<Flight?>(null)
+    /** The card that's pressed right now. */
+    var lifted: Lifted? = null
     fun open(call: JSONObject) {
         if (film.side != null) { film.beside(call); return }
-        Page(call).let { pages.add(it); fill(it) }
+        val p = Page(call)
+        val (l, from) = (lifted to lifted?.let { Spots.of(it.card) }).also { lifted = null }
+        flight = if (l != null && from != null && p.kind == "tvTitle") { p.card = l; Flight(l, from, l.goal(p), false) } else null
+        pages.add(p)
+        fill(p)
         // Worked out now, rather than one every few seconds.
         if (call.str("call") == "tvSort") later { runCatching { Engine.ask("tvSortNow") } }
     }
@@ -365,6 +375,8 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     }
     fun back() {
         if (pages.size < 2) return
+        val gone = pages.last()
+        flight = gone.card?.let { l -> Spots.of(l.goal(gone))?.let { Flight(l, it, l.card, true) } }
         pages.removeAt(pages.lastIndex)
         here?.let { it.wants = true; fill(it) }
     }

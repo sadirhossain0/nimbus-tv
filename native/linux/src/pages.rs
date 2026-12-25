@@ -16,7 +16,7 @@ pub struct Page {
     /// What the engine is asked for this page.
     pub call: RefCell<Value>,
     scroll: gtk::ScrolledWindow,
-    column: gtk::Box,
+    pub column: gtk::Box,
     parts: RefCell<Vec<(String, Value, gtk::Widget)>>,
     /// A long list of titles, of which only those on the screen are made.
     grid: Option<(gtk::GridView, gio::ListStore, gtk::Stack)>,
@@ -27,6 +27,10 @@ pub struct Page {
     fresh: Cell<bool>,
     /// There was nothing to press yet for the keyboard: what comes later gets it.
     adrift: Cell<bool>,
+    /// The card its picture came from: it goes back there.
+    pub card: RefCell<glib::WeakRef<gtk::Overlay>>,
+    /// What had the keyboard when another page came over it, and how far down it was.
+    left: RefCell<(glib::WeakRef<gtk::Widget>, f64)>,
 }
 
 fn column(space: i32) -> gtk::Box {
@@ -91,7 +95,7 @@ impl Page {
             make.connect_unbind(|_, i| if let Some(i) = i.downcast_ref::<gtk::ListItem>() { i.set_child(gtk::Widget::NONE) });
             let g = gtk::GridView::builder().model(&gtk::NoSelection::new(Some(store.clone()))).factory(&make).max_columns(10).single_click_activate(true).build();
             let (me, s) = (Rc::downgrade(ui), store.clone());
-            g.connect_activate(move |_, n| if let (Some(ui), Some(c)) = (me.upgrade(), s.item(n).and_downcast::<glib::BoxedAnyObject>()) { let c = c.borrow::<Value>().clone(); ui.chosen(&c) });
+            g.connect_activate(move |g, n| if let (Some(ui), Some(c)) = (me.upgrade(), s.item(n).and_downcast::<glib::BoxedAnyObject>()) { let c = c.borrow::<Value>().clone(); ui.lifts(g.focus_child().and_then(|x| x.first_child()).and_downcast(), &c); ui.chosen(&c) });
             scroll.set_child(Some(&g));
             let stack = gtk::Stack::builder().vexpand(true).build();
             stack.add_named(&scroll, Some("grid"));
@@ -99,13 +103,13 @@ impl Page {
             root.append(&stack);
             grid = Some((g, store, stack));
             // The parts of a grid's page are its head: what's above the titles.
-            let page = Rc::new(Page { root, call: RefCell::new(call), scroll, column: head, parts: RefCell::default(), grid, entry, under: Cell::new(false), turn: Cell::new(0), fresh: Cell::new(true), adrift: Cell::new(false) });
+            let page = Rc::new(Page { root, call: RefCell::new(call), scroll, column: head, parts: RefCell::default(), grid, entry, under: Cell::new(false), turn: Cell::new(0), fresh: Cell::new(true), adrift: Cell::new(false), card: RefCell::default(), left: RefCell::default() });
             page.follow(ui);
             return page;
         }
         scroll.set_child(Some(&inside));
         root.append(&scroll);
-        let page = Rc::new(Page { root, call: RefCell::new(call), scroll, column: inside, parts: RefCell::default(), grid, entry, under: Cell::new(under), turn: Cell::new(0), fresh: Cell::new(true), adrift: Cell::new(false) });
+        let page = Rc::new(Page { root, call: RefCell::new(call), scroll, column: inside, parts: RefCell::default(), grid, entry, under: Cell::new(under), turn: Cell::new(0), fresh: Cell::new(true), adrift: Cell::new(false), card: RefCell::default(), left: RefCell::default() });
         page.follow(ui);
         page
     }
@@ -152,6 +156,20 @@ impl Page {
     pub fn shows_something(&self) -> bool {
         self.parts.borrow().len() > 1 || self.grid.is_some()
     }
+    /// Another page comes over it.
+    pub fn leaves(&self, focus: Option<gtk::Widget>) {
+        let w = glib::WeakRef::new();
+        w.set(focus.filter(|w| w.is_ancestor(&self.root)).as_ref());
+        *self.left.borrow_mut() = (w, self.scrolled());
+    }
+    /// It's on screen again: as it was.
+    pub fn returns(&self) {
+        let (w, at) = self.left.take();
+        match w.upgrade().filter(|w| w.is_ancestor(&self.root)) {
+            Some(w) => { w.grab_focus(); self.scroll.vadjustment().set_value(at) }
+            None => self.focus(),
+        }
+    }
     pub fn focus(&self) {
         if let Some(e) = &self.entry { e.grab_focus(); } else if let Some((g, _, _)) = self.grid.as_ref().filter(|g| g.1.n_items() > 0) { g.grab_focus(); } else if let Some(w) = ["title play", "hero play"].iter().find_map(|n| named(self.column.upcast_ref(), n)) { w.grab_focus(); } else if self.root.focus_child().is_none() { self.root.child_focus(gtk::DirectionType::TabForward); }
     }
@@ -190,7 +208,7 @@ impl Page {
     }
 }
 /// The part of the page with this name, to go on from where the person was.
-fn named(from: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+pub fn named(from: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
     if from.widget_name() == name { return Some(from.clone()) }
     let mut c = from.first_child();
     while let Some(w) = c {
@@ -229,6 +247,7 @@ impl Ui {
             if page.grid.is_some() { ui.grid(&page, &kind, &a) } else {
                 if kind == "tvHome" { page.under.set(a["hero"].is_object()) }
                 page.show(&ui, parts(&kind, &a));
+                if first && kind == "tvTitle" { ui.lands(&page) }
             }
             page.root.set_margin_top(if page.under.get() { 0 } else { 56 });
             ui.cover(&page);
@@ -529,6 +548,7 @@ impl Ui {
 
     fn title_top(self: &Rc<Self>, t: &Value) -> gtk::Widget {
         let f = frame(&t["pictures"], &text(t, "name"), 1, 470, "back");
+        f.set_widget_name("title back");
         f.remove_css_class("frame");
         f.add_overlay(&gtk::Box::builder().css_classes(["title-shade"]).can_target(false).build());
         let all = line(32);
@@ -536,7 +556,7 @@ impl Ui {
         all.set_margin_end(48);
         all.set_margin_top(76);
         all.set_margin_bottom(12);
-        if t["poster"].is_string() && self.window.width() > 900 { all.append(&{ let p = frame(&json!([t["poster"]]), &text(t, "name"), 220, 330, "poster"); p.set_valign(gtk::Align::End); p }) }
+        if t["poster"].is_string() && self.window.width() > 900 { all.append(&{ let p = frame(&json!([t["poster"]]), &text(t, "name"), 220, 330, "poster"); p.set_widget_name("title poster"); p.set_valign(gtk::Align::End); p }) }
         let b = column(10);
         b.set_valign(gtk::Align::End);
         b.set_hexpand(true);

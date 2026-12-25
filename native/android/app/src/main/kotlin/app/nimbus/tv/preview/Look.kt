@@ -232,8 +232,17 @@ fun Card(m: Model, c: JSONObject, name: String, wide: Dp, tall: Boolean = false,
     var menu by remember { mutableStateOf(false) }
     val has = c.str("id") != "" && !c.yes("collection") && !c.yes("person") && !c.yes("channel")
     val quick = has && !m.tv && LocalSizes.current.narrow && c.str("play") == "" && !c.isNull("id") && m.film.side == null
+    val spot = "${LocalPage.current?.id} card $name"
+    val dots = with(LocalDensity.current) { wide.roundToPx() }
+    fun press() {
+        val poster = tall && c.str("poster") != ""
+        val from = if (poster) JSONArray().put(c.str("poster")) else c.optJSONArray("pictures")
+        if (has && c.str("play") == "" && m.film.side == null) m.lifted = Pictures.known(from.toString(), dots)?.let { Lifted(spot, it, poster) }
+        m.chosen(c)
+        m.lifted = null
+    }
     Box(modifier) {
-        Face(c, wide, tall, Modifier.press(name, RoundedCornerShape(if (tall) 14.dp else 18.dp), more = if (has) ({ menu = true }) else null, tilt = true) { if (quick) m.glance(c) else m.chosen(c) }.semantics(mergeDescendants = true) { contentDescription = listOf(c.str("name"), c.str("sub")).filter { it != "" }.joinToString(", ") })
+        Face(c, wide, tall, Modifier.spot(spot).press(name, RoundedCornerShape(if (tall) 14.dp else 18.dp), more = if (has) ({ menu = true }) else null, tilt = true) { if (quick) m.glance(c) else press() }.semantics(mergeDescendants = true) { contentDescription = listOf(c.str("name"), c.str("sub")).filter { it != "" }.joinToString(", ") })
         DropdownMenu(menu, { menu = false }) {
             fun close(act: () -> Unit) = { menu = false; act() }
             DropdownMenuItem({ Text("Open") }, close { m.open(want("tvTitle", "id" to c.get("id"))) })

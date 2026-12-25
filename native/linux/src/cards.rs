@@ -1,5 +1,6 @@
 //! Pictures and the cards they're on.
 use crate::engine::{ask, text};
+use crate::flight::{self, Melts, Under};
 use crate::style::{image, words};
 use crate::window::Ui;
 use adw::prelude::*;
@@ -158,7 +159,51 @@ pub fn face(c: &Value, tall: bool) -> gtk::Overlay {
     f
 }
 
+/// A card that was chosen: its picture goes on to the page it opens.
+pub struct Lifted { face: gtk::Overlay, picture: gdk::Texture, from: graphene::Rect, poster: bool, since: std::time::Instant }
+/// The picture itself, once it's there.
+fn texture(f: &gtk::Overlay) -> Option<gdk::Texture> {
+    f.observe_children().into_iter().flatten().find_map(|w| w.downcast::<gtk::Picture>().ok()).and_then(|p| p.paintable()).and_downcast()
+}
+
 impl Ui {
+    pub fn lifts(&self, face: Option<gtk::Overlay>, c: &Value) {
+        let opens = c["id"].is_string() && !c["play"].is_string() && ["channel", "person", "collection"].iter().all(|k| c[*k] != true);
+        let l = face.filter(|_| opens).and_then(|face| Some(Lifted { picture: texture(&face)?, from: flight::place_in(&face, &self.air)?, poster: face.has_css_class("poster") && c["poster"].is_string(), since: std::time::Instant::now(), face }));
+        *self.lifted.borrow_mut() = l;
+    }
+    /// The page is there: a poster goes to its place on it, a wide picture turns into the large one.
+    pub fn lands(&self, page: &crate::pages::Page) {
+        let Some(l) = self.lifted.take().filter(|l| l.since.elapsed().as_millis() < 400) else { return };
+        let Some(to) = goal(page, l.poster) else { return };
+        page.card.borrow().set(Some(&l.face));
+        // The same picture until the sharp one is there.
+        if l.poster {
+            if let Some(p) = to.observe_children().into_iter().flatten().find_map(|w| w.downcast::<gtk::Picture>().ok()).filter(|p| !p.paintable().is_some_and(|x| x.is::<gdk::Texture>())) { p.set_paintable(Some(&l.picture)) }
+            to.set_opacity(0.0);
+        }
+        // There's one of it, not two.
+        l.face.set_opacity(0.0);
+        let (air, at, card) = (self.air.clone(), to.clone(), l.face);
+        let melts = if l.poster { Melts::No } else { Melts::Into };
+        self.air.go(Under::Nothing, melts, l.picture, l.from, (if l.poster { 14.0 } else { 18.0 }, if l.poster { 14.0 } else { 0.0 }), move || flight::place_in(&at, &air), move || { to.set_opacity(1.0); card.set_opacity(1.0) });
+    }
+    /// Leaving a title: what brings its picture back to its card, once the page before is there.
+    pub fn lowered(&self, page: &crate::pages::Page) -> Option<impl FnOnce() + use<>> {
+        self.air.land();
+        let face = page.card.borrow().upgrade()?;
+        let poster = face.has_css_class("poster");
+        let large = goal(page, poster)?;
+        let (picture, from) = (texture(&face)?, flight::place_in(&large, &self.air)?);
+        let air = self.air.clone();
+        Some(move || {
+            if flight::place_in(&face, &air).is_none() { return }
+            face.set_opacity(0.0);
+            if poster { large.set_opacity(0.0) }
+            let (over, at) = (air.clone(), face.clone());
+            air.go(Under::Nothing, if poster { Melts::No } else { Melts::OutOf }, picture, from, if poster { (14.0, 14.0) } else { (0.0, 18.0) }, move || flight::place_in(&at, &over), move || face.set_opacity(1.0));
+        })
+    }
     /// A card in a row. `n`: its place in the Top 10.
     pub fn card(self: &Rc<Self>, c: &Value, style: &str, n: Option<usize>) -> gtk::Widget {
         let b = gtk::Button::builder().child(&face(c, style == "posters" || style == "numbers")).css_classes(["card"]).valign(gtk::Align::Center).build();
@@ -166,7 +211,7 @@ impl Ui {
         b.update_property(&[gtk::accessible::Property::Label(&format!("{}, {}", text(c, "name"), text(c, "sub")))]);
         b.set_tooltip_text(Some(&text(c, "name")));
         let (ui, card) = (Rc::downgrade(self), c.clone());
-        b.connect_clicked(move |_| if let Some(ui) = ui.upgrade() { ui.chosen(&card) });
+        b.connect_clicked(move |b| if let Some(ui) = ui.upgrade() { ui.lifts(b.child().and_downcast(), &card); ui.chosen(&card) });
         let press = gtk::GestureClick::builder().button(3).build();
         let (ui, card, at) = (Rc::downgrade(self), c.clone(), b.downgrade());
         press.connect_pressed(move |_, _, _, _| if let (Some(ui), Some(b)) = (ui.upgrade(), at.upgrade()) { ui.card_menu(&card, b.upcast_ref()) });
@@ -241,6 +286,9 @@ impl Ui {
         all.append(&sideways(&cards));
         all.upcast()
     }
+}
+fn goal(page: &crate::pages::Page, poster: bool) -> Option<gtk::Overlay> {
+    crate::pages::named(page.column.upcast_ref(), if poster { "title poster" } else { "title back" }).and_downcast()
 }
 /// Something wide that goes sideways: with the wheel and Shift, a touchpad, or the arrow keys.
 pub fn sideways(what: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {

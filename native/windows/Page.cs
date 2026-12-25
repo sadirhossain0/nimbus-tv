@@ -127,6 +127,7 @@ public sealed class Page : DockPanel
         Lay();
         ui.Cover(this);
         // The keyboard or a remote starts at the first thing there is to do.
+        if (first && Card != null) _ = Dispatcher.InvokeAsync(() => ui.Lands(this), DispatcherPriority.Loaded);
         if (first) _ = Dispatcher.InvokeAsync(Start, DispatcherPriority.Background);
     }
     private (int N, double Wide) Fit()
@@ -186,6 +187,35 @@ public sealed class Page : DockPanel
             if (Find(c, name) is { } x) return x;
         }
         return null;
+    }
+    /// <summary>The card its picture came from.</summary>
+    public MainWindow.Lifted? Card { get; set; }
+    /// <summary>Where that goes on this page.</summary>
+    public FrameworkElement? Goal => Card is { } c ? Seek(this, c.Poster ? "title poster" : "title back") : null;
+    private static FrameworkElement? Seek(DependencyObject at, string name)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++)
+        {
+            var c = VisualTreeHelper.GetChild(at, i);
+            if (c is FrameworkElement f && f.Tag as string == name) return f;
+            if (Seek(c, name) is { } x) return x;
+        }
+        return null;
+    }
+    private (FrameworkElement? At, double Down) left;
+    /// <summary>Another page comes over it.</summary>
+    public void Leave() => left = (Keyboard.FocusedElement is FrameworkElement f && IsAncestorOf(f) ? f : null, Scrolled);
+    /// <summary>It's on screen again: as it was.</summary>
+    public void Return()
+    {
+        var (at, down) = left;
+        left = default;
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (at is not { IsVisible: true } || !IsAncestorOf(at)) { Start(); return; }
+            at.Focus();
+            scroll?.ScrollToVerticalOffset(down);
+        }, DispatcherPriority.Background);
     }
     public void Start()
     {

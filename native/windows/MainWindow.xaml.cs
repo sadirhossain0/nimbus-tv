@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using static Nimbus.Look;
 
@@ -606,11 +607,29 @@ public partial class MainWindow : Window
         Clear();
         Open(to.Copy()!.AsObject());
     }
+    /// <summary>A title's picture goes on from its card to its page, and back.</summary>
+    public sealed record Lifted(FrameworkElement Face, BitmapSource Picture, Rect From, bool Poster);
+    private Lifted? lifted;
+    /// <summary>A card is pressed that opens a title: its picture comes along.</summary>
+    public void Lift(FrameworkElement face, bool poster)
+    {
+        Air.Land();
+        lifted = film.Side == null && SystemParameters.ClientAreaAnimation && face is Panel { Children: [Border { Background: ImageBrush { ImageSource: BitmapSource b } }, ..] } && Flight.Place(face, Main) is Rect r ? new(face, b, r, poster) : null;
+    }
+    /// <summary>The page is there: a poster goes to its place on it, a wide picture turns into the large one.</summary>
+    public void Lands(Page p)
+    {
+        if (p != Here || p.Card is not { } l || p.Goal is not { } to) return;
+        if (l.Poster) to.Opacity = 0;
+        Air.Go(l.Picture, l.From, () => Flight.Place(to, Main), l.Poster ? (14, 14) : (18, 0), false, () => to.Opacity = 1, l.Poster ? Melts.No : Melts.Into);
+    }
     public void Open(JsonObject call)
     {
         if (film.Side != null) { film.OpenSide(call); return; }
-        if (Here is { } old) old.Visibility = Visibility.Collapsed;
         var p = new Page(this, call);
+        if (lifted is { } l && p.Kind == "tvTitle") p.Card = l;
+        lifted = null;
+        if (Here is { } old) { old.Leave(); old.Visibility = Visibility.Collapsed; }
         pages.Add(p);
         Places.Children.Add(p);
         p.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
@@ -623,12 +642,21 @@ public partial class MainWindow : Window
     {
         if (At("film")) { if (film.Side != null) film.CloseSide(); else film.Close(); return; }
         if (!At("app") || pages.Count < 2) return;
+        Air.Land();
+        var card = Here!.Card;
+        var from = card != null && Here.Goal is { } large ? Flight.Place(large, Main) : null;
         Places.Children.Remove(Here!);
         pages.RemoveAt(pages.Count - 1);
         Here!.Visibility = Visibility.Visible;
         Arrived();
         Here.Fill();
-        Dispatcher.InvokeAsync(Here.Start, DispatcherPriority.Background);
+        // Where it was, with the keyboard at the card that was pressed.
+        Here.Return();
+        if (card == null || from is not Rect r) return;
+        Here.UpdateLayout();
+        if (Flight.Place(card.Face, Main) == null) return;
+        card.Face.Opacity = 0;
+        Air.Go(card.Picture, r, () => Flight.Place(card.Face, Main), card.Poster ? (14, 14) : (0, 18), false, () => card.Face.Opacity = 1, card.Poster ? Melts.No : Melts.OutOf);
     }
     private void Search()
     {

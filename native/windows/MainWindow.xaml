@@ -41,6 +41,7 @@
         </Grid>
         <Grid x:Name="Main" Visibility="Collapsed">
             <Grid x:Name="Places" />
+            <local:Flight x:Name="Air" />
             <Border x:Name="Bar" Height="60" VerticalAlignment="Top">
                 <DockPanel Margin="18,0,18,0">
                     <StackPanel x:Name="Brand" Orientation="Horizontal"><Image Source="logo.png" Width="30" Height="30" /><TextBlock Text="Nimbus TV" FontSize="16" FontWeight="ExtraBold" VerticalAlignment="Center" Margin="8,0,20,0" /></StackPanel>

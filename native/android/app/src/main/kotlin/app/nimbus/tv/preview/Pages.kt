@@ -269,10 +269,10 @@ private fun Top(m: Model, t: JSONObject) {
     val id = t.str("id")
     val name = t.str("name")
     Box(Modifier.fillMaxWidth().heightIn(min = if (s.narrow) 460.dp else 400.dp)) {
-        Picture(t.optJSONArray("pictures"), name, c.screenWidthDp.dp, Modifier.matchParentSize())
+        Picture(t.optJSONArray("pictures"), name, c.screenWidthDp.dp, Modifier.matchParentSize().spot("${LocalPage.current?.id} back"))
         Box(Modifier.matchParentSize().background(Night.copy(alpha = .35f))); Box(Modifier.matchParentSize().background(Side)); Box(Modifier.matchParentSize().background(Shade))
         Row(Modifier.align(Alignment.BottomStart).padding(s.side, if (s.narrow) 170.dp else 84.dp, s.side, 10.dp), Arrangement.spacedBy(28.dp), Alignment.Bottom) {
-            if (t.str("poster") != "" && !s.narrow) Picture(remember(t) { JSONArray().put(t.str("poster")) }, name, 180.dp, Modifier.width(180.dp).aspectRatio(2 / 3f).clip(RoundedCornerShape(14.dp)))
+            if (t.str("poster") != "" && !s.narrow) Picture(remember(t) { JSONArray().put(t.str("poster")) }, name, 180.dp, Modifier.spot("${LocalPage.current?.id} poster").width(180.dp).aspectRatio(2 / 3f).clip(RoundedCornerShape(14.dp)))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Words(name, if (s.narrow || name.length > 24) 32.sp else 44.sp, FontWeight.Black, lines = 3)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

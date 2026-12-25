@@ -28,7 +28,7 @@
     <Shared>..\..\nimbus\native\windows\</Shared>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="$(Shared)Engine.cs;$(Shared)Earlier.cs;$(Shared)Deck.cs;$(Shared)Reel.cs;$(Shared)Pin.cs;$(Shared)Opening.cs" Link="Shared\%(Filename)%(Extension)" />
+    <Compile Include="$(Shared)Engine.cs;$(Shared)Earlier.cs;$(Shared)Deck.cs;$(Shared)Reel.cs;$(Shared)Pin.cs;$(Shared)Opening.cs;$(Shared)Flight.cs" Link="Shared\%(Filename)%(Extension)" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="9.0.0" />
     <Resource Include="nimbustv-light.ico;nimbustv-dark.ico;logo.png" />
     <Content Include="..\core\target\release\nimbus_tv_core.dll" Link="nimbus_tv_core.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\core\target\release\nimbus_tv_core.dll')" />

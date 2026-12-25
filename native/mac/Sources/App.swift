@@ -251,7 +251,8 @@ private struct Shell: View {
     private var pages: some View {
         ZStack(alignment: .top) {
             // The ones below stay as they are, scrolled to where they were.
-            ForEach(model.pages) { p in PageView(model: model, page: p).opacity(p === model.here ? 1 : 0).allowsHitTesting(p === model.here).accessibilityHidden(p !== model.here) }
+            ForEach(model.pages) { p in PageView(model: model, page: p).opacity(p === model.here ? 1 : 0).allowsHitTesting(p === model.here).accessibilityHidden(p !== model.here).modifier(Comes()) }
+            Air().allowsHitTesting(false).accessibilityHidden(true)
             if let p = model.here { Bar(model: model, page: p) }
             if let g = model.going {
                 Text(g).font(.system(size: 13)).lineLimit(1).padding(.horizontal, 14).padding(.vertical, 7).background(Color(0x2A2636), in: Capsule()).frame(maxWidth: 360, alignment: .trailing)
@@ -263,6 +264,11 @@ private struct Shell: View {
             }
         }
     }
+}
+/// A page comes up a little while the picture is on its way there.
+private struct Comes: ViewModifier {
+    @State private var here = false
+    func body(content: Content) -> some View { content.opacity(here ? 1 : 0).onAppear { withAnimation(.easeOut(duration: 0.18)) { here = true } } }
 }
 /// The places beside the pages, for the look that has them there.
 private struct Aside: View {

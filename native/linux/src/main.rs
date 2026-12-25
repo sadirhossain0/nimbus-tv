@@ -3,6 +3,9 @@ mod cards;
 // The same player as in Nimbus for Linux.
 #[path = "../../../nimbus/native/linux/src/deck.rs"]
 mod deck;
+#[path = "../../../nimbus/native/linux/src/flight.rs"]
+#[allow(dead_code)]
+mod flight;
 #[path = "../../../nimbus/native/linux/src/welcome.rs"]
 #[allow(dead_code)]
 mod welcome;
