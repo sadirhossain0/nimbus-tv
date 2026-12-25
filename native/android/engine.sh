@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Builds the engine for Android into app/src/main/jniLibs. Needs the NDK in ANDROID_NDK_HOME.
-#   ./engine.sh [--features demo] -- arm64-v8a armeabi-v7a x86_64
+#   ./engine.sh [--features demo] -- arm64-v8a x86_64
+# Without any named: for every kind of device the current app runs on, as a release needs.
 set -euo pipefail
 cd "$(dirname "$0")"
 FEATURES=jni
 if [ "${1:-}" = --features ]; then FEATURES="jni,$2"; shift 2; fi
 [ "${1:-}" = -- ] && shift
+[ $# -gt 0 ] || set -- arm64-v8a armeabi-v7a x86 x86_64
 BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 for abi in "$@"; do
   case "$abi" in
