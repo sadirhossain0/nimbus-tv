@@ -29,7 +29,17 @@ public sealed class Holder : ContentControl
     public Holder()
     {
         (Focusable, IsTabStop, HorizontalContentAlignment) = (false, false, HorizontalAlignment.Stretch);
-        DataContextChanged += (_, _) => Content = DataContext is Part p && Application.Current.MainWindow is MainWindow w ? new Parts(w).Make(p) : null;
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is not Part p || Application.Current.MainWindow is not MainWindow w) { Content = null; return; }
+            var made = new Parts(w).Make(p);
+            Content = made;
+            if (w.Here is { Came: int n } page && p.Kind is not ("gap" or "wait"))
+            {
+                page.Came = n + 1;
+                if (n is > 0 and < 7) Moves.Arrives(made, n - 1);
+            }
+        };
     }
 }
 
@@ -62,6 +72,9 @@ public sealed class Page : DockPanel
     /// <summary>In the narrow panel beside a film, which has its name and its edges.</summary>
     public bool Beside { get; init; }
     private bool Listed => Kind is "tvBrowse" or "tvSource" or "tvMyListPage";
+
+    /// <summary>How many of its parts have come in. Null: nothing moves any more.</summary>
+    public int? Came { get; set; } = 0;
 
     public Page(MainWindow ui, JsonObject call)
     {
@@ -126,6 +139,8 @@ public sealed class Page : DockPanel
         ui.Named(this);
         Lay();
         ui.Cover(this);
+        if (first) _ = Settled();
+        async Task Settled() { await Task.Delay(600); Came = null; }
         // The keyboard or a remote starts at the first thing there is to do.
         if (first && Card != null) _ = Dispatcher.InvokeAsync(() => ui.Lands(this), DispatcherPriority.Loaded);
         if (first) _ = Dispatcher.InvokeAsync(Start, DispatcherPriority.Background);

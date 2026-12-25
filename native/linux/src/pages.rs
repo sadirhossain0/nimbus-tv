@@ -173,6 +173,12 @@ impl Page {
     pub fn focus(&self) {
         if let Some(e) = &self.entry { e.grab_focus(); } else if let Some((g, _, _)) = self.grid.as_ref().filter(|g| g.1.n_items() > 0) { g.grab_focus(); } else if let Some(w) = ["title play", "hero play"].iter().find_map(|n| named(self.column.upcast_ref(), n)) { w.grab_focus(); } else if self.root.focus_child().is_none() { self.root.child_focus(gtk::DirectionType::TabForward); }
     }
+    /// What's below the top comes in one after the other, once.
+    fn arrives(&self) {
+        let all: Vec<gtk::Widget> = self.parts.borrow().iter().skip(1).take(6).map(|p| p.2.clone()).collect();
+        for (n, w) in all.iter().enumerate() { w.add_css_class("arrives"); w.add_css_class(&format!("n{n}")) }
+        glib::timeout_add_local_once(Duration::from_millis(700), move || for (n, w) in all.iter().enumerate() { w.remove_css_class("arrives"); w.remove_css_class(&format!("n{n}")) });
+    }
     /// Shows these parts: the same ones stay as they are.
     fn show(&self, ui: &Rc<Ui>, parts: Vec<(String, Value)>) {
         let had = gtk::prelude::RootExt::focus(&ui.window).filter(|w| w.is_ancestor(&self.column)).map(|w| w.widget_name());
@@ -248,6 +254,7 @@ impl Ui {
                 if kind == "tvHome" { page.under.set(a["hero"].is_object()) }
                 page.show(&ui, parts(&kind, &a));
                 if first && kind == "tvTitle" { ui.lands(&page) }
+                if first { page.arrives() }
             }
             page.root.set_margin_top(if page.under.get() { 0 } else { 56 });
             ui.cover(&page);

@@ -114,11 +114,11 @@ private struct Contents: View {
     }
 
     private func big(_ words: String) -> some View { Text(words).font(.system(size: 34, weight: .black)).padding(.horizontal, side).padding(.vertical, 8) }
-    private func head(_ words: String) -> some View { Text(words).font(.system(size: 20, weight: .heavy)).padding(.horizontal, side).padding(.top, 20).padding(.bottom, 10) }
-    private func wrap(_ all: [Told]) -> some View { Flow(space: 14, line: 14) { ForEach(Array(all.enumerated()), id: \.offset) { Card(model: model, c: $0.element, wide: 256) } }.padding(.horizontal, side) }
+    private func head(_ words: String) -> some View { Text(words).font(.system(size: 20, weight: .heavy)).padding(.horizontal, side).modifier(Arrives(page: page)).padding(.top, 20).padding(.bottom, 10) }
+    private func wrap(_ all: [Told]) -> some View { Flow(space: 14, line: 14) { ForEach(Array(all.enumerated()), id: \.offset) { Card(model: model, c: $0.element, wide: 256) } }.padding(.horizontal, side).modifier(Arrives(page: page)) }
     @ViewBuilder private func cards(_ name: String, _ all: [Told]) -> some View { if !all.isEmpty { head(name); wrap(all) } }
     @ViewBuilder private func chips(_ name: String, _ all: [String]) -> some View { if !all.isEmpty { head(name); Flow { ForEach(all, id: \.self) { w in Chip(w) { model.again("query", w) } } }.padding(.horizontal, side) } }
-    @ViewBuilder private func row(_ name: String, _ style: String, _ all: [Told], more: Told? = nil) -> some View { if !all.isEmpty { head(name); Row(model: model, style: style, cards: all, more: more) } }
+    @ViewBuilder private func row(_ name: String, _ style: String, _ all: [Told], more: Told? = nil) -> some View { if !all.isEmpty { head(name); Row(model: model, style: style, cards: all, more: more).modifier(Arrives(page: page)) } }
     @ViewBuilder private func people(_ name: String, _ all: [Told]) -> some View {
         if !all.isEmpty {
             head(name)
@@ -138,6 +138,7 @@ private struct Contents: View {
                 }
                 .padding(.horizontal, side - 10).padding(.vertical, 6)
             }
+            .modifier(Arrives(page: page))
         }
     }
 

@@ -103,6 +103,11 @@ preferencesgroup .subtitle, preferencesgroup .description { font-size: 13px; }
 @keyframes hop-back { from { background-position: 100% 100%; background-size: 0 3px; } 60% { background-size: 80% 3px; } to { background-position: 50% 100%; background-size: 60% 3px; } }
 .goto.on.hop-on { animation: hop-on 300ms ease-out; } .goto.on.hop-back { animation: hop-back 300ms ease-out; }
 .tab.on image { animation: hop-up 280ms ease-out; } @keyframes hop-up { from { transform: none; } 45% { transform: translateY(-5px); } to { transform: none; } }
+/* What's on a page comes in one after the other. */
+@keyframes arrives { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+.arrives { animation: arrives 340ms cubic-bezier(.2,.8,.2,1) both; } .arrives.n1 { animation-delay: 45ms; } .arrives.n2 { animation-delay: 90ms; } .arrives.n3 { animation-delay: 135ms; } .arrives.n4 { animation-delay: 180ms; } .arrives.n5 { animation-delay: 225ms; }
+/* A picture that took a moment comes up over its colour. */
+picture.comes { animation: comes 200ms ease-out; } @keyframes comes { from { opacity: 0; } }
 /* Letters roll over, one after the other. */
 .roll label { transition: transform 260ms cubic-bezier(.3,.7,.2,1); } .roll .under { transform: translateY(28px); }
 button:hover .roll .over, button:focus-visible .roll .over { transform: translateY(-28px); } button:hover .roll .under, button:focus-visible .roll .under { transform: none; }

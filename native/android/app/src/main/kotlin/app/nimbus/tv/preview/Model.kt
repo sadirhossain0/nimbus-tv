@@ -41,6 +41,8 @@ class Page(call: JSONObject) {
     var wants by mutableStateOf(true)
     internal var turn = 0
     internal var words = ""
+    /** How many of its parts have come in. Null: it's been there for a moment, and nothing moves any more. */
+    internal var came: Int? = 0
     /** The card its picture came from: it goes back there. */
     internal var card: Lifted? = null
     private companion object { var made = 0 }

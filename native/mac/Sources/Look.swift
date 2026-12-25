@@ -134,16 +134,18 @@ struct Picture: View {
     @State private var of = ""
     var body: some View {
         let key = Pictures.name(from, Int(wide))
-        Rectangle().fill(field(name)).overlay { if let i = of == key ? image : Pictures.known(key) { Image(nsImage: i).resizable().aspectRatio(contentMode: .fill) } }.clipped()
+        Rectangle().fill(field(name)).overlay { if let i = of == key ? image : Pictures.known(key) { Image(nsImage: i).resizable().aspectRatio(contentMode: .fill).transition(.opacity) } }.clipped()
             .opacity(away ? 0 : 1)
             .background { if !spot.isEmpty { SpotMark(key: page + spot, image: of == key ? image : Pictures.known(key)) { away = $0 } } }
             .task(id: key) {
                 guard !from.isEmpty else { return }
+                let known = Pictures.known(key) != nil
                 // The internet may have been away for a moment: it's asked for again after 5, 20 and 80 seconds, while it's there.
                 for wait in [5.0, 20, 80, 0] {
                     let i = await Pictures.get(from, Int(wide))
                     if Task.isCancelled { return }
-                    if let i { (image, of) = (i, key); return }
+                    // One that took a moment comes up over its colour.
+                    if let i { withAnimation(known ? nil : .easeOut(duration: 0.2)) { (image, of) = (i, key) }; return }
                     if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
                     if Task.isCancelled { return }
                 }

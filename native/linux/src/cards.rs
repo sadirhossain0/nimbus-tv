@@ -44,6 +44,7 @@ fn field(name: &str) -> Option<gdk::Paintable> {
 pub fn put(picture: &gtk::Picture, from: &Value, name: &str, wide: i32) {
     let key = format!("{wide} {from}");
     picture.set_widget_name(&key);
+    picture.remove_css_class("comes");
     if let Some(t) = seen(&key) {
         return picture.set_paintable(Some(&t));
     }
@@ -110,6 +111,7 @@ fn fetch(p: gtk::Picture, from: Value, wide: i32, tries: u32) {
         };
         let Some(p) = p.upgrade().filter(|p| p.widget_name() == key) else { return };
         p.set_paintable(Some(&t));
+        p.add_css_class("comes");
     });
 }
 

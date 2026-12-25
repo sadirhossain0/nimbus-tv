@@ -37,6 +37,8 @@ final class Page: ObservableObject, Identifiable {
     @Published var trouble: String?
     /// Scrolled away from its top.
     @Published var down = false
+    /// It's been there for a moment: nothing comes in any more.
+    var settled = false
     fileprivate var turn = 0
     init(_ call: [String: Any]) { self.call = Told(call) }
     var kind: String { call.str("call") }
@@ -295,6 +297,7 @@ final class Model: ObservableObject {
             guard mine == p.turn else { return }
             if p.trouble != nil { p.trouble = nil }
             // The same page: nothing to draw again.
+            if p.answer == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { p.settled = true } }
             if p.answer != a { p.answer = a; if p === here { objectWillChange.send() } }
         } catch {
             guard mine == p.turn, let e = error as? Engine.Problem else { return }

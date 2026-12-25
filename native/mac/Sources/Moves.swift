@@ -13,6 +13,24 @@ extension EnvironmentValues {
 }
 private let out = Animation.timingCurve(0.3, 0.7, 0.2, 1, duration: 0.26)
 
+/// What's below the top of a page comes in one after the other, once.
+struct Arrives: ViewModifier {
+    let page: Page
+    @State private var here = false
+    @Environment(\.accessibilityReduceMotion) private var still
+    func body(content: Content) -> some View {
+        let there = here || page.settled || still
+        content.opacity(there ? 1 : 0).offset(y: there ? 0 : 18)
+            .background(GeometryReader { g in
+                Color.clear.onAppear {
+                    guard !there else { here = true; return }
+                    // The further down, the later.
+                    let late = min(0.27, max(0, Double(g.frame(in: .named("page")).minY)) / 3000)
+                    withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.34).delay(late)) { here = true }
+                }
+            })
+    }
+}
 /// Letters that roll over, one after the other.
 struct Roll: View {
     let words: String

@@ -27,6 +27,29 @@ public static class Moves
         b.LostKeyboardFocus += (_, _) => says(b.IsMouseOver);
     }
 
+    /// <summary>What was there fades away from over it.</summary>
+    public static void Fades(Border from, Brush what)
+    {
+        if (!On || !from.IsVisible) return;
+        var over = new Border { Background = what, CornerRadius = from.CornerRadius, IsHitTestVisible = false };
+        from.Child = over;
+        var a = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(200));
+        a.Completed += (_, _) => { if (from.Child == over) from.Child = null; };
+        over.BeginAnimation(UIElement.OpacityProperty, a);
+    }
+    /// <summary>What's below the top of a page comes in one after the other, once.</summary>
+    public static void Arrives(FrameworkElement what, int n)
+    {
+        if (!On || what.RenderTransform != Transform.Identity) return;
+        var (t, time, late) = (new TranslateTransform(), TimeSpan.FromMilliseconds(340), TimeSpan.FromMilliseconds(n * 45));
+        what.RenderTransform = t;
+        var (rise, seen) = (new DoubleAnimation(18, 0, time) { EasingFunction = Out, BeginTime = late }, new DoubleAnimation(0, 1, time) { EasingFunction = Out, BeginTime = late });
+        // Until its turn it isn't seen. After, it's as it always is.
+        what.Opacity = 0;
+        seen.Completed += (_, _) => { what.Opacity = 1; what.BeginAnimation(UIElement.OpacityProperty, null); };
+        t.BeginAnimation(TranslateTransform.YProperty, rise);
+        what.BeginAnimation(UIElement.OpacityProperty, seen);
+    }
     /// <summary>Letters that roll over, one after the other.</summary>
     public static (UIElement Words, Action<bool> Go) Roll(string words, Func<string, TextBlock> made)
     {

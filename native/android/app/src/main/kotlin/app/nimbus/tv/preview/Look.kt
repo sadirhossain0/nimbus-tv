@@ -192,7 +192,10 @@ fun Picture(from: JSONArray?, name: String, wide: Dp, modifier: Modifier) {
         }
     }
     val field = remember(name) { field(name) }
-    Box(modifier.background(field)) { p?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
+    // One that took a moment comes up over its colour.
+    val late = remember(key, dots) { p == null }
+    val seen by animateFloatAsState(if (p != null) 1f else 0f, if (late) androidx.compose.animation.core.tween(200) else androidx.compose.animation.core.snap(), label = "picture")
+    Box(modifier.background(field)) { p?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize().graphicsLayer { alpha = if (late) seen else 1f }, contentScale = ContentScale.Crop) } }
 }
 
 private val coats = listOf(0xFF7C5CFF to 0xFF3D2BD1, 0xFFFF6B8B to 0xFFC3245A, 0xFF35D0A5 to 0xFF0F8A6C, 0xFFFFC44D to 0xFFE08A00, 0xFF4DB8FF to 0xFF1866C9, 0xFFFF8A4D to 0xFFD0461B, 0xFFB4E05A to 0xFF5E9B1A, 0xFFD77CFF to 0xFF8A2CC4)
