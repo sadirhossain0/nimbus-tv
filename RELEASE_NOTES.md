@@ -1,8 +1,13 @@
+**Nimbus TV 1.13.1**
+- **For everyone updating from 1.12.0:** 1.13.0 only brought the new screens to apps that were already installed. This one is the full update, a bit bigger than usual, and brings the rest:
+  - The logo in the taskbar, Dock and tray follows your system's light and dark mode.
+  - Android has the new app icon, and on Android 13 and newer *Themed icons* gives it your phone's colours.
+  - On Linux, *Restart* after an update opens the AppImage again. When you install this version it may still just close: open it once yourself, and from then on it works.
+
 **Nimbus TV 1.13.0**
 - **A logo that follows light and dark:** the Nimbus TV logo has a light and a dark version, and your device picks the one that fits. On Android 13 and newer, turn on *Themed icons* and it takes your phone's colours, too.
 - **Getting ready for the new apps:** we're rebuilding Nimbus TV in each system's own language, so it starts faster and feels at home on your device. So that you won't have to sign in or set things up again, this version keeps your sign-in, settings and watch progress ready for them, locked and only on this device. The apps you use stay as they are for now.
 - **Fixed on Linux:** after an update, *Restart* closed the AppImage without opening it again.
-- This update is a full download, a bit bigger than usual.
 
 **Nimbus TV 1.12.0**
 - **Channels:** pick a few shows and they play non-stop, in random order. Make one with the *Channels* button on Shows or Anime. Your place in each show stays as it is.
