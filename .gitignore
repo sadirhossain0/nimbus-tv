@@ -15,6 +15,8 @@ desktop/preload.js
 desktop/adhoc-sign.cjs
 desktop/engine.js
 desktop/ota.js
+desktop/mac-update.js
+desktop/mac-update-test.cjs
 desktop/fetch-engine.cjs
 desktop/engine/
 webos/out/
