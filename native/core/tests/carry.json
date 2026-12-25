@@ -1,0 +1,91 @@
+{
+ "v": 1,
+ "app": "tv",
+ "account": "77",
+ "dest": "channel",
+ "channel": {
+  "id": "42",
+  "hash": "-7",
+  "title": "Nimbus TV"
+ },
+ "prefs": {
+  "app": "tv",
+  "ver": "",
+  "at": 1790000100000,
+  "dev": "Browser",
+  "s": {
+   "theme": "light",
+   "accent": "#9ecaff",
+   "view": "list",
+   "homeView": "grid",
+   "sort": "date",
+   "sortDesc": true,
+   "splitMB": 1990,
+   "parallelUploads": 2,
+   "workers": 4,
+   "verifyHash": true,
+   "makeThumbs": true,
+   "confirmDelete": true,
+   "autoplayNext": true,
+   "rememberPosition": true,
+   "cacheMB": 64,
+   "autoUpdate": true,
+   "layout": "drive",
+   "deskView": "grid",
+   "detailsPane": true,
+   "lbZoom": 220
+  },
+  "l": {
+   "layout": "sidebar",
+   "sound": "night",
+   "download-prefs": "{\"limit\":5000000000,\"perShow\":3}",
+   "autodl": "{\"on\":true,\"count\":1}"
+  }
+ },
+ "pin": {
+  "salt": "AQgPFh0kKzI5QEdOVVxjag==",
+  "hash": "uTFakjORMvXGW7yeaLil9OjQokX65a4lkYk7mt+gDwk=",
+  "lockOnOpen": false,
+  "protect": false,
+  "biometric": false
+ },
+ "recent": [],
+ "positions": {},
+ "smart": {
+  "photos": false,
+  "people": false,
+  "text": false
+ },
+ "tv": {
+  "watch": "{\"main:9\":{\"t\":61.523,\"d\":5400.04,\"at\":1790000000000},\"main:11\":{\"t\":5,\"d\":null,\"at\":1790000000000}}",
+  "watch.kid0001": "{\"main:12\":{\"t\":10,\"d\":20,\"at\":1790000000000}}",
+  "time-main": "{\"years\":{\"2026\":{\"d\":{\"09-21\":97},\"t\":{\"kmbvn4lw\":{\"n\":\"Harbor Lights\",\"k\":\"show\",\"s\":97}}}},\"now\":{\"id\":\"kmbvn4lw\",\"n\":\"Harbor Lights\",\"s\":97,\"eps\":[\"mnh1vziv\"],\"at\":1790000100000}}",
+  "channels-main": "[{\"id\":\"mubbuco0\",\"name\":\"Evenings\",\"shows\":[\"a1\"],\"seen\":[]}]",
+  "recent-searches-main": "[\"tide\"]",
+  "show-langs": "{\"h1\":{\"sub\":null,\"at\":1790000100000},\"h2\":{\"audio\":\"ja\",\"sub\":\"en\",\"at\":1790000100000}}",
+  "sub-offsets": "{\"main:8\":[0.5,1790000100000]}",
+  "versions": "{\"m1\":\"main:9\"}",
+  "sound": "night",
+  "autodl": "{\"on\":true,\"count\":1}",
+  "downloads": "{\"queue\":[\"main:14\"],\"failed\":{\"main:3\":\"Gone\"},\"paused\":false}",
+  "download-prefs": "{\"limit\":5000000000,\"perShow\":3}",
+  "first-finds-dismissed": "1",
+  "device": "5zyfdb9qcp",
+  "layout": "sidebar",
+  "trakt": "{\"access\":\"a\",\"refresh\":\"r\",\"expires\":1790000100000,\"scrobble\":true,\"history\":false}",
+  "remote": "{\"on\":true,\"token\":\"abcdefghijklmnopqrst\",\"port\":8679,\"used\":1790000100000}",
+  "watch-pending": "{\"kid0001\":{\"main:12\":[10,20,1790000100000]},\"main:7\":[1,2,3]}"
+ },
+ "downloaded": [
+  "main:9"
+ ],
+ "shared": [
+  {
+   "id": "9",
+   "hash": "-4",
+   "title": "Films",
+   "owner": "Alex",
+   "items": []
+  }
+ ]
+}

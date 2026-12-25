@@ -1,5 +1,6 @@
 package app.nimbus.tv.preview
 
+import androidx.core.content.ContextCompat
 import android.app.Application
 import android.content.res.Configuration
 import android.os.Build
@@ -91,7 +92,9 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         this.demo = demo
         runCatching { Engine.now("settings", "at" to File(app.filesDir, "settings.json").path) }
         later {
-            val saved = if (demo) null else withContext(Dispatchers.IO) { keep.signIn }
+            var saved = if (demo) null else withContext(Dispatchers.IO) { keep.signIn }
+            if (saved != null) viewModelScope.launch(Dispatchers.IO) { runCatching { keep.clearEarlier() } }
+            if (saved == null && !demo) guarded { saved = withContext(Dispatchers.IO) { keep.takeOver(app.cacheDir.path) } }
             // An unreadable saved sign-in shouldn't stop a new one.
             if (!begin(saved) && saved != null) begin(null)
             if (stage == Stage.Loading) signIn()
@@ -114,7 +117,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         true
     } catch (e: Engine.Problem) {
         if (e.signedOut) signedOut()
-        if (e.code != "CANCELLED") trouble = Trouble(e.message!!, "Nimbus TV Preview (Android ${Build.VERSION.RELEASE}): ${e.code}")
+        if (e.code != "CANCELLED") trouble = Trouble(e.message!!, "${app.applicationInfo.loadLabel(app.packageManager)} (Android ${Build.VERSION.RELEASE}): ${e.code}")
         false
     }
     private fun enter() {
@@ -158,7 +161,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     /** A download, also one that began by itself, goes on behind other apps: the service says so. It can only start from the front. */
     private fun goesOn() = later {
         val on = runCatching { Engine.ask("tvGoing") as? JSONObject }.getOrNull() != null
-        if (on && !told) runCatching { app.startForegroundService(android.content.Intent(app, Adding::class.java)) }.onSuccess { told = true }
+        if (on && !told) runCatching { ContextCompat.startForegroundService(app, android.content.Intent(app, Adding::class.java)) }.onSuccess { told = true }
         if (!on) told = false
     }
     private var watching = false
@@ -322,7 +325,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         }
     }
     /** It goes on while another app is in front. */
-    fun adds(call: String, vararg fields: Pair<String, Any?>) = later { if (did(call, *fields)) runCatching { app.startForegroundService(android.content.Intent(app, Adding::class.java)) } }
+    fun adds(call: String, vararg fields: Pair<String, Any?>) = later { if (did(call, *fields)) runCatching { ContextCompat.startForegroundService(app, android.content.Intent(app, Adding::class.java)) } }
     /** For trying it with the made-up account: an episode from this device, which is a copy of a made-up one. */
     fun tryAdding() = later {
         if (!demo) return@later

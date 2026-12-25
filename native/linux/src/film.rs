@@ -317,7 +317,9 @@ impl Film {
         let sleep = match self.sleep.get() { Sleep::Off => String::new(), Sleep::At(t) => format!("☾ {} min", (t.saturating_duration_since(Instant::now()).as_secs() + 59) / 60), Sleep::End => "☾ At the end".into() };
         self.moon.set_visible(!sleep.is_empty());
         if self.moon.label() != sleep { self.moon.set_label(&sleep) }
-        if d.on.get() && !d.waiting() && self.used.get().elapsed() > Duration::from_secs(3) && !self.fast.is_active() && !self.tools.is_active() && !self.subs.is_active() && !self.loud.is_active() && !self.side.there() { self.bars(false) }
+        // Closing a menu isn't leaving: the buttons stay a moment longer.
+        if self.fast.is_active() || self.tools.is_active() || self.subs.is_active() || self.loud.is_active() || self.side.there() { self.used.set(Instant::now()) }
+        if d.on.get() && !d.waiting() && self.used.get().elapsed() > Duration::from_secs(3) { self.bars(false) }
         if d.on.get() && self.kept.get().elapsed() > Duration::from_secs(5) { self.keep(false) }
     }
 }
@@ -1015,6 +1017,11 @@ impl Ui {
         let me = Rc::downgrade(self);
         motion.connect_motion(move |_, x, y| if last.replace((x, y)) != (x, y) { if let Some(ui) = me.upgrade() { ui.film.used() } });
         f.all.add_controller(motion);
+        // So does a click, also where a button was that's gone.
+        let any = gtk::GestureClick::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
+        let me = Rc::downgrade(self);
+        any.connect_pressed(move |_, _, _, _| if let Some(ui) = me.upgrade() { ui.film.used() });
+        f.all.add_controller(any);
         let click = gtk::GestureClick::new();
         let me = Rc::downgrade(self);
         click.connect_pressed(move |_, n, _, _| if let Some(ui) = me.upgrade() { let _ = ui.film.acts.activate_action(if n == 2 { "full" } else { "play" }, None); });

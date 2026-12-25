@@ -1,5 +1,6 @@
 package app.nimbus.tv.preview
 
+import android.os.Build
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
@@ -45,6 +46,7 @@ fun Listens(m: Model) {
 /** Makes the row the same as [all]. What someone took off it comes back only once they watch it again. */
 @SuppressLint("RestrictedApi")
 fun showNext(app: Application, all: JSONArray) {
+    if (Build.VERSION.SDK_INT < 26) return
     val to = app.contentResolver
     val have = HashMap<String, Triple<Long, Boolean, Long>>()
     to.query(Row.CONTENT_URI, arrayOf(Row._ID, Row.COLUMN_INTERNAL_PROVIDER_ID, Row.COLUMN_BROWSABLE, Row.COLUMN_LAST_ENGAGEMENT_TIME_UTC_MILLIS), null, null, null)?.use { c ->

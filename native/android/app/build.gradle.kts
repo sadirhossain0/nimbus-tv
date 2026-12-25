@@ -4,28 +4,47 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+/**
+ * With -PinPlace=1.13.0 it's that version of the app people use now: the same package and signing key (android/build-apk.sh makes or
+ * unpacks it), so it installs over it and finds its sign-in. Without, it's the Preview, which installs beside it.
+ */
+val inPlace = (findProperty("inPlace") as String?)?.takeIf { it.isNotEmpty() }
+
 android {
     namespace = "app.nimbus.tv.preview"
     compileSdk = 34
     buildToolsVersion = "35.0.0"
     defaultConfig {
-        // Not the current app's: this installs beside Nimbus TV and can't touch its data.
-        applicationId = "app.nimbus.tv.preview"
-        minSdk = 26
+        applicationId = if (inPlace != null) "app.nimbus.tv" else "app.nimbus.tv.preview"
+        minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "preview"
+        // As android/build-apk.sh counts: 1.2.3 is 10203.
+        versionCode = inPlace?.split(".")?.map(String::toInt)?.let { (a, b, c) -> a * 10000 + b * 100 + c } ?: 1
+        versionName = inPlace ?: "preview"
+        manifestPlaceholders["label"] = if (inPlace != null) "Nimbus TV" else "Nimbus TV Preview"
         // Only for the kinds of device there's an engine for (engine.sh): the players come for all of them.
         file("src/main/jniLibs").list()?.let { ndk { abiFilters += it.toList() } }
     }
     // The current icon and Android TV banner, from the app people use now.
     sourceSets["main"].res.srcDir(layout.buildDirectory.dir("icons"))
+    if (inPlace != null) {
+        val keys = file("../../../android")
+        signingConfigs.create("people") {
+            storeFile = keys.resolve("nimbus-release.jks")
+            storePassword = keys.resolve("keystore.properties").readLines().first { it.startsWith("storePassword=") }.substringAfter("=")
+            keyAlias = "nimbus"
+            keyPassword = storePassword
+        }
+        buildTypes.all { signingConfig = signingConfigs["people"] }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    // The oldest Android this runs on is the one the current app does: nothing newer is used unasked.
+    lint { checkOnly += "NewApi"; abortOnError = true; checkDependencies = false }
     // Compressed in the app: the video engine would take far more to download otherwise.
     packaging { jniLibs { useLegacyPackaging = true; pickFirsts += "**/libc++_shared.so" } }
 }

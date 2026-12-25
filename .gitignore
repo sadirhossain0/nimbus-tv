@@ -34,3 +34,4 @@ native/android/build/
 native/android/app/build/
 native/android/app/src/main/jniLibs/
 native/android/*.apk
+native/android/.kotlin/

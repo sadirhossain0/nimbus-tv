@@ -1,5 +1,6 @@
 package app.nimbus.tv.preview
 
+import android.os.Build
 import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -102,7 +103,7 @@ class MainActivity : ComponentActivity() {
     val shrinks get() = !model.tv && model.film.casting == null && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
     fun shrink() {
         val d = model.film.deck ?: return
-        if (shrinks) runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational((d.shape.coerceIn(.45f, 2.3f) * 1000).toInt(), 1000)).build()) }
+        if (shrinks) runCatching { if (Build.VERSION.SDK_INT >= 26) enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational((d.shape.coerceIn(.45f, 2.3f) * 1000).toInt(), 1000)).build()) }
     }
     override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) { super.onPictureInPictureModeChanged(on, c); tiny = on }
     /** Out of sight: it stops, and the other devices may know how far it is. */

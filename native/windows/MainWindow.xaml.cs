@@ -224,9 +224,16 @@ public partial class MainWindow : Window
     private async Task Start()
     {
         var saved = demo ? null : await Task.Run(Keep.Read);
+        if (saved == null && !demo) await Guarded(async () => saved = await TakeOver());
         // An unreadable saved sign-in shouldn't stop a new one.
         if (!await Begin(saved) && saved != null) await Begin(null);
         if (At("loading")) ShowStep(Step.Phone);
+    }
+    /// <summary>The sign-in, settings and the rest of the app this one replaces.</summary>
+    private static async Task<string?> TakeOver()
+    {
+        if (!((bool?)await Engine.Ask("carryOver", new { app = "tv" }) ?? false) || await Task.Run(() => Earlier.Find("Nimbus TV")) is not { } earlier) return null;
+        return (string?)await Engine.Ask("carryOver", new { app = "tv", earlier, cache = Keep.Cache });
     }
     private Task<bool> Begin(string? saved) => Guarded(async () =>
     {

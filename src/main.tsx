@@ -13,3 +13,12 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>,
 );
+
+// For the native app that will take this one's place. Not needed to show anything, so it comes later.
+setTimeout(
+  () =>
+    void Promise.all([import("@core/carryOver"), import("./carry")])
+      .then(([shared, own]) => { own.installTvCarry(); shared.installCarryOver(); })
+      .catch(() => {}),
+  5000,
+);

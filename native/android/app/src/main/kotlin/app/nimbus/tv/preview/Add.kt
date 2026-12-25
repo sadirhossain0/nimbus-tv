@@ -213,7 +213,7 @@ class Adding : Service() {
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         val all = getSystemService(NotificationManager::class.java)
         try {
-            all.createNotificationChannel(NotificationChannel("adding", "Adding and downloading", NotificationManager.IMPORTANCE_LOW))
+            kindOfNotice(this, "adding", "Adding and downloading", NotificationManager.IMPORTANCE_LOW)
             if (Build.VERSION.SDK_INT >= 29) startForeground(1, notice("Nimbus TV", null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(1, notice("Nimbus TV", null))
         } catch (e: RuntimeException) { stopSelf(); return START_NOT_STICKY }
         scope.coroutineContext.cancelChildren()
@@ -235,7 +235,7 @@ class Adding : Service() {
         }
         return START_NOT_STICKY
     }
-    private fun notice(words: String, far: Double?) = Notification.Builder(this, "adding").setSmallIcon(R.drawable.ic_add).setContentTitle(words).setOnlyAlertOnce(true).setOngoing(true).setProgress(100, ((far ?: 0.0) * 100).toInt(), far == null)
+    private fun notice(words: String, far: Double?) = noticeOf(this, "adding").setSmallIcon(R.drawable.ic_add).setContentTitle(words).setOnlyAlertOnce(true).setOngoing(true).setProgress(100, ((far ?: 0.0) * 100).toInt(), far == null)
         .setContentIntent(PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)).build()
     /** Android 15 gives this kind of work six hours a day, and calls this then. It overrides nothing in the version this is built with. */
     @Suppress("unused") fun onTimeout(id: Int, type: Int) = stopSelf()
