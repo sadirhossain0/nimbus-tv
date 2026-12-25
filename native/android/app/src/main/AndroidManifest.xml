@@ -3,6 +3,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- New versions of this app, which Android asks about before it installs them. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Adding and downloading videos go on while another app is in front -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -56,6 +58,7 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <receiver android:name=".Install$Answer" android:exported="false" />
         <service android:name=".Casting" android:foregroundServiceType="mediaPlayback" android:exported="false" />
         <service android:name=".Adding" android:foregroundServiceType="dataSync" android:exported="false" />
     </application>

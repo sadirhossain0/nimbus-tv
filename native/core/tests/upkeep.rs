@@ -181,9 +181,25 @@ fn looking_after_it() {
     assert!(p["plain"].as_array().unwrap().iter().any(|x| x["say"].as_str().is_some_and(|s| s.starts_with("•  "))), "no notes: {p}");
     ok(json!({ "call": "tvAboutCheck" }));
     until("answered", || page("tvAbout").to_string().contains("Nimbus TV 99.1.0 is out"));
-    let p = page("tvAbout");
-    assert!(act(&p, "get")["web"].as_str().unwrap().starts_with("https://github.com/sadirhossain0/nimbus-tv/"));
-    ok(act(&p, "skip")["ask"].clone());
+    let mac = cfg!(target_os = "macos");
+    if mac { assert!(act(&page("tvAbout"), "get")["web"].as_str().unwrap().starts_with("https://github.com/sadirhossain0/nimbus-tv/")) }
+    else {
+        // It's fetched while something else goes on, and can be stopped.
+        ok(act(&page("tvAbout"), "get")["ask"].clone());
+        until("getting", || page("tvAbout")["plain"].as_array().unwrap().iter().any(|x| x["id"] == "getting" && x["part"].as_f64() > Some(0.1)));
+        ok(act(&page("tvAbout"), "stop")["ask"].clone());
+        until("stopped", || !page("tvAbout").to_string().contains("\"getting\""));
+    }
+    ok(act(&page("tvAbout"), "skip")["ask"].clone());
+    if !mac {
+        // A skipped one is still there for who asks. Then it installs itself.
+        ok(json!({ "call": "tvAboutCheck" }));
+        until("answered again", || page("tvAbout").to_string().contains("Nimbus TV 99.1.0 is out"));
+        ok(act(&page("tvAbout"), "get")["ask"].clone());
+        until("ready", || page("tvAbout").to_string().contains("Nimbus TV 99.1.0 is ready"));
+        assert!(act(&page("tvAbout"), "install")["install"].is_object());
+        assert_eq!(page("tvAboutReady"), Value::Null);
+    }
     let p = ok(json!({ "call": "tvReport", "note": "It said no" }));
     let web = act(&p, "open")["web"].as_str().unwrap().to_string();
     assert!(web.starts_with("https://github.com/sadirhossain0/nimbus-tv/issues/new?") && web.contains("It%20said%20no"), "{web}");

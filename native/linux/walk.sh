@@ -65,8 +65,9 @@ grep '"title":"Glass Harbor"' "$OUT/told-$PART.txt" >/dev/null || fail "the phon
 send '{"t":"key","k":"Escape"}'; at "Glass Harbor"; send '{"t":"home"}'; at "Home"
 elif [ $PART = 6 ]; then
 # Watching together: started from a film's page; a made-up friend comes in, pauses and plays, and the film follows.
-key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; sleep 1; key Return; sleep 4; shot 60-alone 0; xdotool mousemove 640 400; sleep 0.5; click 1136 682; shot 60b-menu 1
-key Up Return; shot 61-start 2; key Tab Return; shot 62-link 2; sleep 4; shot 63-together 0; sleep 8; shot 64-paused 0; sleep 6; key Escape; shot 65-goes-on 0; key space; shot 65b-stopped 1; key Escape; at "Glass Harbor"; shot 66-bar 2
+key ctrl+2; at "Movies"; key Return; at "Glass Harbor"; sleep 1; key Return; sleep 4; shot 60-alone 0; xdotool mousemove 640 400; sleep 0.5; click 1136 682; shot 60b-menu 1; key Escape
+# The buttons are still there after a menu closes, or a click brings them back.
+sleep 1.5; click 1136 682; key Up Return; shot 61-start 2; key Tab Return; shot 62-link 2; sleep 4; shot 63-together 0; sleep 8; shot 64-paused 0; sleep 6; key Escape; shot 65-goes-on 0; key space; shot 65b-stopped 1; key Escape; at "Glass Harbor"; shot 66-bar 2
 key ctrl+comma; at "Settings"; sleep 1; for _ in $(seq 14); do key Down; done; shot 67-settings; key Return; at "Watch together"; shot 68-page 2; [ -n "$(find "$HOME_DIR" -name "nimbustv-party.json")" ] || fail "the party is gone"; key Tab Tab Return; sleep 1; click 714 411; sleep 1; shot 69-ended 2; [ -z "$(find "$HOME_DIR" -name "nimbustv-party.json")" ] || fail "the party goes on"
 # Sharing: a section and a film for a friend, and the friend's library here.
 key Escape; at "Settings"; sleep 1; key Down Return; at "Share your library"; sleep 1; key Return; at "New share"; sleep 1; shot 70-new-share 1
@@ -82,6 +83,13 @@ row 20 "Library health"; shot 85-health 0
 row 21 "Versions"; shot 85b-versions 0; row 22 "Downloader bot"; shot 85c-downloader 0
 row 23 "Backup and restore"; shot 86-backup 0; key Return; sleep 2; shot 87-backed-up 0
 row 25 "About"; shot 88-about 0; key Return; sleep 3; shot 89-new-version 0; key Tab Return; at "Report a problem"; sleep 1; shot 90-report 0
+# The new version is fetched, and "Restart" opens Nimbus TV again.
+key Escape; at "About"; sleep 1; click 99 400; shot 91a-getting 0; sleep 4.5; shot 91b-ready 0; click 99 478; sleep 3
+kill -0 $APP 2>/dev/null && fail "it didn't restart"
+# This part's own: the others run the same program.
+APP=""; for P in $(pgrep -u "$(id -u)" -f -- "$(basename "$1") --demo"); do tr '\0' '\n' 2>/dev/null < "/proc/$P/environ" | grep -qxF "XDG_CONFIG_HOME=$XDG_CONFIG_HOME" && APP=$P; done
+[ -n "$APP" ] || fail "it didn't come back"
+at "Nimbus TV"; shot 91c-restarted
 elif [ $PART = 8 ]; then
 # It offers what's in Telegram already, and copies what stays ticked.
 shot 91-looking 0; sleep 3; shot 92-found 0; xdotool mousemove 640 500; for _ in 1 2 3 4 5 6; do xdotool click 5; done; shot 93-ticked

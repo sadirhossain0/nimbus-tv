@@ -73,7 +73,7 @@ final class Model: ObservableObject {
     private(set) lazy var phones = Phones(self)
     var here: Page? { film.side ?? pages.last }
     var me: Told? { people.list("list").first { $0.str("id") == people.str("active") } }
-    static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Nimbus TV Preview")
+    static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(Me.inPlace ? Me.id : Me.name)
 
     init(demo: Bool) {
         self.demo = demo
@@ -113,7 +113,7 @@ final class Model: ObservableObject {
         do { try await work(); return true } catch {
             let p = error as? Engine.Problem ?? Engine.Problem(text: error.localizedDescription, code: "")
             if p.signedOut { await signedOut() }
-            if p.code != "CANCELLED" { trouble = Trouble(text: p.text, details: "Nimbus TV Preview (macOS \(ProcessInfo.processInfo.operatingSystemVersionString)): \(p.code)") }
+            if p.code != "CANCELLED" { trouble = Trouble(text: p.text, details: "\(Me.name) (macOS \(ProcessInfo.processInfo.operatingSystemVersionString)): \(p.code)") }
             return false
         }
     }

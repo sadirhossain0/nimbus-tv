@@ -103,8 +103,15 @@ internal fun Model.does(act: JSONObject) {
         ?: act.str("copy").takeIf { it != "" }?.let(::copy)
         ?: act.obj("fill")?.let { f -> form = { Filled(this, f) } }
         ?: act.str("web").takeIf { it.startsWith("https://") }?.let(::browse)
+        ?: act.obj("install")?.let(::install)
         ?: act.obj("save")?.let { filing = Filing(it, true) }
         ?: act.obj("load")?.let { filing = Filing(it, false) }
+}
+/** A new version, checked by the engine. The made-up one has no file. */
+private fun Model.install(it: JSONObject) {
+    val file = it.str("file")
+    if (file == "") said = "This is a test version, so there's nothing to install"
+    else later { guarded { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Install.start(getApplication(), java.io.File(file)) } } }
 }
 private fun Model.browse(at: String) {
     try { getApplication<android.app.Application>().startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(at)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }

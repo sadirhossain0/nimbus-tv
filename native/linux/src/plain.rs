@@ -110,6 +110,8 @@ impl Ui {
         else if let Some(t) = act["copy"].as_str() { self.window.clipboard().set_text(t); self.say("Link copied") }
         else if act["fill"].is_object() { self.fill_in(&act["fill"]) }
         else if let Some(t) = act["web"].as_str() { gtk::UriLauncher::new(t).launch(Some(&self.window), gtk::gio::Cancellable::NONE, |_| ()) }
+        // The new AppImage is in this one's place already.
+        else if act["install"].is_object() { crate::AGAIN.store(true, std::sync::atomic::Ordering::Relaxed); self.window.close() }
         else if act["save"].is_object() || act["load"].is_object() {
             let (ui, act) = (self.clone(), act.clone());
             glib::spawn_future_local(async move {

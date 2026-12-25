@@ -100,7 +100,13 @@ public partial class MainWindow
             _ = Dispatcher.BeginInvoke(() => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)));
             await Until(() => form == null, $"{words} doesn't close it");
         }
-        void Down(double by) => Under<ScrollViewer>(Here!).First(s => s.ScrollableHeight > 0).ScrollToVerticalOffset(Here!.Scrolled + by);
+        async Task Down(double by)
+        {
+            // What's on the page is there a moment before it's laid out.
+            ScrollViewer? s = null;
+            await Until(() => (s = Under<ScrollViewer>(Here!).FirstOrDefault(x => x.ScrollableHeight > 0)) != null, $"{Here!.Title} doesn't scroll");
+            s!.ScrollToVerticalOffset(Here!.Scrolled + by);
+        }
         // In its turn, as a real key.
         void Go(FocusNavigationDirection way) => Dispatcher.Invoke(() => (Keyboard.FocusedElement as UIElement)?.MoveFocus(new(way)), System.Windows.Threading.DispatcherPriority.Input);
 
@@ -142,9 +148,9 @@ public partial class MainWindow
                 Go(FocusNavigationDirection.Right);
                 await Shot("5-keyboard");
             }
-            Down(500);
+            await Down(500);
             await Shot("6-rows");
-            Down(1e6);
+            await Down(1e6);
             await Shot("7-end");
 
             foreach (var (place, title, name) in new[] { ("Movies", "Movies", "8-movies"), ("Shows", "TV Series", "9-shows"), ("Anime", "Anime", "10-anime"), ("My List", "My List", "11-my-list") })
@@ -214,13 +220,13 @@ public partial class MainWindow
             await Press("Harbor Lights", true);
             await On("Harbor Lights");
             await Shot("30-show", 1500);
-            Down(420);
+            await Down(420);
             await Task.Delay(500);
             var first = Here!.Shown.First(p => p.Kind == "episode").Data!;
             Act("tvMark", new { id = first["of"], keys = new[] { first.Str("key") }, on = !first.Is("watched") });
             await Until(() => Here.Shown.First(p => p.Kind == "episode").Data.Is("watched") != first.Is("watched"), "it isn't marked");
             await Shot("31-episodes");
-            Down(1e6);
+            await Down(1e6);
             await Shot("32-cast");
             var who = Under<Button>(Here).FirstOrDefault(b => b.IsVisible && b.Tag is string t && t.StartsWith("person"));
             Need(who != null, "there's nobody in it");
@@ -256,7 +262,7 @@ public partial class MainWindow
             await Shot("56-profiles");
             Open(new() { ["call"] = "tvSettings" });
             await On("Settings");
-            Down(1e6);
+            await Down(1e6);
             await Shot("57-more-settings");
             // An episode from this computer: a copy of a made-up one, named the way they are.
             var pick = Path.Combine(Path.GetTempPath(), "Paper.Lanterns.S01E01.The.Long.Way.mp4");

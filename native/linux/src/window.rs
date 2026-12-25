@@ -143,7 +143,7 @@ impl Ui {
         // Also what's said during a film.
         toasts.set_child(Some(&stages));
         stages.add_named(&film.all, Some("film"));
-        let window = adw::ApplicationWindow::builder().application(app).title("Nimbus TV Preview").default_width(1280).default_height(760).width_request(360).height_request(320).content(&toasts).build();
+        let window = adw::ApplicationWindow::builder().application(app).title(crate::engine::NAME).default_width(1280).default_height(760).width_request(360).height_request(320).content(&toasts).build();
         // Narrow, the links are at the bottom, like on a phone.
         let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 860sp").expect("a condition"));
         narrow.add_setter(&all, "reveal-bottom-bars", Some(&true.to_value()));
@@ -257,7 +257,7 @@ impl Ui {
         let me = Rc::downgrade(self);
         d.connect_closed(move |_| if let Some(ui) = me.upgrade() { ui.telling.take(); });
         let clipboard = self.window.clipboard();
-        d.connect_response(Some("copy"), move |_, _| clipboard.set_text(&format!("{}\nNimbus TV Preview (Linux): {}", p.text, p.code)));
+        d.connect_response(Some("copy"), move |_, _| clipboard.set_text(&format!("{}\n{} (Linux): {}", p.text, crate::engine::NAME, p.code)));
         d.present(Some(&self.window));
     }
     /// Asks before something that can't be taken back.
