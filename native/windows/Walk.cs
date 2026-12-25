@@ -101,7 +101,8 @@ public partial class MainWindow
             await Until(() => form == null, $"{words} doesn't close it");
         }
         void Down(double by) => Under<ScrollViewer>(Here!).First(s => s.ScrollableHeight > 0).ScrollToVerticalOffset(Here!.Scrolled + by);
-        void Go(FocusNavigationDirection way) => (Keyboard.FocusedElement as UIElement)?.MoveFocus(new(way));
+        // In its turn, as a real key.
+        void Go(FocusNavigationDirection way) => Dispatcher.Invoke(() => (Keyboard.FocusedElement as UIElement)?.MoveFocus(new(way)), System.Windows.Threading.DispatcherPriority.Input);
 
         try
         {
