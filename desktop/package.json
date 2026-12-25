@@ -27,6 +27,7 @@
       "preload.js",
       "engine.js",
       "ota.js",
+      "mac-update.js",
       "www-tv/**/*"
     ],
     "directories": {

@@ -1,5 +1,6 @@
 /** Nimbus TV's keyboard shortcuts, as the "Keyboard shortcuts" sheet lists them (computers only). */
 import { altKey, hasKeyboard, isMac, modKey, type ShortcutGroup } from "@core/shortcutSheet";
+import { canStayOnTop } from "./onTop";
 import { isWebOS } from "./remote";
 
 /** A computer with a keyboard (an LG TV's pointer remote isn't one). */
@@ -29,6 +30,7 @@ export function tvShortcuts(): ShortcutGroup[] {
         { label: "Back to the picture", keys: [["↑"]] },
         { label: "Mute", keys: [["M"]] },
         { label: "Full screen", keys: [["F"]] },
+        ...(canStayOnTop ? [{ label: "Always on top", keys: [["T"]] }] : []),
         { label: "Leave the player", keys: [["Esc"]] },
       ],
     },

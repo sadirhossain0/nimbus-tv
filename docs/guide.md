@@ -22,7 +22,9 @@ Everything about installing and using Nimbus TV. For a short overview, see the [
   wrong one (saved for all your devices). Settings → Movie & show info takes your own TMDB key or turns it off.
 - **Player:** ±10 s, preview pictures while seeking, subtitles (separate `.srt`/`.vtt` files, and
   text subtitles inside MKV files), audio-track choice, **speed** (0.5×–2×), **subtitle size, colour
-  and background** and **picture in picture** (web and desktop).
+  and background** and **picture in picture** (web and desktop). In the Windows, Mac and Linux apps the pin (or **T**)
+  keeps the window **always on top** while something plays, and lets you make it smaller. (Not on Linux with
+  Wayland, where only the system can do that: right-click the title bar.)
 - **Each show keeps its languages:** the audio and subtitles you pick for a show (Japanese audio
   with English subtitles for an anime, say) are used for its other episodes on this device; other
   titles start with the last subtitle language you used.
@@ -210,5 +212,7 @@ depends on the computer. On LG TVs, playback uses the TV's own decoders (webOS 2
 
 Nimbus TV checks [this repository's releases](https://github.com/sadirhossain0/nimbus-tv/releases)
 when it starts (at most every 12 hours; switch it off in Settings → App updates), and Settings has
-a **Check for updates** button. Android downloads the APK and opens the installer; Windows and Mac
-download the new installer; the web app reloads into the newest version.
+a **Check for updates** button. Android downloads the APK and opens the installer. Windows, Mac and the
+Linux AppImage download the new version in the background and use it after a restart. (A Mac app that can't
+be replaced where it is opens the download in your browser, and so does the Linux .deb.) The web app
+reloads into the newest version.

@@ -8,7 +8,7 @@
  */
 import { isBackKey, isWebOS, keyOf } from "./remote";
 import {
-  ArrowBackRounded, CastConnectedRounded, CastRounded, Forward10Rounded, GroupsRounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded,
+  ArrowBackRounded, CastConnectedRounded, CastRounded, Forward10Rounded, GroupsRounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded, PushPinOutlined, PushPinRounded,
   PlayArrowRounded, Replay10Rounded, SkipNextRounded, SubtitlesRounded, FastForwardRounded, BedtimeRounded, VolumeDownRounded, VolumeOffRounded, VolumeUpRounded,
 } from "@mui/icons-material";
 import { Box, Button, ButtonBase, IconButton, Typography } from "@mui/material";
@@ -20,6 +20,7 @@ import { streamUrl } from "@core/stream";
 import type { CloudFile } from "@core/types";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { imageUrl, useVideoPicture } from "./art";
+import { canStayOnTop, useOnTop } from "./onTop";
 import { useTitle, useTitles } from "./data";
 import { channelsOf, notePlayed, pickNext } from "./channels";
 import { channelCanPlay } from "./ChannelsUI";
@@ -221,6 +222,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
   const [subVtt, setSubVtt] = useState<string | null>(null);
   const [subOff, setSubOff] = useState(0);
   const [fs, setFs] = useState(!!document.fullscreenElement);
+  const [onTop, toggleOnTop] = useOnTop();
   const [focusZone, setFocusZone] = useState<"bar" | "buttons">("bar");
   const hideTimer = useRef<any>();
   const lastRemote = useRef(0);
@@ -1038,6 +1040,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
       nudge(k === "MediaRewind" ? -10 : 30);
       e.preventDefault();
     } else if (k === "f" && !native) fullscreen();
+    else if (k === "t" && canStayOnTop && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) toggleOnTop();
     else if (k === "m" && hasVolume) setVol((x) => ({ ...x, muted: !x.muted }));
   };
 
@@ -1219,9 +1222,10 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
           )}
           {speed !== 1 && <Typography data-testid="speed-label" sx={{ fontWeight: 800, fontSize: 14, color: "rgba(255,255,255,0.85)", mr: 1 }}>{speed}×</Typography>}
           {next && (
-            <Button data-pbtn startIcon={<SkipNextRounded />} onClick={() => playNext()}
-              sx={{ color: "#fff", fontWeight: 700, borderRadius: 99, px: 1.75, mr: 0.5, "&:hover": { bgcolor: "rgba(255,255,255,0.12)" } }}>
-              Next episode
+            <Button data-pbtn aria-label="Next episode" startIcon={<SkipNextRounded />} onClick={() => playNext()}
+              sx={{ color: "#fff", fontWeight: 700, borderRadius: 99, px: { xs: 1, sm: 1.75 }, minWidth: 44, mr: { xs: 0, sm: 0.5 }, whiteSpace: "nowrap", "&:hover": { bgcolor: "rgba(255,255,255,0.12)" },
+                "& .MuiButton-startIcon": { mr: { xs: 0, sm: 1 }, ml: { xs: 0, sm: -0.5 } }, "& .MuiButton-startIcon > svg": { fontSize: { xs: 26, sm: 20 } } }}>
+              <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>Next episode</Box>
             </Button>
           )}
           {canCast && (
@@ -1230,6 +1234,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
             </IconButton>
           )}
           {canPip && !casting && <IconButton data-pbtn onClick={togglePip} aria-label="Picture in picture" aria-pressed={pip} sx={PBTN}><PictureInPictureAltRounded /></IconButton>}
+          {canStayOnTop && <IconButton data-pbtn data-testid="on-top" onClick={toggleOnTop} title="Always on top (T)" aria-label="Always on top" aria-pressed={onTop} sx={PBTN}>{onTop ? <PushPinRounded /> : <PushPinOutlined />}</IconButton>}
           <IconButton data-pbtn data-testid="tracks-button" onClick={() => setPanel(true)} aria-label="Audio, subtitles and speed" sx={PBTN}><SubtitlesRounded /></IconButton>
           <IconButton data-pbtn onClick={fullscreen} aria-label="Full screen" sx={{ ...PBTN, display: native ? "none" : { xs: "none", sm: "inline-flex" } }}>{fs ? <FullscreenExitRounded /> : <FullscreenRounded />}</IconButton>
         </Box>
