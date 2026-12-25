@@ -97,7 +97,7 @@ fn looking_after_it() {
     act(&page("tvUploads"), "connect");
 
     // The backup: to Telegram, then something changes, and back again.
-    ok(json!({ "call": "tvSettings", "set": { "layout": "sidebar", "autoSkip": true } }));
+    ok(json!({ "call": "tvSettings", "set": { "layout": "sidebar", "autoSkip": true, "onTop": true } }));
     ok(json!({ "call": "tvCaptions", "key": "main:1", "look": { "size": 1.4 } }));
     let show = "series:s:northbound";
     let first = ok(json!({ "call": "tvTitle", "id": show }));

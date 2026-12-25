@@ -586,7 +586,7 @@ impl Tv {
         json!({
             "layout": self.layout(), "sound": match self.text("sound").as_str() { "night" => "night", "voices" => "voices", _ => "normal" }, "autoSort": self.on("auto-sort", true), "tmdb": !self.on("tmdb-off", false), "tmdbKey": !self.text("tmdb-key").is_empty(), "tmdbBuiltIn": built_in().is_some(),
             "tmdbStatus": self.tmdb.known().status,
-            "autoplay": self.on("autoplay", true), "askStill": self.on("still-watching", true), "autoSkip": self.on("auto-skip", false), "findSkips": self.on("find-skips", true), "skipsFound": self.skips_found(),
+            "autoplay": self.on("autoplay", true), "askStill": self.on("still-watching", true), "autoSkip": self.on("auto-skip", false), "onTop": self.on("on-top", false), "findSkips": self.on("find-skips", true), "skipsFound": self.skips_found(),
             // Pages that aren't written into each app: what leads to them.
             "more": self.more_settings(),
         })
@@ -623,6 +623,7 @@ impl Tv {
             "autoplay" => "autoplay",
             "askStill" => "still-watching",
             "autoSkip" => "auto-skip",
+            "onTop" => "on-top",
             "findSkips" => "find-skips",
             "tmdb" => "tmdb-off",
             "tmdbKey" => "tmdb-key",
