@@ -175,6 +175,10 @@ enum Shots {
         let trip = Told(try? await Engine.ask("tvTitle", ["id": "series:s:northbound"]))?.list("episodes").first?.str("key") ?? ""
         model.film.open("series:s:northbound", trip, start: true)
         await until("the episode doesn't play", 600) { model.film.deck?.ready == true && (model.film.deck?.long ?? 0) > 0 }
+        // Over the other windows, but only while the film is there.
+        model.film.pin()
+        await until("it isn't on top") { NSApp.windows.contains { $0.isVisible && $0.level == .floating } }
+        await shot("60f-on-top")
         // Its sound for the night: the engine gets to work on it.
         model.film.pick(tone: "night")
         await until("night mode isn't in the sound's way") { model.film.deck?.player.currentItem?.audioMix != nil }
@@ -203,6 +207,7 @@ enum Shots {
         await shot("44c-asleep", after: 0.5)
         model.film.close()
         await until("the episode doesn't close") { !model.film.on }
+        await until("the pages are on top, too") { !NSApp.windows.contains { $0.isVisible && $0.level == .floating } }
         // Kept on this Mac: a film, and the page with what's here. Without internet it's what Home starts with.
         model.open(["call": "tvTitle", "id": film.str("id")])
         await until("the film can't be downloaded") { model.here?.answer?.sub("download") != nil }

@@ -179,6 +179,7 @@ final class Film: ObservableObject {
     @Published private(set) var tone = "normal"
     @Published private(set) var sound = 0
     @Published private(set) var speed: Float = 1
+    @Published private(set) var top = false
     /// "Not now" for the next episode.
     @Published var stay = false
     /// "Watch credits".
@@ -231,6 +232,7 @@ final class Film: ObservableObject {
                 if !["mp4", "m4v", "mov"].contains((s.str("url") as NSString).pathExtension.lowercased()) { made = Told(try? await Engine.ask("convert", ["key": key])) }
                 guard mine == turn else { return }
                 self.likes = likes
+                top = likes.yes("onTop")
                 looks()
                 (now, dozed, speed) = (n, n.sub("dozed"), Float(set.num("speed") ?? 1))
                 outside.watch(n)
@@ -256,6 +258,8 @@ final class Film: ObservableObject {
         deck = d
         if !converted { d.tone(tone) }
     }
+    /// The window stays over the others while a film plays in it. Kept for the next one.
+    func pin() { top.toggle(); _ = Engine.value("tvSettings", ["set": ["onTop": top]]) }
     /// Night mode and Clear voices. A converted film's is made anew from where it is.
     func pick(tone what: String) {
         guard what != tone else { return }
@@ -464,6 +468,24 @@ private struct Screen: NSViewRepresentable {
     static func dismantleNSView(_ v: AVPlayerView, coordinator: ()) { v.player = nil }
 }
 
+/// Keeps the window it's in over the others, until it's gone from it.
+private struct Above: NSViewRepresentable {
+    let on: Bool
+    final class Mark: NSView {
+        var on = false { didSet { host?.level = on ? .floating : .normal } }
+        private weak var host: NSWindow?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if host !== window { host?.level = .normal }
+            host = window
+            host?.level = on ? .floating : .normal
+        }
+    }
+    func makeNSView(context: Context) -> Mark { let v = Mark(); v.on = on; return v }
+    func updateNSView(_ v: Mark, context: Context) { if v.on != on { v.on = on } }
+    static func dismantleNSView(_ v: Mark, coordinator: ()) { v.on = false }
+}
+
 struct FilmPage: View {
     @ObservedObject var film: Film
     @State private var keys: Any?
@@ -485,6 +507,7 @@ struct FilmPage: View {
             }
         }
         .foregroundStyle(.white)
+        .background(Above(on: film.top))
         .onContinuousHover { _ in (used, bar) = (Date(), true) }
         .onReceive(tick) { now in film.moment(); if bar, film.side == nil, film.deck?.on == true, now.timeIntervalSince(used) > 3 { bar = false } }
         .onAppear { keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { press($0) ? nil : $0 } }
@@ -565,6 +588,7 @@ struct FilmPage: View {
             if !film.party.isEmpty { Chip(film.party, on: true) { film.together() } }
             if !film.sleeps.isEmpty { Label(film.sleeps, systemImage: "moon.fill").font(.system(size: 13, weight: .bold)) }
             choose("slider.horizontal.3", "Sleep Timer and Skipping") { more }
+            Round(film.top ? "pin.fill" : "pin", film.top ? "Always on Top Is On (T)" : "Always on Top (T)", bare: true) { film.pin() }
             if film.now.sub("next") != nil { Round("forward.end.fill", "Next Episode (N)", bare: true) { film.next() } }
         }
         // Beside the window's own buttons.
@@ -607,6 +631,7 @@ struct FilmPage: View {
             switch e.charactersIgnoringModifiers?.lowercased() {
             case "m": d.player.isMuted.toggle()
             case "n": film.next()
+            case "t": film.pin()
             case "f": w.toggleFullScreen(nil)
             default: return false
             }

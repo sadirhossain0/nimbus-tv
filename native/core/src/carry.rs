@@ -5,12 +5,12 @@ use serde_json::{json, Map, Value};
 use std::path::Path;
 
 /// Of this device, whoever is signed in. The rest is the account's.
-const DEVICE: [&str; 18] = [
+const DEVICE: [&str; 19] = [
     "device", "versions", "show-langs", "sub-lang", "sub-style", "sub-offsets", "sound", "layout", "tmdb-key", "tmdb-off", "os-key", "autoplay", "auto-skip", "find-skips", "auto-sort",
-    "still-watching", "download-prefs", "autodl",
+    "still-watching", "on-top", "download-prefs", "autodl",
 ];
 /// Kept as plain words there, also when they look like a number.
-const WORDS: [&str; 13] = ["device", "profile", "sub-lang", "sound", "layout", "tmdb-key", "tmdb-off", "os-key", "autoplay", "auto-skip", "find-skips", "auto-sort", "still-watching"];
+const WORDS: [&str; 14] = ["device", "profile", "sub-lang", "sound", "layout", "tmdb-key", "tmdb-off", "os-key", "autoplay", "auto-skip", "find-skips", "auto-sort", "still-watching", "on-top"];
 
 pub fn take(note: &Value) {
     if let Some(home) = nimbus_core::about::home() {

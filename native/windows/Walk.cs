@@ -451,9 +451,14 @@ public partial class MainWindow
             await Until(() => film.Side == null, "the subtitles aren't taken");
             film.Deck!.Jump(9);
             await Until(() => film.Said.StartsWith("Found online"), "the subtitles found don't show");
+            // Over the other windows, but only while the film is there.
+            film.Press(Key.T);
+            await Until(() => Topmost, "it isn't on top");
+            await Shot("60f-on-top", 400);
             // In a small window over the pages, and stopped from outside the app like a play key does.
             film.Press(Key.I);
             await Until(() => At("app") && film.Little is { IsVisible: true }, "there's no small window");
+            await Until(() => !Topmost, "the pages are on top, too");
             await Shot("60c-small", 700);
             Picture("60d-only", film.Little!.Content as FrameworkElement);
             film.Little.Buttons(true);
@@ -461,6 +466,7 @@ public partial class MainWindow
             await Played("Northbound");
             film.Press(Key.I);
             await Until(() => At("film") && film.Little == null, "the film isn't back in the big window");
+            await Until(() => Topmost, "it isn't on top again");
             if (!film.Deck!.On) film.Toggle();
             film.Deck!.Jump(20);
             await Until(() => film.Offered == "intro", "there's no Skip intro");

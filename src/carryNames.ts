@@ -3,7 +3,7 @@ import { NS } from "@config";
 /** By name. A Trakt sign-in belongs to the app's own Trakt number: with another one it's of no use. */
 const NAMES = [
   "watch", "watch-pending", "profile", "device", "versions", "show-langs", "sub-lang", "sub-style", "sub-offsets", "sound", "layout", "tmdb-key", "tmdb-off", "os-key",
-  "autoplay", "auto-skip", "find-skips", "auto-sort", "still-watching", "download-prefs", "downloads", "autodl", "autodl-keys", "remote", "art-tried", "fp-tried", "first-finds-dismissed",
+  "autoplay", "auto-skip", "find-skips", "auto-sort", "still-watching", "on-top", "download-prefs", "downloads", "autodl", "autodl-keys", "remote", "art-tried", "fp-tried", "first-finds-dismissed",
 ];
 /** One for each profile. */
 const EACH = ["watch.", "time-", "channels-", "recent-searches-", "continue-hidden-"];

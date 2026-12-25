@@ -74,6 +74,8 @@ public sealed class FilmPage : Grid
     private SmallFilm? small;
     public bool IsSmall => small != null;
     public SmallFilm? Little => small;
+    private readonly Button pin;
+    private bool pinned;
     /// <summary>The next one comes in the small window, too.</summary>
     private bool stays;
     private readonly Outside outside;
@@ -93,6 +95,9 @@ public sealed class FilmPage : Grid
         (play, next) = (Act("pause", "Pause (Space)", Toggle, 56), Act("next", "Next episode (N)", Next));
         (more, sound, subs, tracks, full) = (Act("settings", "Sleep timer and skipping", PickMore), Act("sound", "Mute (M)", Mute), Act("subs", "Subtitles", PickSubtitles), Act("tracks", "Sound", PickSound), Act("full", "Full screen (F)", Fill));
         var little = Act("small", "Small window (I)", Small);
+        pin = Act("pin", "Always on top (T)", Pin);
+        // Only while the film is what the window shows.
+        IsVisibleChanged += (_, _) => Above();
         fast = Act("info", "Speed", () => Deck.PickSpeed(fast!, speed, r => { Fast(r); _ = ui.Guarded(() => Engine.Ask("settings", new { set = new { speed = r } })); }));
         AutomationProperties.SetName(where, "Position");
         AutomationProperties.SetName(loud, "Volume");
@@ -109,7 +114,7 @@ public sealed class FilmPage : Grid
         first.Children.Add(where);
         tools.Children.Add(first);
         StackPanel Part(HorizontalAlignment side, params UIElement[] all) { var p = Row(all); p.HorizontalAlignment = side; return p; }
-        tools.Children.Add(new Grid { Margin = new(20, 0, 20, 14), Children = { Part(HorizontalAlignment.Left, sound, loud), Part(HorizontalAlignment.Center, Act("less", "Back 10 seconds (Left)", () => Skip(-10), 48), play.At(8, 0, 8), Act("more", "On 10 seconds (Right)", () => Skip(10), 48), next), Part(HorizontalAlignment.Right, party.At(0, 0, 12), moon, tracks, subs, fast, more, little, full) } });
+        tools.Children.Add(new Grid { Margin = new(20, 0, 20, 14), Children = { Part(HorizontalAlignment.Left, sound, loud), Part(HorizontalAlignment.Center, Act("less", "Back 10 seconds (Left)", () => Skip(-10), 48), play.At(8, 0, 8), Act("more", "On 10 seconds (Right)", () => Skip(10), 48), next), Part(HorizontalAlignment.Right, party.At(0, 0, 12), moon, tracks, subs, fast, more, little, pin, full) } });
         (said.TextAlignment, said.VerticalAlignment, said.HorizontalAlignment, said.IsHitTestVisible) = (TextAlignment.Center, VerticalAlignment.Bottom, HorizontalAlignment.Center, false);
         said.Padding = new(12, 2, 12, 4);
         sorryWords.TextAlignment = TextAlignment.Center;
@@ -198,6 +203,8 @@ public sealed class FilmPage : Grid
         {
             n = await Engine.Ask("tvPlaying", new { id = id == "" ? null : id, key, channel, at, byItself = itself });
             likes = await Engine.Ask("tvSettings");
+            pinned = likes.Is("onTop");
+            Above();
             Looks(new { key = "" });
             s = await Engine.Ask("stream", new { key });
             var set = await Engine.Ask("settings");
@@ -657,6 +664,20 @@ public sealed class FilmPage : Grid
         small = null;
         gone?.Close();
     }
+    /// <summary>The window stays over the others while a film plays in it. Kept for the next one.</summary>
+    private void Pin()
+    {
+        pinned = !pinned;
+        Above();
+        var on = pinned;
+        _ = ui.Guarded(() => Engine.Ask("tvSettings", new { set = new { onTop = on } }));
+    }
+    private void Above()
+    {
+        ui.Topmost = pinned && Visibility == Visibility.Visible && small == null;
+        ((TextBlock)pin.Content).Text = Glyph(pinned ? "pinned" : "pin");
+        AutomationProperties.SetName(pin, pinned ? "Always on top is on (T)" : "Always on top (T)");
+    }
     private void Mute() => loud.Value = loud.Value > 0 ? 0 : 1;
     private void Fill() { screen.Set(!screen.On); ((TextBlock)full.Content).Text = Glyph(screen.On ? "unfull" : "full"); }
     private void Fast(double r)
@@ -812,6 +833,7 @@ public sealed class FilmPage : Grid
             case Key.Down: loud.Value -= 0.05; break;
             case Key.M: Mute(); break;
             case Key.I: Small(); break;
+            case Key.T when small == null: Pin(); break;
             case Key.F or Key.F11: if (small != null) Small(); Fill(); break;
             case Key.Escape when screen.On: Fill(); break;
             case Key.Escape or Key.Back or Key.BrowserBack: Close(); return true;

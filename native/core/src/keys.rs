@@ -28,6 +28,8 @@ pub fn page(film: bool) -> Value {
         ("Full screen", vec!["F"]),
     ];
     if !MAC { player.push(("Small window", vec!["I"])) }
+    // On Linux only the system can do this.
+    if cfg!(not(target_os = "linux")) { player.push(("Always on top", vec!["T"])) }
     player.push(("Leave the player", vec!["Esc"]));
     let mut p = Plain::new("Keyboard shortcuts");
     let mut all = vec![("Moving around", round), ("Player", player)];
