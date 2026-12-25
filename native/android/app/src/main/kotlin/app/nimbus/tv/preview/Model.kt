@@ -120,10 +120,13 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         if (e.code != "CANCELLED") trouble = Trouble(e.message!!, "${app.applicationInfo.loadLabel(app.packageManager)} (Android ${Build.VERSION.RELEASE}): ${e.code}")
         false
     }
-    private fun enter() {
+    private suspend fun enter() {
         watchNet()
-        stage = Stage.App
+        // Who's watching comes before the app, not after a glance at it.
+        val p = runCatching { Engine.ask("tvProfiles") as JSONObject }.getOrNull()
+        if (p != null) people = p
         section(want("tvHome"))
+        stage = if (p.yes("ask")) Stage.Who else Stage.App
         refresh()
     }
     private var refreshing = false
@@ -263,7 +266,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         when (a.str("step")) {
             "code" -> show(Step.Code)
             "password" -> show(Step.Password, a.str("hint").ifEmpty { null })
-            else -> { save(a.str("saved")); enter() }
+            else -> { save(a.str("saved")); later { enter() } }
         }
     }
     fun submit(value: String) {

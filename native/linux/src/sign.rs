@@ -2,6 +2,7 @@
 use crate::cards::letter;
 use crate::engine::{ask, simple, text};
 use crate::style::image;
+use crate::welcome::{self, Fold, Welcome};
 use crate::window::Ui;
 use adw::prelude::*;
 use gtk::glib;
@@ -14,11 +15,14 @@ enum Step { Phone, Qr, Code, Password }
 
 pub struct Sign {
     pub all: adw::ToolbarView,
-    page: adw::StatusPage,
+    pub welcome: Welcome,
+    /// What's typed and sent, or the code to scan.
+    typing: Fold,
+    scanning: Fold,
     form: gtk::ListBox,
     plain: adw::EntryRow,
     secret: adw::PasswordEntryRow,
-    next: gtk::Button,
+    next: welcome::Send,
     other: gtk::Button,
     step: Cell<Step>,
     /// The code to scan: rows of dots.
@@ -51,23 +55,28 @@ impl Sign {
         let form = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
         form.append(&plain);
         form.append(&secret);
-        let next = gtk::Button::builder().css_classes(["suggested-action", "pill"]).halign(gtk::Align::Center).build();
+        let next = welcome::Send::new();
         let other = gtk::Button::builder().css_classes(["flat"]).halign(gtk::Align::Center).build();
         let dots: Rc<RefCell<Vec<String>>> = Rc::default();
         let code = dotted(232, dots.clone());
-        let column = gtk::Box::new(gtk::Orientation::Vertical, 18);
-        for w in [code.upcast_ref::<gtk::Widget>(), form.upcast_ref(), next.upcast_ref(), other.upcast_ref()] { column.append(w) }
-        let page = adw::StatusPage::builder().child(&adw::Clamp::builder().maximum_size(420).child(&column).build()).css_classes(["welcome"]).build();
-        if let Ok(t) = gtk::gdk::Texture::from_bytes(&glib::Bytes::from_static(include_bytes!("../../../public/icon-192.png"))) { page.set_paintable(Some(&t)) }
-        let all = adw::ToolbarView::builder().content(&page).extend_content_to_top_edge(true).build();
+        code.set_margin_top(18);
+        let fields = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(18).margin_top(6).build();
+        fields.append(&form);
+        fields.append(&next.button);
+        let (typing, scanning) = (Fold::new(&fields), Fold::new(&code));
+        other.set_margin_top(12);
+        let logo = gtk::gdk::Texture::from_bytes(&glib::Bytes::from_static(include_bytes!("../../../public/icon-192.png"))).ok();
+        let welcome = Welcome::new(logo, &[typing.0.upcast_ref(), scanning.0.upcast_ref(), other.upcast_ref()]);
+        welcome.all.add_css_class("welcome");
+        let all = adw::ToolbarView::builder().content(&welcome.all).extend_content_to_top_edge(true).build();
         all.add_top_bar(&adw::HeaderBar::builder().show_title(false).css_classes(["flat"]).build());
-        Sign { all, page, form, plain, secret, next, other, step: Cell::new(Step::Phone), code, dots, scan: Cell::new(0) }
+        Sign { all, welcome, typing, scanning, form, plain, secret, next, other, step: Cell::new(Step::Phone), code, dots, scan: Cell::new(0) }
     }
 }
 
 impl Ui {
     pub fn connect_sign_in(self: &Rc<Self>) {
-        self.pressed(&self.sign.next, |ui| ui.submit());
+        self.pressed(&self.sign.next.button, |ui| ui.submit());
         self.pressed(&self.sign.other, |ui| ui.show_step(if ui.sign.step.get() == Step::Phone { Step::Qr } else { Step::Phone }, None));
         let me = Rc::downgrade(self);
         self.sign.plain.connect_entry_activated(move |_| if let Some(ui) = me.upgrade() { ui.submit() });
@@ -86,13 +95,11 @@ impl Ui {
             Step::Code => ("Enter the code", "Telegram sent a code to your Telegram app.".into(), "Code"),
             Step::Password => ("Enter your password", format!("Your account has two-step verification.{}", hint.map(|h| format!(" Hint: {h}")).unwrap_or_default()), ""),
         };
-        s.page.set_title(title);
-        s.page.set_description(Some(&glib::markup_escape_text(&about)));
-        s.next.set_label(if step == Step::Phone { "Next" } else { "Sign in" });
+        s.welcome.say(title, &about);
+        s.next.say(if matches!(step, Step::Phone | Step::Qr) { "Next" } else { "Sign in" });
         s.other.set_label(match step { Step::Phone => "Use a QR code", Step::Qr => "Use a phone number", _ => "Use another number" });
-        s.form.set_visible(step != Step::Qr);
-        s.next.set_visible(step != Step::Qr);
-        s.code.set_visible(step == Step::Qr);
+        s.typing.open(step != Step::Qr);
+        s.scanning.open(step == Step::Qr);
         s.scan.set(s.scan.get() + 1);
         if step == Step::Qr {
             s.dots.borrow_mut().clear();
@@ -137,7 +144,7 @@ impl Ui {
     fn submit(self: &Rc<Self>) {
         let (s, step) = (&self.sign, self.sign.step.get());
         let value = if step == Step::Password { s.secret.text() } else { s.plain.text() };
-        if step == Step::Qr || value.trim().is_empty() || !s.next.is_sensitive() { return }
+        if step == Step::Qr || value.trim().is_empty() || !s.other.is_sensitive() { return }
         let request = match step {
             Step::Qr => return,
             Step::Phone => json!({ "call": "sendCode", "phone": value.as_str() }),
@@ -146,8 +153,8 @@ impl Ui {
         };
         let busy = |ui: &Rc<Ui>, on: bool| {
             let s = &ui.sign;
-            for w in [s.next.upcast_ref::<gtk::Widget>(), s.other.upcast_ref(), s.form.upcast_ref()] { w.set_sensitive(!on) }
-            s.next.set_label(if on { "One moment…" } else if s.step.get() == Step::Phone { "Next" } else { "Sign in" });
+            for w in [s.other.upcast_ref::<gtk::Widget>(), s.form.upcast_ref()] { w.set_sensitive(!on) }
+            s.next.busy(on);
         };
         busy(self, true);
         let ui = self.clone();
@@ -195,11 +202,13 @@ impl Ui {
         self.who.append(&all);
         // It would go on counting for whoever is next.
         self.leave_film();
+        if self.at("app") { welcome::enter(&self.who, &self.split) } else { welcome::enter(&self.who, &self.sign.welcome.all) }
         self.stages.set_visible_child_name("who");
         if let Some(b) = faces.first_child() { b.grab_focus(); }
     }
     fn watch_as(self: &Rc<Self>, id: &str, pin: &str) {
         self.act(json!({ "call": "tvProfile", "id": id, "pin": pin }), |ui| {
+            welcome::enter(&ui.split, &ui.who);
             ui.stages.set_visible_child_name("app");
             ui.clear();
             ui.section(json!({ "call": "tvHome" }));

@@ -105,7 +105,7 @@ final class Model: ObservableObject {
             let device = "Nimbus TV on \(Host.current().localizedName ?? "a Mac")"
             var ask: [String: Any] = ["app": "tv", "device": device, "cache": self.at.appendingPathComponent("cache").path, "demo": self.demo]
             if let saved { ask["saved"] = saved }
-            if Told(try await Engine.object("start", ask)).yes("signedIn") { self.enter() } else { self.show(.phone) }
+            if Told(try await Engine.object("start", ask)).yes("signedIn") { await self.enter() } else { self.show(.phone) }
         }
     }
     /// Shows what went wrong instead of throwing.
@@ -122,9 +122,12 @@ final class Model: ObservableObject {
         toldKeep = true
         trouble = Trouble(text: "Your Mac couldn't keep your sign-in, so you'll need to sign in again next time.", details: "KEYCHAIN")
     }
-    private func enter() {
-        stage = .app
+    private func enter() async {
+        // Who's watching comes before the app, not after a glance at it.
+        let p = Told(try? await Engine.ask("tvProfiles"))
+        if let p { people = p }
         section(["call": "tvHome"])
+        stage = p?.yes("ask") == true ? .who : .app
         Task { await readSettings() }
         Task { await refresh() }
         listen()
@@ -217,13 +220,15 @@ final class Model: ObservableObject {
 
     func show(_ s: Step, _ about: String = "") {
         scanning?.cancel()
-        (stage, step, hint, dots) = (.signIn, s, about, [])
+        // The code stays while it goes.
+        if s == .qr { dots = [] }
+        (stage, step, hint) = (.signIn, s, about)
     }
     private func next(_ a: Told) {
         switch a.str("step") {
         case "code": show(.code)
         case "password": show(.password, a.str("hint"))
-        default: save(a.str("saved")); enter()
+        default: save(a.str("saved")); Task { await enter() }
         }
     }
     func submit(_ value: String) async {

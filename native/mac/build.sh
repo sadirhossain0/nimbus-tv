@@ -12,7 +12,7 @@ for arch in ${ARCHS:-arm64 x86_64}; do
   target="${arch/arm64/aarch64}-apple-darwin"
   rustup target add "$target"
   cargo build --release --locked "$@" --target "$target" --manifest-path ../core/Cargo.toml
-  swiftc -O -parse-as-library -target "$arch-apple-macos13.0" Sources/*.swift ../../nimbus/native/mac/Sources/Earlier.swift -import-objc-header ../core/include/nimbus_tv_core.h \
+  swiftc -O -parse-as-library -target "$arch-apple-macos13.0" Sources/*.swift ../../nimbus/native/mac/Sources/{Earlier,Welcome}.swift -import-objc-header ../core/include/nimbus_tv_core.h \
     "../core/target/$target/release/libnimbus_tv_core.a" -lc++ -o "build/NimbusTV-$arch"
 done
 lipo -create build/NimbusTV-* -output "$APP/Contents/MacOS/NimbusTV"

@@ -68,13 +68,17 @@ struct Main: View {
         if film.on { return film.now.str("name") }
         return model.stage == .app ? model.here?.title ?? "Nimbus TV" : "Nimbus TV"
     }
-    @ViewBuilder private var stage: some View {
-        switch model.stage {
-        case .loading: ProgressView()
-        case .signIn: SignIn(model: model).id(model.step)
-        case .who: Who(model: model)
-        case .app: app
+    @Environment(\.accessibilityReduceMotion) private var still
+    private var stage: some View {
+        ZStack {
+            switch model.stage {
+            case .loading, .signIn: SignIn(model: model).transition(.arrives(still))
+            case .who: Who(model: model).transition(.arrives(still))
+            case .app: app.transition(.arrives(still))
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.night)
+        .animation(.settles, value: model.stage)
     }
     private var app: some View {
         ZStack {
@@ -112,9 +116,16 @@ private struct Glow: View {
 struct SignIn: View {
     @ObservedObject var model: Model
     @State private var value = ""
+    /// What it shows, and whether that's there yet. While this page goes, it stays as it was.
+    @State private var step = Model.Step.phone
+    @State private var open = false
+    @State private var late = false
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
+    private struct At: Equatable { let stage: Model.Stage, step: Model.Step }
+
     private var words: (title: String, about: String, field: String) {
-        switch model.step {
+        switch step {
         case .qr: return ("Sign in with your phone", "In Telegram on your phone, open Settings, Devices, Link Desktop Device, and point it at this code.", "")
         case .code: return ("Enter the code", "Telegram sent a code to your Telegram app.", "Code")
         case .password: return ("Enter your password", "Your account has two-step verification." + (model.hint.isEmpty ? "" : " Hint: \(model.hint)"), "Telegram password")
@@ -122,24 +133,48 @@ struct SignIn: View {
         }
     }
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 0) {
             Image(nsImage: Logo.picture(dark: true) ?? NSApp.applicationIconImage).resizable().frame(width: 96, height: 96).accessibilityHidden(true)
-            Text(words.title).font(.system(size: 28, weight: .bold))
-            Text(words.about).font(.system(size: 15)).foregroundStyle(Color.dim).multilineTextAlignment(.center)
-            if model.step == .qr {
-                Dots(rows: model.dots)
-                Button("Use a Phone Number") { model.show(.phone) }.controlSize(.large)
-            } else {
-                Group { if model.step == .password { SecureField(words.field, text: $value) } else { TextField(words.field, text: $value) } }.textFieldStyle(.roundedBorder).controlSize(.large).focused($focused).onSubmit(send)
-                HStack {
-                    if model.step == .phone { Button("Use a QR Code") { model.useQR() } } else { Button("Use Another Number") { model.show(.phone) } }
-                    Button(model.step == .phone ? "Next" : "Sign In", action: send).keyboardShortcut(.defaultAction).disabled(value.trimmingCharacters(in: .whitespaces).isEmpty)
+                // Only when it takes long, and over the page, so nothing makes room for it.
+                .overlay(alignment: .bottom) { if !open { ProgressView().controlSize(.small).offset(y: 36).opacity(late ? 0.8 : 0).animation(.easeOut(duration: 0.4), value: late) } }
+            if open {
+                VStack(spacing: 14) {
+                    VStack(spacing: 14) {
+                        Text(words.title).font(.system(size: 28, weight: .bold))
+                        Text(words.about).font(.system(size: 15)).foregroundStyle(Color.dim).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .id(step).transition(.turns)
+                    if step == .qr { Dots(rows: model.dots).transition(.turns) } else { typing.transition(.turns) }
+                    Button(step == .qr ? "Use a Phone Number" : step == .phone ? "Use a QR Code" : "Use Another Number") { if step == .phone { model.useQR() } else { model.show(.phone) } }
+                        .controlSize(.large).disabled(model.busy && step != .qr)
                 }
-                .controlSize(.large)
-                ProgressView().controlSize(.small).opacity(model.busy ? 1 : 0)
+                .padding(.top, 14)
+                .transition(still ? .turns : .opacity.animation(.easeOut(duration: 0.3).delay(0.09)).combined(with: .offset(y: 26)))
             }
         }
-        .disabled(model.busy).frame(width: 380).frame(maxWidth: .infinity, maxHeight: .infinity).background(Glow()).onAppear { focused = true }
+        .frame(width: 380).frame(maxWidth: .infinity, maxHeight: .infinity).background(Glow())
+        .onAppear { follow() }
+        .onChange(of: At(stage: model.stage, step: model.step)) { _ in withAnimation(still ? .easeOut(duration: 0.2) : .settles) { follow() } }
+        .task(id: open) {
+            late = false
+            if !open { try? await Task.sleep(nanoseconds: 1_200_000_000); late = !Task.isCancelled }
+        }
+    }
+    private func follow() {
+        guard model.stage == .loading || model.stage == .signIn else { return }
+        open = model.stage == .signIn
+        guard open else { return }
+        if step != model.step { value = "" }
+        step = model.step
+        // The field is there first.
+        Task { @MainActor in focused = true }
+    }
+    private var typing: some View {
+        VStack(spacing: 14) {
+            Group { if step == .password { SecureField(words.field, text: $value) } else { TextField(words.field, text: $value) } }
+                .textFieldStyle(.roundedBorder).controlSize(.large).focused($focused).onSubmit(send).disabled(model.busy)
+            SendButton(words: step == .phone ? "Next" : "Sign In", busy: model.busy, able: !value.trimmingCharacters(in: .whitespaces).isEmpty, go: send)
+        }
     }
     private func send() { if !model.busy { Task { await model.submit(value) } } }
 }

@@ -134,7 +134,7 @@ pub fn begin() {
     let css = gtk::CssProvider::new();
     // Each letter a little after the one before.
     let after: String = (0..16).map(|n| format!(".roll .n{n} {{ transition-delay: {}ms; }}\n", n * 16)).collect();
-    css.load_from_string(&format!("{CSS}{after}"));
+    css.load_from_string(&format!("{CSS}{}{after}", crate::welcome::CSS));
     gtk::style_context_add_provider_for_display(&display, &css, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
     // The icon theme only reads files.
     let at = crate::engine::cache().join("icons");

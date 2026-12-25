@@ -216,12 +216,20 @@ public partial class MainWindow : Window
     public bool At(string name) => stage == name;
     public void Stage(string name)
     {
+        var before = stage;
         stage = name;
-        static Visibility On(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
-        (Loading.Visibility, Welcome.Visibility, SignInPage.Visibility, WhoPage.Visibility) = (On(name == "loading"), On(name is "sign-in" or "who"), On(name == "sign-in"), On(name == "who"));
+        if (name == "loading") Rest.Open(false);
+        Opening.Waiting(Slow, name == "loading");
+        static bool First(string s) => s is "loading" or "sign-in" or "who";
+        if (First(name))
+        {
+            FrameworkElement on = name == "who" ? WhoPage : SignInPage, other = name == "who" ? SignInPage : WhoPage;
+            if (First(before)) { if (!on.IsVisible) Opening.Swap(other, on); }
+            else { Opening.Now(other, false); Opening.Now(on, true); Opening.Now(film, false); Opening.Swap(Main, Welcome); }
+        }
+        else if (name == "app" && First(before)) Opening.Swap(Welcome, Main);
         // Under a film the pages stay as they are.
-        Main.Visibility = On(name == "app");
-        film.Visibility = On(name == "film");
+        else { Opening.Now(Welcome, false); Opening.Now(Main, name == "app"); Opening.Now(film, name == "film"); }
     }
 
     // ---- start and problems ---------------------------------------------------------------------
@@ -243,7 +251,7 @@ public partial class MainWindow : Window
     private Task<bool> Begin(string? saved) => Guarded(async () =>
     {
         var a = await Engine.Ask("start", new { app = "tv", device = $"Nimbus TV on {Environment.MachineName}", saved, cache = Keep.Cache, demo });
-        if (a.Is("signedIn")) Enter(); else ShowStep(Step.Phone);
+        if (a.Is("signedIn")) await Enter(); else ShowStep(Step.Phone);
     });
     /// <summary>Shows what went wrong instead of throwing.</summary>
     public async Task<bool> Guarded(Func<Task> work)
@@ -343,10 +351,13 @@ public partial class MainWindow : Window
         Tell(new Problem("Windows couldn't keep your sign-in, so you'll need to sign in again next time.", "KEEP"));
     }
 
-    private void Enter()
+    private async Task Enter()
     {
-        Stage("app");
+        // Who's watching comes before the app, not after a glance at it.
+        JsonNode? people = null;
+        try { people = await Engine.Ask("tvProfiles"); } catch (Problem) { }
         Section(new() { ["call"] = "tvHome" });
+        if (people.Is("ask")) Who(people); else { Stage("app"); Here?.Start(); }
         Refresh();
         Listen();
         often.Start();
@@ -450,30 +461,40 @@ public partial class MainWindow : Window
     private void ShowStep(Step s, string? hint = null)
     {
         step = s;
-        (SignInTitle.Text, SignInText.Text, FieldLabel.Text) = s switch
+        var (title, about, field) = s switch
         {
             Step.Qr => ("Sign in with your phone", "In Telegram on your phone, open Settings, Devices, Link Desktop Device, and point it at this code.", ""),
             Step.Code => ("Enter the code", "Telegram sent a code to your Telegram app.", "Code"),
             Step.Password => ("Enter your password", "Your account has two-step verification." + (string.IsNullOrEmpty(hint) ? "" : $" Hint: {hint}"), "Telegram password"),
             _ => ("Sign in to Nimbus TV", "Your movies and shows, from your own Telegram. Use the phone number of your account.", "Phone number, like +1 555 0100"),
         };
-        (Plain.Text, Secret.Password, CodeDots.Source) = ("", "", null);
+        Opening.Turn(Words, Rest.IsOpen, () => (SignInTitle.Text, SignInText.Text) = (title, about));
+        (Plain.Text, Secret.Password) = ("", "");
         scan++;
         static Visibility On(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
-        Code.Visibility = On(s == Step.Qr);
-        FieldLabel.Visibility = Next.Visibility = On(s != Step.Qr);
-        Plain.Visibility = On(s is Step.Phone or Step.Code);
-        Secret.Visibility = On(s == Step.Password);
+        // What closes stays as it was.
+        if (s == Step.Qr) CodeDots.Source = null;
+        else
+        {
+            FieldLabel.Text = field;
+            Plain.Visibility = On(s != Step.Password);
+            Secret.Visibility = On(s == Step.Password);
+            if (!busy) Next.Content = Sends;
+        }
+        Code.Open(s == Step.Qr);
+        Typing.Open(s != Step.Qr);
         Other.Content = s switch { Step.Phone => "Use a QR code", Step.Qr => "Use a phone number", _ => "Use another number" };
-        Next.Content = s == Step.Phone ? "Next" : "Sign in";
         Stage("sign-in");
+        Rest.Open(true, 460);
         if (s == Step.Password) Secret.Focus(); else if (s == Step.Qr) Other.Focus(); else Plain.Focus();
     }
+    private string Sends => step == Step.Phone ? "Next" : "Sign in";
     private async Task Submit(string value)
     {
         if (busy || string.IsNullOrWhiteSpace(value)) return;
         busy = true;
-        SignInPage.IsEnabled = false;
+        Typed.IsEnabled = Other.IsEnabled = false;
+        Opening.Busy(Next, true);
         await Guarded(async () => NextStep(step switch
         {
             Step.Phone => await Engine.Ask("sendCode", new { phone = value }),
@@ -481,7 +502,8 @@ public partial class MainWindow : Window
             _ => await Engine.Ask("password", new { password = value }),
         }));
         busy = false;
-        SignInPage.IsEnabled = true;
+        Typed.IsEnabled = Other.IsEnabled = true;
+        Opening.Busy(Next, false, Sends);
         if (At("sign-in")) (step == Step.Password ? (Control)Secret : Plain).Focus();
     }
     private void NextStep(JsonNode? a)
@@ -490,7 +512,7 @@ public partial class MainWindow : Window
         {
             case "code": ShowStep(Step.Code); break;
             case "password": ShowStep(Step.Password, a.Str("hint")); break;
-            default: Save(a.Str("saved")); Enter(); break;
+            default: Save(a.Str("saved")); _ = Enter(); break;
         }
     }
     /// <summary>Shows a code, and asks every few seconds whether it was scanned. Each code works for half a minute.</summary>

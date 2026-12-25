@@ -29,7 +29,7 @@ pub struct Ui {
     links: Vec<(gtk::Button, Value)>,
     /// The links in the bar, and the name before them.
     wide: Vec<gtk::Widget>,
-    split: adw::OverlaySplitView,
+    pub split: adw::OverlaySplitView,
     /// Where things came from, in the sidebar.
     from: gtk::Box,
     sources: RefCell<Value>,
@@ -132,11 +132,10 @@ impl Ui {
         let toasts = adw::ToastOverlay::new();
         let aside = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&side).build();
         let split = adw::OverlaySplitView::builder().content(&all).sidebar(&aside).show_sidebar(false).min_sidebar_width(230.0).max_sidebar_width(230.0).enable_show_gesture(false).enable_hide_gesture(false).build();
-        let stages = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
+        let stages = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(260).build();
         let sign = Sign::new();
         let who = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["welcome"]).build();
         let film = crate::film::Film::new();
-        stages.add_named(&gtk::Spinner::builder().spinning(true).width_request(36).height_request(36).halign(gtk::Align::Center).valign(gtk::Align::Center).build(), Some("loading"));
         stages.add_named(&sign.all, Some("sign-in"));
         stages.add_named(&who, Some("who"));
         stages.add_named(&split, Some("app"));
@@ -145,7 +144,7 @@ impl Ui {
         stages.add_named(&film.all, Some("film"));
         let window = adw::ApplicationWindow::builder().application(app).title(crate::engine::NAME).default_width(1280).default_height(760).width_request(360).height_request(320).content(&toasts).build();
         // Narrow, the links are at the bottom, like on a phone.
-        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 860sp").expect("a condition"));
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 940sp").expect("a condition"));
         narrow.add_setter(&all, "reveal-bottom-bars", Some(&true.to_value()));
         window.add_breakpoint(narrow.clone());
 
@@ -288,7 +287,7 @@ impl Ui {
     // ---- starting ------------------------------------------------------------------------------
 
     pub fn start(self: &Rc<Self>) {
-        self.stages.set_visible_child_name("loading");
+        self.sign.welcome.wait();
         self.listen_to_phones();
         let ui = self.clone();
         glib::spawn_future_local(async move {
@@ -339,10 +338,18 @@ impl Ui {
         });
     }
     pub fn enter(self: &Rc<Self>) {
-        self.stages.set_visible_child_name("app");
-        self.section(json!({ "call": "tvHome" }));
-        self.refresh();
-        self.listen();
+        let ui = self.clone();
+        glib::spawn_future_local(async move {
+            // Who's watching comes before the app, not after a glance at it.
+            let people = simple("tvProfiles").await.unwrap_or_default();
+            ui.section(json!({ "call": "tvHome" }));
+            if people["ask"] == true { ui.who_of(&people) } else {
+                crate::welcome::enter(&ui.split, &ui.sign.welcome.all);
+                ui.stages.set_visible_child_name("app");
+            }
+            ui.refresh();
+            ui.listen();
+        });
     }
     /// Reads what's new in Telegram.
     pub fn refresh(self: &Rc<Self>) {
@@ -482,7 +489,8 @@ impl Ui {
     fn ask_sign_out(self: &Rc<Self>) {
         self.sure("Sign out of this computer?", "Your videos stay in Telegram.", "Sign out", |ui| {
             let ui = ui.clone();
-            ui.stages.set_visible_child_name("loading");
+            ui.sign.welcome.wait();
+            ui.stages.set_visible_child_name("sign-in");
             glib::spawn_future_local(async move {
                 let _ = simple("signOut").await;
                 ui.signed_out();
