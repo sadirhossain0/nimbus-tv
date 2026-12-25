@@ -174,8 +174,8 @@ public sealed class Page : DockPanel
             i++;
         }
         while (parts.Count > all.Count) parts.RemoveAt(parts.Count - 1);
-        // Back to what the keyboard was at, if that was made anew.
-        if (had is var (was, name)) Dispatcher.InvokeAsync(() => { if (!was.IsVisible || !IsAncestorOf(was)) Find(this, name)?.Focus(); }, DispatcherPriority.Background);
+        // Back to what the keyboard was at, if that was made anew. Once it's laid out, but before the next key: that would be undone.
+        if (had is var (was, name)) Dispatcher.InvokeAsync(() => { if (!was.IsVisible || !IsAncestorOf(was)) Find(this, name)?.Focus(); }, DispatcherPriority.Loaded);
     }
     public static FrameworkElement? Find(DependencyObject at, string name)
     {
