@@ -1,6 +1,7 @@
 # Next update plan (Nimbus TV, plus Nimbus where noted)
 
-Everything picked for the next update. Nothing here is built yet.
+The plan from December 2026, kept for reference. The new look (part A) came out in 1.8.0; what each
+version brought is in the [release notes](../../RELEASE_NOTES.md).
 
 ## A. New look (chosen designs)
 
