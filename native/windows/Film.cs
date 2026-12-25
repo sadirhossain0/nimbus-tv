@@ -263,10 +263,11 @@ public sealed class FilmPage : Grid
             if (broken) Sorry("Windows can't play this video. It may be a kind it has no player parts for, or be damaged.");
             return;
         }
-        var at = was.Ready && was.At > 1 ? was.At : from;
+        var at = was.At > 1 ? was.At : from;
         was.Close();
         wait.Visibility = Visibility.Visible;
         Put(made, "", at);
+        if (was.Paused) Deck?.Play(false);
     }
     /// <summary>Tells the engine how far it is. <paramref name="done"/>: it's left, and the other devices may know.</summary>
     private void Place(double at, double of, bool done)
