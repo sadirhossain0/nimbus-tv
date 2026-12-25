@@ -85,6 +85,10 @@ jobs:
           gh release download --repo ${{ github.repository }} -p "*-linux-x86_64.AppImage" -O "$RUNNER_TEMP/old.AppImage"
           ../../nimbus/native/linux/appimage.sh target/release/nimbus-tv-linux nimbus-tv app.nimbus.tv "Nimbus TV" "Your movies and shows in Telegram" "AudioVideo;Video;Player;GTK;" ../../public target/libav "$RUNNER_TEMP/new.AppImage"
           xvfb-run -a dbus-run-session -- node ../../nimbus/native/linux/try-replace.mjs "$RUNNER_TEMP/old.AppImage" "$RUNNER_TEMP/new.AppImage" ${{ github.repository }} nimbus-tv
+          # Its next version starts again by itself, in the native one and in one of its own kind.
+          sudo apt-get install -y -qq squashfs-tools
+          ../../nimbus/native/linux/next-appimage.sh "$RUNNER_TEMP/old.AppImage" "$RUNNER_TEMP/next.AppImage"
+          for NEW in new next; do xvfb-run -a dbus-run-session -- node ../../nimbus/native/linux/try-replace.mjs "$RUNNER_TEMP/next.AppImage" "$RUNNER_TEMP/$NEW.AppImage" ${{ github.repository }} nimbus-tv; done
 
   windows:
     runs-on: windows-latest
