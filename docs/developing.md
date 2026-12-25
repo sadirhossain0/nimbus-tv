@@ -81,6 +81,9 @@ you choose to update (and test).
 
 1. Raise `"version"` in `package.json`, write what's new under a `**Nimbus TV <version>**` heading in
    `RELEASE_NOTES.md` (the release text and the app's *What's new* come from it) and commit.
+   If anything in `nimbus/desktop/` or the Android app or its icons changed since the last release, raise the native
+   level too (`nativeLevel` in `package.json`, `NATIVE_LEVEL` in `main.js` and `MainActivity.java`, all the same).
+   Otherwise installed apps fetch only the new screens and never get that change.
 2. Push (or merge into `main`).
 3. The **Release** workflow builds the Windows, Mac and Linux installers and, if the Android signing
    secrets are set, the APK, and publishes them as release `v<version>`.
