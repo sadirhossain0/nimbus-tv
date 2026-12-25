@@ -192,7 +192,10 @@ fun Picture(from: JSONArray?, name: String, wide: Dp, modifier: Modifier) {
         }
     }
     val field = remember(name) { field(name) }
-    Box(modifier.background(field)) { p?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
+    // One that took a moment comes up over its colour.
+    val late = remember(key, dots) { p == null }
+    val seen by animateFloatAsState(if (p != null) 1f else 0f, if (late) androidx.compose.animation.core.tween(200) else androidx.compose.animation.core.snap(), label = "picture")
+    Box(modifier.background(field)) { p?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize().graphicsLayer { alpha = if (late) seen else 1f }, contentScale = ContentScale.Crop) } }
 }
 
 private val coats = listOf(0xFF7C5CFF to 0xFF3D2BD1, 0xFFFF6B8B to 0xFFC3245A, 0xFF35D0A5 to 0xFF0F8A6C, 0xFFFFC44D to 0xFFE08A00, 0xFF4DB8FF to 0xFF1866C9, 0xFFFF8A4D to 0xFFD0461B, 0xFFB4E05A to 0xFF5E9B1A, 0xFFD77CFF to 0xFF8A2CC4)
@@ -232,8 +235,17 @@ fun Card(m: Model, c: JSONObject, name: String, wide: Dp, tall: Boolean = false,
     var menu by remember { mutableStateOf(false) }
     val has = c.str("id") != "" && !c.yes("collection") && !c.yes("person") && !c.yes("channel")
     val quick = has && !m.tv && LocalSizes.current.narrow && c.str("play") == "" && !c.isNull("id") && m.film.side == null
+    val spot = "${LocalPage.current?.id} card $name"
+    val dots = with(LocalDensity.current) { wide.roundToPx() }
+    fun press() {
+        val poster = tall && c.str("poster") != ""
+        val from = if (poster) JSONArray().put(c.str("poster")) else c.optJSONArray("pictures")
+        if (has && c.str("play") == "" && m.film.side == null) m.lifted = Pictures.known(from.toString(), dots)?.let { Lifted(spot, it, poster) }
+        m.chosen(c)
+        m.lifted = null
+    }
     Box(modifier) {
-        Face(c, wide, tall, Modifier.press(name, RoundedCornerShape(if (tall) 14.dp else 18.dp), more = if (has) ({ menu = true }) else null, tilt = true) { if (quick) m.glance(c) else m.chosen(c) }.semantics(mergeDescendants = true) { contentDescription = listOf(c.str("name"), c.str("sub")).filter { it != "" }.joinToString(", ") })
+        Face(c, wide, tall, Modifier.spot(spot).press(name, RoundedCornerShape(if (tall) 14.dp else 18.dp), more = if (has) ({ menu = true }) else null, tilt = true) { if (quick) m.glance(c) else press() }.semantics(mergeDescendants = true) { contentDescription = listOf(c.str("name"), c.str("sub")).filter { it != "" }.joinToString(", ") })
         DropdownMenu(menu, { menu = false }) {
             fun close(act: () -> Unit) = { menu = false; act() }
             DropdownMenuItem({ Text("Open") }, close { m.open(want("tvTitle", "id" to c.get("id"))) })

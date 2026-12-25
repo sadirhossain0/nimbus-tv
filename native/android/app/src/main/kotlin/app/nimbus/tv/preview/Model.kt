@@ -41,6 +41,10 @@ class Page(call: JSONObject) {
     var wants by mutableStateOf(true)
     internal var turn = 0
     internal var words = ""
+    /** How many of its parts have come in. Null: it's been there for a moment, and nothing moves any more. */
+    internal var came: Int? = 0
+    /** The card its picture came from: it goes back there. */
+    internal var card: Lifted? = null
     private companion object { var made = 0 }
 }
 
@@ -120,10 +124,13 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         if (e.code != "CANCELLED") trouble = Trouble(e.message!!, "${app.applicationInfo.loadLabel(app.packageManager)} (Android ${Build.VERSION.RELEASE}): ${e.code}")
         false
     }
-    private fun enter() {
+    private suspend fun enter() {
         watchNet()
-        stage = Stage.App
+        // Who's watching comes before the app, not after a glance at it.
+        val p = runCatching { Engine.ask("tvProfiles") as JSONObject }.getOrNull()
+        if (p != null) people = p
         section(want("tvHome"))
+        stage = if (p.yes("ask")) Stage.Who else Stage.App
         refresh()
     }
     private var refreshing = false
@@ -263,7 +270,7 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         when (a.str("step")) {
             "code" -> show(Step.Code)
             "password" -> show(Step.Password, a.str("hint").ifEmpty { null })
-            else -> { save(a.str("saved")); enter() }
+            else -> { save(a.str("saved")); later { enter() } }
         }
     }
     fun submit(value: String) {
@@ -348,9 +355,17 @@ class Model(private val app: Application) : AndroidViewModel(app) {
         guarded { Engine.ask("tvAddPick", "cat" to cat, "files" to all) }
         redraw()
     }
+    /** A title's picture on its way between its card and its page. */
+    var flight by mutableStateOf<Flight?>(null)
+    /** The card that's pressed right now. */
+    var lifted: Lifted? = null
     fun open(call: JSONObject) {
         if (film.side != null) { film.beside(call); return }
-        Page(call).let { pages.add(it); fill(it) }
+        val p = Page(call)
+        val (l, from) = (lifted to lifted?.let { Spots.of(it.card) }).also { lifted = null }
+        flight = if (l != null && from != null && p.kind == "tvTitle") { p.card = l; Flight(l, from, l.goal(p), false) } else null
+        pages.add(p)
+        fill(p)
         // Worked out now, rather than one every few seconds.
         if (call.str("call") == "tvSort") later { runCatching { Engine.ask("tvSortNow") } }
     }
@@ -362,6 +377,8 @@ class Model(private val app: Application) : AndroidViewModel(app) {
     }
     fun back() {
         if (pages.size < 2) return
+        val gone = pages.last()
+        flight = gone.card?.let { l -> Spots.of(l.goal(gone))?.let { Flight(l, it, l.card, true) } }
         pages.removeAt(pages.lastIndex)
         here?.let { it.wants = true; fill(it) }
     }

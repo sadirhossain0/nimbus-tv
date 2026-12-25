@@ -26,6 +26,9 @@ struct Filling: Identifiable {
 }
 struct Sure { let title: String, about: String, yes: String, act: @MainActor () -> Void }
 
+/// A card that was chosen: its picture goes on to the page it opens.
+private struct Lifted { weak var spot: FlightSpot?; let image: NSImage, from: CGRect, poster: Bool, since = Date() }
+
 /// One page: what the engine is asked for it, and what it answered.
 @MainActor
 final class Page: ObservableObject, Identifiable {
@@ -34,9 +37,14 @@ final class Page: ObservableObject, Identifiable {
     @Published var trouble: String?
     /// Scrolled away from its top.
     @Published var down = false
+    /// It's been there for a moment: nothing comes in any more.
+    var settled = false
     fileprivate var turn = 0
     init(_ call: [String: Any]) { self.call = Told(call) }
     var kind: String { call.str("call") }
+    /// The card its picture came from: it goes back there.
+    fileprivate var card: Lifted?
+    var mark: String { "\(UInt(bitPattern: ObjectIdentifier(self).hashValue)) " }
     var under: Bool { kind == "tvTitle" || kind == "tvHome" && answer?.sub("hero") != nil }
     var title: String {
         if let n = answer?.str("name"), !n.isEmpty { return n }
@@ -72,6 +80,8 @@ final class Model: ObservableObject {
     /// What the buttons are on: the page, or the panel beside the film.
     private(set) lazy var phones = Phones(self)
     var here: Page? { film.side ?? pages.last }
+    /// The card that was chosen just now.
+    private var lifted: Lifted?
     var me: Told? { people.list("list").first { $0.str("id") == people.str("active") } }
     static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(Me.inPlace ? Me.id : Me.name)
 
@@ -105,7 +115,7 @@ final class Model: ObservableObject {
             let device = "Nimbus TV on \(Host.current().localizedName ?? "a Mac")"
             var ask: [String: Any] = ["app": "tv", "device": device, "cache": self.at.appendingPathComponent("cache").path, "demo": self.demo]
             if let saved { ask["saved"] = saved }
-            if Told(try await Engine.object("start", ask)).yes("signedIn") { self.enter() } else { self.show(.phone) }
+            if Told(try await Engine.object("start", ask)).yes("signedIn") { await self.enter() } else { self.show(.phone) }
         }
     }
     /// Shows what went wrong instead of throwing.
@@ -122,9 +132,12 @@ final class Model: ObservableObject {
         toldKeep = true
         trouble = Trouble(text: "Your Mac couldn't keep your sign-in, so you'll need to sign in again next time.", details: "KEYCHAIN")
     }
-    private func enter() {
-        stage = .app
+    private func enter() async {
+        // Who's watching comes before the app, not after a glance at it.
+        let p = Told(try? await Engine.ask("tvProfiles"))
+        if let p { people = p }
         section(["call": "tvHome"])
+        stage = p?.yes("ask") == true ? .who : .app
         Task { await readSettings() }
         Task { await refresh() }
         listen()
@@ -217,13 +230,15 @@ final class Model: ObservableObject {
 
     func show(_ s: Step, _ about: String = "") {
         scanning?.cancel()
-        (stage, step, hint, dots) = (.signIn, s, about, [])
+        // The code stays while it goes.
+        if s == .qr { dots = [] }
+        (stage, step, hint) = (.signIn, s, about)
     }
     private func next(_ a: Told) {
         switch a.str("step") {
         case "code": show(.code)
         case "password": show(.password, a.str("hint"))
-        default: save(a.str("saved")); enter()
+        default: save(a.str("saved")); Task { await enter() }
         }
     }
     func submit(_ value: String) async {
@@ -282,11 +297,35 @@ final class Model: ObservableObject {
             guard mine == p.turn else { return }
             if p.trouble != nil { p.trouble = nil }
             // The same page: nothing to draw again.
+            if p.answer == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { p.settled = true } }
             if p.answer != a { p.answer = a; if p === here { objectWillChange.send() } }
         } catch {
             guard mine == p.turn, let e = error as? Engine.Problem else { return }
             if e.signedOut { await guarded { throw e } } else { p.trouble = e.text }
         }
+    }
+    func lift(_ key: String, poster: Bool) {
+        lifted = nil
+        guard film.side == nil, !AirView.still, let air = AirView.now, let spot = FlightSpot.of(key, in: air.window), let image = spot.image else { return }
+        air.land()
+        lifted = Lifted(spot: spot, image: image, from: air.convert(spot.bounds, from: spot), poster: poster)
+    }
+    /// The page is there: a poster goes to its place on it, a wide picture turns into the large one.
+    func lands(_ p: Page) {
+        guard let l = lifted, p === here, Date().timeIntervalSince(l.since) < 0.6 else { return }
+        lifted = nil
+        guard let air = AirView.now, let to = FlightSpot.of(p.mark + (l.poster ? "poster" : "back"), in: air.window) else { return }
+        p.card = l
+        if l.poster { to.away(true) }
+        air.go(l.image, from: l.from, to: air.convert(to.bounds, from: to), round: l.poster ? (14, 14) : (18, 0), leaves: false, melts: l.poster ? .no : .into) { to.away(false) }
+    }
+    /// Leaving a title: its picture goes back to its card.
+    private func lower(_ p: Page) {
+        guard let air = AirView.now else { return }
+        air.land()
+        guard let l = p.card, !AirView.still, let spot = l.spot, let from = FlightSpot.of(p.mark + (l.poster ? "poster" : "back"), in: air.window), spot.there else { return }
+        spot.away(true)
+        air.go(l.image, from: air.convert(from.bounds, from: from), to: air.convert(spot.bounds, from: spot), round: l.poster ? (14, 14) : (0, 18), leaves: false, melts: l.poster ? .no : .outOf) { spot.away(false) }
     }
     func open(_ call: [String: Any]) {
         if film.side != nil { film.beside(call); return }
@@ -306,6 +345,7 @@ final class Model: ObservableObject {
     func isAt(_ to: [String: Any]) -> Bool { let (a, b) = (pages.first?.call ?? Told(), Told(to)); return a.str("call") == b.str("call") && a.str("cat") == b.str("cat") && a.str("id") == b.str("id") }
     func back() {
         guard pages.count > 1 else { return }
+        if let p = pages.last { lower(p) }
         pages.removeLast()
         if let p = here { Task { await fill(p) } }
     }

@@ -67,3 +67,23 @@ pub mod keep {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the real Electron kept (nimbus/native/smoke/earlier), read by the app's own code. Run where the apps are built.
+    #[test]
+    #[ignore]
+    fn takes_over() {
+        let at = std::env::temp_dir().join(format!("nimbus-tv-smoke-{}", std::process::id()));
+        now(json!({ "call": "settings", "at": at.join("settings.json") })).ok().expect("settings");
+        let saved = now(json!({ "call": "carryOver", "app": "tv", "earlier": crate::earlier::find("Nimbus TV"), "cache": at.join("cache") })).ok().expect("an answer");
+        assert!(saved.as_str().is_some_and(|s| s.contains("Nimbus Cloud")), "the earlier app's sign-in couldn't be opened");
+        assert_eq!(now(json!({ "call": "settings" })).ok().expect("settings")["theme"], "light");
+        // And its own is kept in the same place.
+        assert!(keep::write("made-up"));
+        assert_eq!(keep::read().as_deref(), Some("made-up"));
+        keep::clear();
+        assert_eq!(keep::read(), None);
+    }
+}

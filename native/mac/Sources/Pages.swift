@@ -14,6 +14,9 @@ struct PageView: View {
     @FocusState private var typing: Bool
 
     var body: some View {
+        content.environment(\.pageMark, page.mark)
+    }
+    private var content: some View {
         GeometryReader { g in
             VStack(spacing: 0) {
                 if page.kind == "tvSearch" || page.kind == "tvFind" { search }
@@ -111,11 +114,11 @@ private struct Contents: View {
     }
 
     private func big(_ words: String) -> some View { Text(words).font(.system(size: 34, weight: .black)).padding(.horizontal, side).padding(.vertical, 8) }
-    private func head(_ words: String) -> some View { Text(words).font(.system(size: 20, weight: .heavy)).padding(.horizontal, side).padding(.top, 20).padding(.bottom, 10) }
-    private func wrap(_ all: [Told]) -> some View { Flow(space: 14, line: 14) { ForEach(Array(all.enumerated()), id: \.offset) { Card(model: model, c: $0.element, wide: 256) } }.padding(.horizontal, side) }
+    private func head(_ words: String) -> some View { Text(words).font(.system(size: 20, weight: .heavy)).padding(.horizontal, side).modifier(Arrives(page: page)).padding(.top, 20).padding(.bottom, 10) }
+    private func wrap(_ all: [Told]) -> some View { Flow(space: 14, line: 14) { ForEach(Array(all.enumerated()), id: \.offset) { Card(model: model, c: $0.element, wide: 256) } }.padding(.horizontal, side).modifier(Arrives(page: page)) }
     @ViewBuilder private func cards(_ name: String, _ all: [Told]) -> some View { if !all.isEmpty { head(name); wrap(all) } }
     @ViewBuilder private func chips(_ name: String, _ all: [String]) -> some View { if !all.isEmpty { head(name); Flow { ForEach(all, id: \.self) { w in Chip(w) { model.again("query", w) } } }.padding(.horizontal, side) } }
-    @ViewBuilder private func row(_ name: String, _ style: String, _ all: [Told], more: Told? = nil) -> some View { if !all.isEmpty { head(name); Row(model: model, style: style, cards: all, more: more) } }
+    @ViewBuilder private func row(_ name: String, _ style: String, _ all: [Told], more: Told? = nil) -> some View { if !all.isEmpty { head(name); Row(model: model, style: style, cards: all, more: more).modifier(Arrives(page: page)) } }
     @ViewBuilder private func people(_ name: String, _ all: [Told]) -> some View {
         if !all.isEmpty {
             head(name)
@@ -135,6 +138,7 @@ private struct Contents: View {
                 }
                 .padding(.horizontal, side - 10).padding(.vertical, 6)
             }
+            .modifier(Arrives(page: page))
         }
     }
 
@@ -155,7 +159,7 @@ private struct Contents: View {
         }
     }
     @ViewBuilder private var title: some View {
-        Title(model: model, t: a, size: size)
+        Title(model: model, t: a, size: size).onAppear { DispatchQueue.main.async { model.lands(page) } }
         let seasons = a.numbers("seasons")
         if seasons.count > 1 {
             ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { ForEach(seasons, id: \.self) { n in Chip(n == 0 ? "Specials" : "Season \(n)", on: a.num("season") == Double(n)) { model.again("season", n) } } }.padding(.horizontal, side).padding(.vertical, 4) }.padding(.top, 14)
@@ -248,7 +252,7 @@ private struct Title: View {
     var body: some View {
         let name = t.str("name"), id = t.str("id")
         HStack(alignment: .bottom, spacing: 32) {
-            if !t.str("poster").isEmpty, size.width > 900 { Picture(from: [t.str("poster")], name: name, wide: 220).frame(width: 220, height: 330).clipShape(RoundedRectangle(cornerRadius: 14)) }
+            if !t.str("poster").isEmpty, size.width > 900 { Picture(from: [t.str("poster")], name: name, wide: 220, spot: "poster").frame(width: 220, height: 330).clipShape(RoundedRectangle(cornerRadius: 14)) }
             VStack(alignment: .leading, spacing: 7) {
                 Text(name).font(.system(size: name.count > 24 ? 34 : 52, weight: .black)).lineLimit(3)
                 Flow {
@@ -266,7 +270,7 @@ private struct Title: View {
         }
         .padding(.horizontal, side).padding(.top, 90).padding(.bottom, 14)
         .frame(width: size.width, alignment: .bottomLeading).frame(minHeight: 440, alignment: .bottomLeading)
-        .background { Picture(from: t.words("pictures"), name: name, wide: size.width).overlay(Color.night.opacity(0.4)).overlay(fromSide).overlay(shade) }
+        .background { Picture(from: t.words("pictures"), name: name, wide: size.width, spot: "back").overlay(Color.night.opacity(0.4)).overlay(fromSide).overlay(shade) }
     }
     @ViewBuilder private func buttons(_ id: String) -> some View {
         if let p = t.sub("play") { Worded("play.fill", p.str("label").isEmpty ? "Play" : p.str("label"), main: true) { model.film.open(id, p.str("key"), start: p.yes("start")) } }

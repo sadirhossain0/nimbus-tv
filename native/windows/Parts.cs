@@ -174,7 +174,9 @@ public sealed partial class Parts(MainWindow ui)
 
     private Button Card(JsonNode c, double wide, bool tall, int n)
     {
-        var b = Look.Card(Face(c, wide, tall), string.Join(", ", new[] { c.Str("name"), c.Str("sub") }.Where(x => x != "")), () => ui.Chosen(c));
+        var face = Face(c, wide, tall);
+        var opens = c.Str("id") != "" && c.Str("play") == "" && !c.Is("channel") && !c.Is("collection") && !c.Is("person");
+        var b = Look.Card(face, string.Join(", ", new[] { c.Str("name"), c.Str("sub") }.Where(x => x != "")), () => { if (opens) ui.Lift(face, tall && c.Str("poster") != ""); ui.Chosen(c); });
         if (c.Str("id") != "" && !c.Is("channel") && !c.Is("collection") && !c.Is("person"))
         {
             // Filled when it's asked for: there are many cards.
@@ -315,7 +317,7 @@ public sealed partial class Parts(MainWindow ui)
         var g = new Grid { MinHeight = 440 };
         var picture = new Border();
         Pictures.Put(picture, t!["pictures"], t.Str("name"), ui.Room);
-        g.Children.Add(picture);
+        g.Children.Add(picture.Named("title back"));
         g.Children.Add(new Border { Background = Solid("#660B0A10") });
         Shade(g);
         var id = t["id"];
@@ -354,7 +356,7 @@ public sealed partial class Parts(MainWindow ui)
         {
             var f = new Border { Width = 220, Height = 330, CornerRadius = new(14), Margin = new(0, 0, 32, 0), VerticalAlignment = VerticalAlignment.Bottom };
             Pictures.Put(f, new JsonArray(t.Str("poster")), name, 220);
-            all.Children.Add(f);
+            all.Children.Add(f.Named("title poster"));
         }
         all.Children.Add(words);
         g.Children.Add(all);

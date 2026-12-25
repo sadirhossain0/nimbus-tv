@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -58,6 +59,7 @@ fun PageView(m: Model, p: Page, scrolled: (Boolean) -> Unit) {
         }
     }
     val plain = LocalBringIntoViewSpec.current
+    LaunchedEffect(a != null) { if (a != null) { delay(600); p.came = null } }
     CompositionLocalProvider(LocalPage provides p, LocalBringIntoViewSpec provides clear) {
         Column {
             if (p.kind == "tvSearch" || p.kind == "tvFind") SearchField(m, p, top)
@@ -110,11 +112,11 @@ private fun Failed(m: Model, why: String) = Column(Modifier.fillMaxWidth().paddi
 /** What a page is made of, from top to bottom. Only what's on the screen is made. */
 @OptIn(ExperimentalFoundationApi::class)
 private fun LazyListScope.parts(m: Model, p: Page, a: JSONObject, plain: BringIntoViewSpec) {
-    fun title(words: String) = item("title $words") { Words(words, 20.sp, FontWeight.ExtraBold, modifier = Modifier.padding(LocalSizes.current.side, 18.dp, LocalSizes.current.side, 8.dp)) }
+    fun title(words: String) = item("title $words") { Words(words, 20.sp, FontWeight.ExtraBold, modifier = Modifier.arrives().padding(LocalSizes.current.side, 18.dp, LocalSizes.current.side, 8.dp)) }
     fun big(words: String) = item("big") { Words(words, 32.sp, FontWeight.Black, lines = 2, modifier = Modifier.padding(LocalSizes.current.side, 6.dp)) }
-    fun row(id: String, title: String, style: String, cards: List<JSONObject>, more: JSONObject? = null) { if (cards.isNotEmpty()) item("row $id") { Row(m, id, title, style, cards, more, plain) } }
-    fun cards(name: String, id: String, all: List<JSONObject>) { if (all.isNotEmpty()) { title(name); item("cards $id") { Cards(m, id, all) } } }
-    fun people(name: String, all: List<JSONObject>) { if (all.isNotEmpty()) { title(name); item("people") { People(m, all, plain) } } }
+    fun row(id: String, title: String, style: String, cards: List<JSONObject>, more: JSONObject? = null) { if (cards.isNotEmpty()) item("row $id") { Box(Modifier.arrives()) { Row(m, id, title, style, cards, more, plain) } } }
+    fun cards(name: String, id: String, all: List<JSONObject>) { if (all.isNotEmpty()) { title(name); item("cards $id") { Box(Modifier.arrives()) { Cards(m, id, all) } } } }
+    fun people(name: String, all: List<JSONObject>) { if (all.isNotEmpty()) { title(name); item("people") { Box(Modifier.arrives()) { People(m, all, plain) } } } }
     fun chips(name: String, id: String, all: List<String>) { if (all.isNotEmpty()) { title(name); item("chips $id") { Flow { all.forEachIndexed { n, w -> Chip("$id $n", w) { m.again("query" to w) } } } } } }
     when (p.kind) {
         "tvHome" -> when (a.str("state")) {
@@ -269,10 +271,10 @@ private fun Top(m: Model, t: JSONObject) {
     val id = t.str("id")
     val name = t.str("name")
     Box(Modifier.fillMaxWidth().heightIn(min = if (s.narrow) 460.dp else 400.dp)) {
-        Picture(t.optJSONArray("pictures"), name, c.screenWidthDp.dp, Modifier.matchParentSize())
+        Picture(t.optJSONArray("pictures"), name, c.screenWidthDp.dp, Modifier.matchParentSize().spot("${LocalPage.current?.id} back"))
         Box(Modifier.matchParentSize().background(Night.copy(alpha = .35f))); Box(Modifier.matchParentSize().background(Side)); Box(Modifier.matchParentSize().background(Shade))
         Row(Modifier.align(Alignment.BottomStart).padding(s.side, if (s.narrow) 170.dp else 84.dp, s.side, 10.dp), Arrangement.spacedBy(28.dp), Alignment.Bottom) {
-            if (t.str("poster") != "" && !s.narrow) Picture(remember(t) { JSONArray().put(t.str("poster")) }, name, 180.dp, Modifier.width(180.dp).aspectRatio(2 / 3f).clip(RoundedCornerShape(14.dp)))
+            if (t.str("poster") != "" && !s.narrow) Picture(remember(t) { JSONArray().put(t.str("poster")) }, name, 180.dp, Modifier.spot("${LocalPage.current?.id} poster").width(180.dp).aspectRatio(2 / 3f).clip(RoundedCornerShape(14.dp)))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Words(name, if (s.narrow || name.length > 24) 32.sp else 44.sp, FontWeight.Black, lines = 3)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

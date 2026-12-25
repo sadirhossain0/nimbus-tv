@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
@@ -73,6 +74,15 @@ fun Modifier.ring(on: Boolean, shape: Shape, corners: Boolean): Modifier {
             }
         }
     }
+}
+/** What's below the top of a page comes in one after the other, once. */
+fun Modifier.arrives() = composed {
+    val page = LocalPage.current
+    val n = remember { page?.came?.also { page.came = it + 1 } }
+    if (n == null || n > 6) return@composed Modifier
+    val far = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { far.animateTo(1f, tween(340, n * 45, CubicBezierEasing(.2f, .8f, .2f, 1f))) }
+    graphicsLayer { alpha = far.value; translationY = (1 - far.value) * 18.dp.toPx() }
 }
 /** Letters that roll over, one after the other. */
 @Composable

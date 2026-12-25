@@ -119,20 +119,33 @@ private func field(_ name: String) -> LinearGradient {
     }
     return LinearGradient(colors: [at(hue + 40, 0.7, 0.32), at(hue, 0.55, 0.2), at(hue + 300, 0.45, 0.09)], startPoint: .topLeading, endPoint: .bottomTrailing)
 }
+private struct PageMark: EnvironmentKey { static let defaultValue = "" }
+extension EnvironmentValues {
+    /// The page this is on: the same card can be on two of them.
+    var pageMark: String { get { self[PageMark.self] } set { self[PageMark.self] = newValue } }
+}
 struct Picture: View {
     let from: [String], name: String, wide: CGFloat
+    /// Its name for a picture that travels between two pages.
+    var spot = ""
+    @State private var away = false
+    @Environment(\.pageMark) private var page
     @State private var image: NSImage?
     @State private var of = ""
     var body: some View {
         let key = Pictures.name(from, Int(wide))
-        Rectangle().fill(field(name)).overlay { if let i = of == key ? image : Pictures.known(key) { Image(nsImage: i).resizable().aspectRatio(contentMode: .fill) } }.clipped()
+        Rectangle().fill(field(name)).overlay { if let i = of == key ? image : Pictures.known(key) { Image(nsImage: i).resizable().aspectRatio(contentMode: .fill).transition(.opacity) } }.clipped()
+            .opacity(away ? 0 : 1)
+            .background { if !spot.isEmpty { SpotMark(key: page + spot, image: of == key ? image : Pictures.known(key)) { away = $0 } } }
             .task(id: key) {
                 guard !from.isEmpty else { return }
+                let known = Pictures.known(key) != nil
                 // The internet may have been away for a moment: it's asked for again after 5, 20 and 80 seconds, while it's there.
                 for wait in [5.0, 20, 80, 0] {
                     let i = await Pictures.get(from, Int(wide))
                     if Task.isCancelled { return }
-                    if let i { (image, of) = (i, key); return }
+                    // One that took a moment comes up over its colour.
+                    if let i { withAnimation(known ? nil : .easeOut(duration: 0.2)) { (image, of) = (i, key) }; return }
                     if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
                     if Task.isCancelled { return }
                 }
@@ -160,10 +173,10 @@ struct Far: View {
 /// What's on a card: its picture, name and how far it is.
 struct Face: View {
     let c: Told, wide: CGFloat
-    var tall = false
+    var tall = false, spot = ""
     private var poster: Bool { tall && !c.str("poster").isEmpty }
     var body: some View {
-        Picture(from: poster ? [c.str("poster")] : c.words("pictures"), name: c.str("name"), wide: wide).frame(width: wide, height: tall ? wide * 1.5 : wide * 9 / 16)
+        Picture(from: poster ? [c.str("poster")] : c.words("pictures"), name: c.str("name"), wide: wide, spot: spot).frame(width: wide, height: tall ? wide * 1.5 : wide * 9 / 16)
             // A poster has its name on it already.
             .overlay(alignment: .bottomLeading) { if !poster { words } }
             .overlay(alignment: .topLeading) { if !c.str("badge").isEmpty { badge } }
@@ -184,9 +197,16 @@ struct Face: View {
 struct Card: View {
     let model: Model, c: Told, wide: CGFloat
     var tall = false
+    @Environment(\.pageMark) private var page
+    /// Only one that opens a title.
+    private var spot: String { c.str("id").isEmpty || !c.str("play").isEmpty || c.yes("channel") || c.yes("person") || c.yes("collection") ? "" : "card \(tall) \(c.str("id"))" }
+    private func chosen() {
+        if !spot.isEmpty { model.lift(page + spot, poster: tall && !c.str("poster").isEmpty) }
+        model.chosen(c)
+    }
     var body: some View {
-        Button { model.chosen(c) } label: { Face(c: c, wide: wide, tall: tall) }.buttonStyle(Lift()).steered(18) { model.chosen(c) }
-            .accessibilityElement(children: .ignore).accessibilityLabel([c.str("name"), c.str("sub")].filter { !$0.isEmpty }.joined(separator: ", ")).accessibilityAddTraits(.isButton).accessibilityAction { model.chosen(c) }
+        Button(action: chosen) { Face(c: c, wide: wide, tall: tall, spot: spot) }.buttonStyle(Lift()).steered(18, chosen)
+            .accessibilityElement(children: .ignore).accessibilityLabel([c.str("name"), c.str("sub")].filter { !$0.isEmpty }.joined(separator: ", ")).accessibilityAddTraits(.isButton).accessibilityAction { chosen() }
             .contextMenu {
                 if !c.str("id").isEmpty, !c.yes("collection"), !c.yes("person"), !c.yes("channel") {
                     Button("Open") { model.open(["call": "tvTitle", "id": c.str("id")]) }

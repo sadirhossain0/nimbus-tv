@@ -1,5 +1,7 @@
 package app.nimbus.tv.preview
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
 import android.os.Build
 import android.app.PictureInPictureParams
 import android.content.pm.PackageManager
@@ -42,6 +44,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -66,11 +71,8 @@ class MainActivity : ComponentActivity() {
         if (state == null) opened(intent)
         setContent {
             Look {
-                when (model.stage) {
-                    Stage.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-                    Stage.SignIn -> SignIn(model)
-                    Stage.Who -> Who(model)
-                    Stage.App -> if (model.film.on) FilmView(model.film, tiny) else CompositionLocalProvider(LocalOpened provides (model.form != null)) { Shell(model) }
+                AnimatedContent(when (model.stage) { Stage.Loading -> Stage.SignIn; else -> model.stage }, transitionSpec = { Arrives }, label = "stage") { if (it == Stage.SignIn) SignIn(model) else if (it == Stage.Who) Who(model)
+                    else if (model.film.on) FilmView(model.film, tiny) else CompositionLocalProvider(LocalOpened provides (model.form != null)) { Shell(model) }
                 }
                 Asked(model)
                 Listens(model)
@@ -121,39 +123,59 @@ private fun SignIn(m: Model) {
     var phone by rememberSaveable { mutableStateOf("") }
     // Not saved: the system would write a password to disk.
     var secret by remember(m.step) { mutableStateOf("") }
-    val (title, text, label) = when (m.step) {
+    // While this page goes, it stays as it was.
+    var step by remember { mutableStateOf(m.step) }
+    var open by remember { mutableStateOf(false) }
+    if (m.stage == Stage.SignIn) { open = true; step = m.step } else if (m.stage == Stage.Loading) open = false
+    fun words(s: Step) = when (s) {
         Step.Qr -> Triple("Sign in with your phone", "In Telegram on your phone, open Settings, Devices, Link Desktop Device, and point it at this code.", "")
         Step.Code -> Triple("Enter the code", "Telegram sent a code to your Telegram app.", "Code")
         Step.Password -> Triple("Enter your password", "Your account has two-step verification." + (m.hint?.let { " Hint: $it" } ?: ""), "Telegram password")
         Step.Phone -> Triple("Sign in to Nimbus TV", "Your movies and shows, from your own Telegram. Use the phone number of your account.", "Phone number, like +1 555 0100")
     }
-    val value = if (m.step == Step.Phone) phone else secret
+    val value = if (step == Step.Phone) phone else secret
     val focus = remember { FocusRequester() }
-    BackHandler(m.step != Step.Phone && !(m.tv && m.step == Step.Qr)) { if (m.tv) m.useQr() else m.otherNumber() }
-    Column(Modifier.fillMaxSize().background(Glow).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 420.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
-            if (m.step != Step.Qr) Image(painterResource(R.mipmap.ic_launcher_fg), null, Modifier.size(96.dp))
-            Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(text, color = Dim, textAlign = TextAlign.Center)
-            if (m.step == Step.Qr) {
-                // The screen stays on: whoever scans it doesn't touch this one.
-                val view = LocalView.current
-                DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
-                Dots(m.dots)
-                TextButton(m::otherNumber) { Text("Use a phone number") }
-                return@Column
+    BackHandler(open && step != Step.Phone && !(m.tv && step == Step.Qr)) { if (m.tv) m.useQr() else m.otherNumber() }
+    // A TV has less room above the code.
+    val logo by animateDpAsState(if (open && m.tv && step == Step.Qr) 56.dp else 96.dp, tween(420), label = "logo")
+    Box(Modifier.fillMaxSize().background(Glow).safeDrawingPadding(), Alignment.Center) {
+        if (!open) Waiting(Modifier.padding(top = 190.dp))
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            Image(painterResource(R.mipmap.ic_launcher_fg), null, Modifier.size(logo))
+            Folds(open, long = true) {
+                Column(Modifier.widthIn(max = 420.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Turns(step) { s ->
+                        val (title, text) = words(s)
+                        Column(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                            Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                            Text(text, color = Dim, textAlign = TextAlign.Center)
+                        }
+                    }
+                    Folds(step == Step.Qr) {
+                        // The screen stays on: whoever scans it doesn't touch this one.
+                        val view = LocalView.current
+                        DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
+                        Spacer(Modifier.height(14.dp))
+                        Dots(m.dots)
+                    }
+                    Folds(step != Step.Qr) {
+                        val label = words(step).third
+                        OutlinedTextField(
+                            // It keeps the keyboard while it waits: the key that sent the code would press the button the focus went to otherwise.
+                            value, { if (step == Step.Phone) phone = it else secret = it }, Modifier.fillMaxWidth().padding(top = 14.dp).typed(label, value, step == Step.Password, step != Step.Password) { if (step == Step.Phone) phone = it else secret = it }.focusRequester(focus), readOnly = m.busy, singleLine = true, label = { Text(label) },
+                            visualTransformation = if (step == Step.Password) PasswordVisualTransformation() else VisualTransformation.None,
+                            keyboardOptions = KeyboardOptions(keyboardType = when (step) { Step.Phone -> KeyboardType.Phone; Step.Code -> KeyboardType.Number; else -> KeyboardType.Password }, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { m.submit(value) }),
+                        )
+                        LaunchedEffect(step) { if (step != Step.Qr) focus.requestFocus() }
+                        Spacer(Modifier.height(14.dp))
+                        SendButton(if (step == Step.Phone || step == Step.Qr) "Next" else "Sign in", m.busy, value.isNotBlank()) { m.submit(value) }
+                    }
+                    TextButton(if (step == Step.Phone) m::useQr else m::otherNumber, Modifier.padding(top = 10.dp), enabled = !m.busy || step == Step.Qr) {
+                        Text(when (step) { Step.Phone -> "Use a QR code"; Step.Qr -> "Use a phone number"; else -> "Use another number" })
+                    }
+                }
             }
-            OutlinedTextField(
-                // It keeps the keyboard while it waits: the key that sent the code would press the button the focus went to otherwise.
-                value, { if (m.step == Step.Phone) phone = it else secret = it }, Modifier.fillMaxWidth().typed(label, value, m.step == Step.Password, m.step != Step.Password) { if (m.step == Step.Phone) phone = it else secret = it }.focusRequester(focus), readOnly = m.busy, singleLine = true, label = { Text(label) },
-                visualTransformation = if (m.step == Step.Password) PasswordVisualTransformation() else VisualTransformation.None,
-                keyboardOptions = KeyboardOptions(keyboardType = when (m.step) { Step.Phone -> KeyboardType.Phone; Step.Code -> KeyboardType.Number; else -> KeyboardType.Password }, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { m.submit(value) }),
-            )
-            LaunchedEffect(m.step) { focus.requestFocus() }
-            Button({ m.submit(value) }, Modifier.fillMaxWidth(), enabled = !m.busy && value.isNotBlank()) { Text(if (m.busy) "One moment…" else if (m.step == Step.Phone) "Next" else "Sign in") }
-            if (m.step == Step.Phone) TextButton(m::useQr, enabled = !m.busy) { Text("Use a QR code") }
-            else TextButton(m::otherNumber, enabled = !m.busy) { Text("Use another number") }
         }
     }
 }
@@ -221,7 +243,11 @@ private fun Shell(m: Model) {
     if (side) CompositionLocalProvider(LocalPage provides null) { Aside(m, p, ::on) }
     Column(Modifier.weight(1f)) {
         Box(Modifier.weight(1f)) {
-            kept.SaveableStateProvider(p.id) { key(p.id) { PageView(m, p) { scrolled = it } } }
+            // The next page comes up a little while the picture is on its way there.
+            val comes = remember(p.id) { Animatable(0f) }
+            LaunchedEffect(p.id) { comes.animateTo(1f, tween(180)) }
+            Box(Modifier.graphicsLayer { alpha = comes.value }) { kept.SaveableStateProvider(p.id) { key(p.id) { PageView(m, p) { scrolled = it } } } }
+            Air(m)
             val under = (p.kind == "tvHome" && p.answer.obj("hero") != null || p.kind == "tvTitle") && !scrolled
             Row(Modifier.entersAt(chosen.takeIf { !s.narrow && !side && places.any { on(it.third) } }).fillMaxWidth().background(if (under) Brush.verticalGradient(listOf(Night.copy(alpha = .8f), Color.Transparent)) else Brush.verticalGradient(listOf(Night, Night.copy(alpha = .97f)))).statusBarsPadding().height(if (s.narrow) 56.dp else 60.dp).padding(horizontal = if (s.narrow) 8.dp else s.side - 8.dp), Arrangement.spacedBy(if (s.narrow) 0.dp else 4.dp), Alignment.CenterVertically) {
                 CompositionLocalProvider(LocalPage provides null) {

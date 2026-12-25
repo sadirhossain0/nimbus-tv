@@ -20,6 +20,10 @@ pub struct Ui {
     pub film: crate::film::Film,
     pub outside: crate::outside::Outside,
     pub places: gtk::Stack,
+    /// Carries a title's picture between its card and its page.
+    pub air: crate::flight::Flight,
+    /// The card that was chosen just now.
+    pub lifted: RefCell<Option<crate::cards::Lifted>>,
     /// The watch party, under the pages; and what it says now.
     party: gtk::Box,
     going: gtk::Label,
@@ -29,7 +33,7 @@ pub struct Ui {
     links: Vec<(gtk::Button, Value)>,
     /// The links in the bar, and the name before them.
     wide: Vec<gtk::Widget>,
-    split: adw::OverlaySplitView,
+    pub split: adw::OverlaySplitView,
     /// Where things came from, in the sidebar.
     from: gtk::Box,
     sources: RefCell<Value>,
@@ -122,6 +126,8 @@ impl Ui {
         // What's being added or downloaded, over the corner of the pages.
         let going = gtk::Label::builder().css_classes(["going"]).halign(gtk::Align::End).valign(gtk::Align::End).margin_end(20).margin_bottom(18).visible(false).can_target(false).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(48).build();
         let under = gtk::Overlay::builder().child(&places).build();
+        let air = crate::flight::Flight::new();
+        under.add_overlay(&air);
         under.add_overlay(&going);
         over.append(&under);
         over.append(&party);
@@ -132,11 +138,10 @@ impl Ui {
         let toasts = adw::ToastOverlay::new();
         let aside = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&side).build();
         let split = adw::OverlaySplitView::builder().content(&all).sidebar(&aside).show_sidebar(false).min_sidebar_width(230.0).max_sidebar_width(230.0).enable_show_gesture(false).enable_hide_gesture(false).build();
-        let stages = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).build();
+        let stages = gtk::Stack::builder().transition_type(gtk::StackTransitionType::Crossfade).transition_duration(260).build();
         let sign = Sign::new();
         let who = gtk::Box::builder().orientation(gtk::Orientation::Vertical).css_classes(["welcome"]).build();
         let film = crate::film::Film::new();
-        stages.add_named(&gtk::Spinner::builder().spinning(true).width_request(36).height_request(36).halign(gtk::Align::Center).valign(gtk::Align::Center).build(), Some("loading"));
         stages.add_named(&sign.all, Some("sign-in"));
         stages.add_named(&who, Some("who"));
         stages.add_named(&split, Some("app"));
@@ -145,11 +150,11 @@ impl Ui {
         stages.add_named(&film.all, Some("film"));
         let window = adw::ApplicationWindow::builder().application(app).title(crate::engine::NAME).default_width(1280).default_height(760).width_request(360).height_request(320).content(&toasts).build();
         // Narrow, the links are at the bottom, like on a phone.
-        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 860sp").expect("a condition"));
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 940sp").expect("a condition"));
         narrow.add_setter(&all, "reveal-bottom-bars", Some(&true.to_value()));
         window.add_breakpoint(narrow.clone());
 
-        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, outside: Default::default(), places, party, going, party_was: RefCell::default(), pages: RefCell::default(), bar, links, wide, split, from, sources: RefCell::default(), kid: Cell::new(false), beside: Cell::new(false), narrow: Cell::new(false), me, set: settings.clone(), demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), telling: RefCell::default(), made: Cell::new(0) });
+        let ui = Rc::new(Ui { window, stages, toasts, sign, who, film, outside: Default::default(), places, air, lifted: RefCell::default(), party, going, party_was: RefCell::default(), pages: RefCell::default(), bar, links, wide, split, from, sources: RefCell::default(), kid: Cell::new(false), beside: Cell::new(false), narrow: Cell::new(false), me, set: settings.clone(), demo, refreshing: Cell::new(false), listening: Cell::new(false), told_keyring: Cell::new(false), telling: RefCell::default(), made: Cell::new(0) });
         for (b, to) in &ui.links {
             let (me, to) = (Rc::downgrade(&ui), to.clone());
             b.connect_clicked(move |_| if let Some(ui) = me.upgrade() { ui.section(to.clone()) });
@@ -288,7 +293,7 @@ impl Ui {
     // ---- starting ------------------------------------------------------------------------------
 
     pub fn start(self: &Rc<Self>) {
-        self.stages.set_visible_child_name("loading");
+        self.sign.welcome.wait();
         self.listen_to_phones();
         let ui = self.clone();
         glib::spawn_future_local(async move {
@@ -339,10 +344,18 @@ impl Ui {
         });
     }
     pub fn enter(self: &Rc<Self>) {
-        self.stages.set_visible_child_name("app");
-        self.section(json!({ "call": "tvHome" }));
-        self.refresh();
-        self.listen();
+        let ui = self.clone();
+        glib::spawn_future_local(async move {
+            // Who's watching comes before the app, not after a glance at it.
+            let people = simple("tvProfiles").await.unwrap_or_default();
+            ui.section(json!({ "call": "tvHome" }));
+            if people["ask"] == true { ui.who_of(&people) } else {
+                crate::welcome::enter(&ui.split, &ui.sign.welcome.all);
+                ui.stages.set_visible_child_name("app");
+            }
+            ui.refresh();
+            ui.listen();
+        });
     }
     /// Reads what's new in Telegram.
     pub fn refresh(self: &Rc<Self>) {
@@ -482,7 +495,8 @@ impl Ui {
     fn ask_sign_out(self: &Rc<Self>) {
         self.sure("Sign out of this computer?", "Your videos stay in Telegram.", "Sign out", |ui| {
             let ui = ui.clone();
-            ui.stages.set_visible_child_name("loading");
+            ui.sign.welcome.wait();
+            ui.stages.set_visible_child_name("sign-in");
             glib::spawn_future_local(async move {
                 let _ = simple("signOut").await;
                 ui.signed_out();
@@ -526,6 +540,7 @@ impl Ui {
     }
     pub fn open(self: &Rc<Self>, call: Value) {
         self.made.set(self.made.get() + 1);
+        if let Some(p) = self.pages.borrow().last() { p.leaves(gtk::prelude::RootExt::focus(&self.window)) }
         let page = Page::new(self, call);
         let name = format!("page {}", self.made.get());
         self.places.add_named(&page.root, Some(&name));
@@ -541,10 +556,12 @@ impl Ui {
         if self.pages.borrow().len() < 2 { return }
         let gone = self.pages.borrow_mut().pop();
         let Some(page) = self.pages.borrow().last().cloned() else { return };
+        let back = gone.as_ref().and_then(|p| self.lowered(p));
         self.places.set_visible_child(&page.root);
         self.arrived(&page);
         self.fill(&page);
-        page.focus();
+        page.returns();
+        if let Some(go) = back { go() }
         if let Some(p) = gone { self.forget_later(p) }
     }
     fn arrived(&self, page: &Rc<Page>) {

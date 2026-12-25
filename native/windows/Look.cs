@@ -156,13 +156,20 @@ public static class Pictures
     {
         var sharp = (int)Math.Ceiling(wide * (Application.Current.MainWindow is Window w ? VisualTreeHelper.GetDpi(w).DpiScaleX : 1));
         var plain = on.Background = Field(name);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         if (from is not JsonArray { Count: > 0 } all) return;
         // The internet may have been away for a moment: it's asked for again after 5, 20 and 80 seconds, if it's still there to be seen.
         for (var wait = 5; ; wait *= 4)
         {
             var p = await Get(all, sharp);
             if (!ReferenceEquals(on.Background, plain)) return;
-            if (p != null) { on.Background = new ImageBrush(p) { Stretch = Stretch.UniformToFill }; return; }
+            if (p != null)
+            {
+                on.Background = new ImageBrush(p) { Stretch = Stretch.UniformToFill };
+                // One that took a moment comes up over its colour.
+                if (on.Child == null && clock.ElapsedMilliseconds > 60) Moves.Fades(on, plain);
+                return;
+            }
             if (wait > 80) return;
             await Task.Delay(TimeSpan.FromSeconds(wait));
             if (!on.IsLoaded) return;
