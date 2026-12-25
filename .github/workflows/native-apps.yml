@@ -46,6 +46,15 @@ jobs:
           export NIMBUSTV_PICK="$PWD/pick/Paper.Lanterns.S01E01.The.Long.Way.mkv"
           (cd ../core && ADD_INSIDE=1 ADD_FILM="$NIMBUSTV_PICK" NIMBUS_FFMPEG=/usr/bin/ffmpeg CARGO_TARGET_DIR=../linux/target cargo test --locked --features demo --test live a_film -- --ignored)
           ./walk.sh target/debug/nimbus-tv-linux ../../shots
+      # Last on the demo build: it makes a keyring of its own, in a folder of its own.
+      - name: Take over what the current app keeps on Linux
+        working-directory: native/linux
+        run: |
+          sudo apt-get install -y -qq gnome-keyring libsecret-1-0 libkf5wallet-bin libqca-qt5-2-plugins libnss3 libasound2t64
+          mkdir -p "$RUNNER_TEMP/electron"
+          npm --prefix "$RUNNER_TEMP/electron" install --no-audit --no-fund "electron@$(node -p "require('../../nimbus/desktop/package.json').devDependencies.electron")"
+          node "$RUNNER_TEMP/electron/node_modules/electron/install.js"
+          ../../nimbus/native/linux/try-earlier.sh "$RUNNER_TEMP/electron/node_modules/electron/dist/electron" "Nimbus TV" .
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: screens-linux, path: shots/*.png }
