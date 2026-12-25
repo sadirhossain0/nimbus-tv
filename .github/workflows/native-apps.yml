@@ -33,7 +33,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { submodules: true }
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-4-dev libadwaita-1-dev adwaita-icon-theme xvfb xdotool imagemagick dbus-x11 libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg
+      # Once the list of packages didn't arrive for 35 minutes. It takes less than one.
+      - run: for i in 1 2 3; do sudo timeout -k 5 120 apt-get update -qq && break; [ $i != 3 ]; done
+      - run: sudo apt-get install -y -qq libgtk-4-dev libadwaita-1-dev adwaita-icon-theme xvfb xdotool imagemagick dbus-x11 libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav ffmpeg
       - name: Run it on the demo library
         working-directory: native/linux
         run: |
