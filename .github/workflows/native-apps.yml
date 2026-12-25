@@ -29,7 +29,7 @@ env:
 jobs:
   linux:
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
         with: { submodules: true }
@@ -70,6 +70,8 @@ jobs:
           $MAKE/try-appimage.sh ../../Nimbus-TV-Preview-linux-x64.AppImage
       - uses: actions/upload-artifact@v4
         with: { name: Nimbus-TV-Preview-Linux, path: Nimbus-TV-Preview-linux-x64.* }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - name: In place of the current app on Ubuntu
         working-directory: native/linux
         env: { GH_TOKEN: "${{ github.token }}", NIMBUS_RELEASE: "1", PACKAGE: nimbus-tv-desktop }
@@ -78,6 +80,11 @@ jobs:
           gh release download --repo ${{ github.repository }} -p "*-linux-amd64.deb" -O "$RUNNER_TEMP/old.deb"
           ../../nimbus/native/linux/deb.sh target/release/nimbus-tv-linux nimbus-tv app.nimbus.tv "Nimbus TV" 99.0.0 "Your movies and shows in Telegram" "AudioVideo;Video;Player;GTK;" ../../public "$RUNNER_TEMP/new.deb"
           ../../nimbus/native/linux/try-in-place.sh "$RUNNER_TEMP/old.deb" "$RUNNER_TEMP/new.deb" nimbus-tv-desktop nimbus-tv app.nimbus.tv
+          # The current AppImage replaces itself, with its own updater.
+          sudo apt-get install -y -qq libfuse2t64
+          gh release download --repo ${{ github.repository }} -p "*-linux-x86_64.AppImage" -O "$RUNNER_TEMP/old.AppImage"
+          ../../nimbus/native/linux/appimage.sh target/release/nimbus-tv-linux nimbus-tv app.nimbus.tv "Nimbus TV" "Your movies and shows in Telegram" "AudioVideo;Video;Player;GTK;" ../../public target/libav "$RUNNER_TEMP/new.AppImage"
+          xvfb-run -a dbus-run-session -- node ../../nimbus/native/linux/try-replace.mjs "$RUNNER_TEMP/old.AppImage" "$RUNNER_TEMP/new.AppImage" ${{ github.repository }} nimbus-tv
 
   windows:
     runs-on: windows-latest
