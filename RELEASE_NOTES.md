@@ -1,3 +1,8 @@
+**Nimbus TV 1.14.0**
+- **Always on top:** in the Windows, Mac and Linux apps, press the pin in the player (or **T**) and the window stays in front of your other windows while something plays. You can make it smaller, too. On Linux with Wayland only the system can do this: right-click the title bar.
+- **Mac updates install themselves:** full updates used to open your browser. From the next one on, Nimbus TV downloads and checks a full update itself, and swaps it in when you restart or close the app. **On a Mac, install this version by hand one last time:** download it, open it, and drag Nimbus TV to Applications, replacing the old one.
+- **Fixed on Mac:** in dark mode the logo in the Dock turned light for a moment when Nimbus TV closed. (On macOS 26 and newer.)
+
 **Nimbus TV 1.13.1**
 - **For everyone updating from 1.12.0:** 1.13.0 only brought the new screens to apps that were already installed. This one is the full update, a bit bigger than usual, and brings the rest:
   - The logo in the taskbar, Dock and tray follows your system's light and dark mode.
