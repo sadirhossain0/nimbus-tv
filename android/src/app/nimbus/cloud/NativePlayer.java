@@ -439,6 +439,7 @@ public class NativePlayer implements HostListener, PipListener {
         frame.addOnLayoutChangeListener(relayout);
         root.addView(frame, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         web.setBackgroundColor(Color.TRANSPARENT);
+        Smooth.video(activity, castTo == null);
         enterFullscreen();
         fileKey = key;
         fileSize = size;
@@ -764,6 +765,7 @@ public class NativePlayer implements HostListener, PipListener {
             root.removeView(frame);
             frame = null;
             surface = null;
+            Smooth.video(activity, false);
             exitFullscreen();
         }
         web.setBackgroundColor(Color.parseColor(PAGE_BG));

@@ -70,6 +70,8 @@ class MainActivity : ComponentActivity() {
         model.start(intent.getBooleanExtra("demo", false))
         if (state == null) opened(intent)
         setContent {
+            val film = model.film.on && model.film.casting == null
+            LaunchedEffect(film) { smooth(film) }
             Look {
                 AnimatedContent(when (model.stage) { Stage.Loading -> Stage.SignIn; else -> model.stage }, transitionSpec = { Arrives }, label = "stage") { if (it == Stage.SignIn) SignIn(model) else if (it == Stage.Who) Who(model)
                     else if (model.film.on) FilmView(model.film, tiny) else CompositionLocalProvider(LocalOpened provides (model.form != null)) { Shell(model) }

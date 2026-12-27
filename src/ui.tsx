@@ -113,6 +113,8 @@ button.tvc:hover::after,button.tvc:focus-visible::after{opacity:1}
 .tvc-done{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;font-size:13px;font-weight:900;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .tv-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s ease}
 .tv-img.on{opacity:1}
+.tv-ghost{position:fixed;z-index:1400;pointer-events:none;overflow:hidden}
+.tv-ghost img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
 @keyframes tvNavPop{0%{transform:scale(1)}35%{transform:scale(.84)}70%{transform:scale(1.1)}100%{transform:scale(1)}}
 nav [aria-current=page] svg{animation:tvNavPop .38s cubic-bezier(.3,.7,.4,1)}
 nav button svg{transition:transform .12s ease}
@@ -133,7 +135,7 @@ export function Card({ title, video, label, sub, progress, onClick, autofocus, w
   return (
     <ButtonBase data-nav data-nav-autofocus={autofocus || undefined} onClick={onClick} data-testid="tv-card" aria-label={label || title.name}
       focusRipple={false} {...dwellProps(preload)} className="tvc" style={width ? { width } : undefined}>
-      <div className="tvc-pic">
+      <div className="tvc-pic" data-title={title.id}>
         <Img url={url} fallback={fallback} name={title.name} bare />
         <div className={progress !== undefined ? "tvc-shade tvc-p" : "tvc-shade"}>
           <p className="tvc-name">{label || title.name}</p>

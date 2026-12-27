@@ -29,7 +29,7 @@ export function PosterCard({ title, onClick, width = POSTER_W, autofocus }: { ti
   return (
     <ButtonBase data-nav data-nav-autofocus={autofocus || undefined} onClick={onClick} data-testid="poster-card" aria-label={title.name} focusRipple={false}
       sx={{ width, flexShrink: 0, display: "block", borderRadius: 2.5, position: "relative", outline: "none", ...LIFT }}>
-      <Box sx={{ position: "relative", aspectRatio: "2 / 3", borderRadius: 2.5, overflow: "hidden", bgcolor: "#1d1a27" }}>
+      <Box data-title={title.id} sx={{ position: "relative", aspectRatio: "2 / 3", borderRadius: 2.5, overflow: "hidden", bgcolor: "#1d1a27" }}>
         <Img url={poster || url} fallback={fallback} name={title.name} bare />
         {!poster && (
           <Box sx={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 50%, rgba(0,0,0,0.85) 100%)", display: "flex", alignItems: "flex-end", p: 1.25 }}>
