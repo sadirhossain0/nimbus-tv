@@ -6,10 +6,19 @@
 import { type Box4, EASE_MOVE, EASE_OUT, boxOf, coverOf, still, whenDone } from "../nimbus/src/core/motion";
 import { type Route, useNav } from "./nav";
 
-type Flight = { id: string; from: Box4; radius: number; src: string; ratio: number; home: boolean };
+type Flight = { id: string; from: Box4; radius: number; src: string; ratio: number; home?: Box4 };
 let flight: Flight | null = null;
-/** Where the last press was: the same title can be in several rows, and it leaves from the one pressed. */
-let tapped = { x: 0, y: 0 };
+/** What was last pressed, with a finger, the mouse or the remote: only a picture you pressed travels. */
+let pressed: Element | null = null;
+/** The last card pressed, and where it was. */
+let card: { id: string; box: Box4 } | null = null;
+function press(el: Element | null | undefined) {
+  pressed = el || null;
+  const pic = pressed?.querySelector<HTMLElement>("[data-title]");
+  if (pic) card = { id: pic.dataset.title!, box: boxOf(pic) };
+}
+/** Where each open title's picture left from, so it goes back into that same card (a title can be in several rows). */
+const origins = new Map<string, Box4>();
 let ghost: HTMLElement | null = null;
 
 const POSTER = "[data-testid=title-poster]";
@@ -21,11 +30,18 @@ const pic = (box: Element | null) => {
 // Old TV browsers draw a moving crop slowly: they keep the plain fade. (This came with Chromium 86.)
 const able = () => !still() && typeof document.body.replaceChildren === "function" && typeof document.body.animate === "function";
 
-/** The picture of a title that's in view: in the sheet over the page, the focused card, else the nearest to the last press. */
-function cardOf(id: string): HTMLElement | null {
-  const all = [...document.querySelectorAll<HTMLElement>("[data-title]")].filter((e) => e.dataset.title === id && inView(e.getBoundingClientRect()));
-  const far = (e: Element) => { const r = e.getBoundingClientRect(); return Math.hypot(r.left + r.width / 2 - tapped.x, r.top + r.height / 2 - tapped.y); };
-  return all.find((e) => e.closest("[role=dialog]")) || all.find((e) => e.closest(":focus")) || all.sort((a, b) => far(a) - far(b))[0] || null;
+const shownFor = (id: string) => [...document.querySelectorAll<HTMLElement>("[data-title]")].filter((e) => e.dataset.title === id && inView(e.getBoundingClientRect()));
+
+/** The picture that was pressed: the card's own, or the one on the sheet its button is in. */
+function sourceOf(id: string): HTMLElement | null {
+  const all = shownFor(id);
+  return all.find((e) => e.closest("[role=dialog]")) || all.find((e) => pressed?.contains(e)) || null;
+}
+
+/** The card it left from: the nearest one to that place. */
+function returnTo(id: string, o: Box4): HTMLElement | null {
+  const far = (e: Element) => { const r = e.getBoundingClientRect(); return Math.hypot(r.left - o.x, r.top - o.y); };
+  return shownFor(id).sort((a, b) => far(a) - far(b))[0] || null;
 }
 
 const top = (s: Route[]) => s[s.length - 1];
@@ -38,10 +54,15 @@ function leave(now: Route[], was: Route[]) {
   const home = a.name === "title" && b.name !== "player" && now.length < was.length;
   if ((!forward && !home) || !able()) return;
   const id = forward ? (b as { id: string }).id : (a as { id: string }).id;
-  const box = forward ? cardOf(id) : document.querySelector<HTMLElement>(POSTER);
+  const origin = origins.get(id);
+  if (home) origins.delete(id);
+  if (home && !origin) return;
+  const box = forward ? sourceOf(id) : document.querySelector<HTMLElement>(POSTER);
   const img = pic(box);
   if (!box || !img || !inView(box.getBoundingClientRect())) return;
-  flight = { id, from: boxOf(box), radius: parseFloat(getComputedStyle(box).borderTopLeftRadius) || 0, src: img.currentSrc || img.src, ratio: img.naturalWidth / img.naturalHeight, home };
+  flight = { id, from: boxOf(box), radius: parseFloat(getComputedStyle(box).borderTopLeftRadius) || 0, src: img.currentSrc || img.src, ratio: img.naturalWidth / img.naturalHeight, home: home ? origin : undefined };
+  // From the sheet on a phone, it goes back into the card the sheet was opened from.
+  if (forward) origins.set(id, card?.id === id ? card.box : flight.from);
   // The sheet it leaves from slides away without it.
   if (forward && box.closest("[role=dialog]")) {
     img.style.visibility = "hidden";
@@ -50,7 +71,8 @@ function leave(now: Route[], was: Route[]) {
 }
 
 export function installTravel() {
-  window.addEventListener("pointerdown", (e) => { tapped = { x: e.clientX, y: e.clientY }; }, { capture: true, passive: true });
+  window.addEventListener("pointerdown", (e) => { press((e.target as Element | null)?.closest?.("button, a")); }, { capture: true, passive: true });
+  window.addEventListener("keydown", () => press(document.activeElement), { capture: true, passive: true });
   useNav.subscribe((s, p) => { if (s.stack !== p.stack) leave(s.stack, p.stack); });
 }
 
@@ -63,7 +85,7 @@ export function arrive() {
   if (!f) return;
   let tries = 0;
   const look = () => {
-    const box = f.home ? cardOf(f.id) : document.querySelector<HTMLElement>(POSTER);
+    const box = f.home ? returnTo(f.id, f.home) : document.querySelector<HTMLElement>(POSTER);
     if (box && inView(box.getBoundingClientRect())) return fly(f, box);
     // Long lists draw their rows a moment later.
     if (++tries < 4) requestAnimationFrame(look);

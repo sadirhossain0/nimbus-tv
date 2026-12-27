@@ -307,7 +307,8 @@ function Shell() {
   );
 }
 
-const rowKey = (row: Element) => row.getAttribute("data-testid") || row.firstElementChild?.textContent || "";
+/** Several rows can be of one kind ("Because you watched…"): their heading tells them apart. */
+const rowKey = (row: Element) => `${row.getAttribute("data-testid")}|${row.firstElementChild?.textContent?.slice(0, 80)}`;
 
 /** Names a focused card or button well enough to find it again after Back. */
 function placeKey(el: Element | null) {
