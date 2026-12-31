@@ -90,7 +90,7 @@ export function YourYearPage() {
         </Box>
       )}
       <Box data-nav data-nav-autofocus={years.length < 2 || undefined} tabIndex={0} role="group" aria-label={`Your ${y.year} in numbers`} data-testid="year-stats"
-        sx={{ ...stop, display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" }, gap: { xs: 1.5, md: 2.5 }, mb: 5 }}>
+        sx={{ ...stop, display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(auto-fill, minmax(max(150px, calc(25% - 20px)), 1fr))" }, gap: { xs: 1.5, md: 2.5 }, mb: 5 }}>
         <Stat label="Time watched" value={howLong(y.secs)} sub={[y.movies ? many(y.movies, "movie") : "", y.shows ? many(y.shows, "show") : ""].filter(Boolean).join(", ")} />
         <Stat label="Days you watched" value={String(y.days)} />
         <Stat label="Most in a day" value={howLong(y.best.secs)} sub={dayLabel(y.year, y.best.day)} />

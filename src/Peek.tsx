@@ -17,6 +17,7 @@ import { playTitle } from "./screens";
 import { MyListButton } from "./MyListUI";
 import { type Credit, type Info, img, loadInfo, tmdbOn, useTmdb } from "./tmdb";
 import { Img, playLabel, usePicture, useWide } from "./ui";
+import { WIDE } from "./theme";
 
 type Target = { title: Title } | { credit: Credit; person?: string };
 const usePeek = create<{ target: Target | null }>(() => ({ target: null }));
@@ -63,7 +64,7 @@ export const peekCredit = (credit: Credit, person?: string) => open({ credit, pe
  * page (so do unsorted videos, whose page is where they get sorted).
  */
 export function openTitle(t: Title) {
-  if (t.cat === "unsorted" || matchMedia("(min-width: 900px)").matches) go({ name: "title", id: t.id });
+  if (t.cat === "unsorted" || matchMedia(`(min-width: ${WIDE}px)`).matches) go({ name: "title", id: t.id });
   else peekTitle(t);
 }
 

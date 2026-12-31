@@ -6,10 +6,10 @@ import { img, useInfo } from "./tmdb";
 import { infoLine } from "./info";
 import { titleVideo, useVideoPicture } from "./art";
 import { episodeLabel, fmtDuration, isFinished, nextUp, runtimeOf, titleWatched, type Title, type Video } from "./model";
-import { ACCENT } from "./theme";
+import { ACCENT, WIDE } from "./theme";
 import { dwellProps, usePreloadShown } from "./preload";
 
-export const useWide = () => useMediaQuery("(min-width: 900px)");
+export const useWide = () => useMediaQuery(`(min-width: ${WIDE}px)`, { noSsr: true });
 export const GUTTER = { xs: 2, md: "4vw" };
 
 function hash(s: string) {
@@ -97,7 +97,7 @@ export const LIFT = {
 const CARD_CSS = `
 button.tvc{width:44vw;flex-shrink:0;display:block;text-align:left;border-radius:30px;position:relative;outline:none;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
 @media (min-width:600px){button.tvc{width:30vw}}
-@media (min-width:900px){button.tvc{width:clamp(220px,17vw,340px)}}
+@media (min-width:${WIDE}px){button.tvc{width:clamp(200px,17vw,340px)}}
 button.tvc::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 0 0 3px #fff,0 22px 44px rgba(0,0,0,.65);opacity:0;transition:opacity .18s ease}
 button.tvc:hover,button.tvc:focus-visible{transform:scale(1.06);z-index:2}
 button.tvc:hover::after,button.tvc:focus-visible::after{opacity:1}

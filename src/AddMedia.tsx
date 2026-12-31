@@ -56,7 +56,7 @@ export function AddMedia({ cat: initial }: { cat?: Cat }) {
       </Typography>
       {offline && <Typography color="warning.main" sx={{ mb: 2 }}>You're offline. Connect to add videos.</Typography>}
 
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(3, 1fr)" }, gap: 2, mb: 3 }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(3, minmax(0, 1fr))" }, "@media (max-width: 859.95px)": { gridTemplateColumns: "1fr" }, gap: 2, mb: 3 }}>
         {CATS.map((c, i) => {
           const Icon = ICONS[c.key];
           const on = cat === c.key;

@@ -19,6 +19,8 @@ const ALL = ["home", "movies", "tv-series", "anime", "my-list", "downloads", "se
 const SIZES = {
   phone: { ctx: PHONE, screens: ALL },
   computer: { ctx: { viewport: { width: 1440, height: 900 } }, screens: ALL },
+  // Half of a small laptop's screen.
+  half: { ctx: { viewport: { width: 640, height: 800 } }, screens: ALL },
   tv: { ctx: { viewport: { width: 1920, height: 1080 } }, screens: ALL },
 };
 /** Where a huge library must show its titles. */

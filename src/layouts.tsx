@@ -59,7 +59,7 @@ export function AppearanceCard() {
     <Box data-testid="appearance-card" sx={{ mt: 4, p: 3, borderRadius: 3, bgcolor: "rgba(255,255,255,0.04)", border: "1px solid", borderColor: "divider" }}>
       <Typography variant="h6">Appearance</Typography>
       <Typography color="text.secondary" sx={{ mt: 0.5 }}>How the app looks on this device.</Typography>
-      <Box sx={{ mt: 2, display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" }, gap: 1.5 }}>
+      <Box sx={{ mt: 2, display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(auto-fill, minmax(max(130px, calc(25% - 12px)), 1fr))" }, gap: 1.5 }}>
         {OPTIONS.map((o) => {
           const on = o.key === layout;
           return (
