@@ -84,7 +84,9 @@ Everything about installing and using Nimbus TV. For a short overview, see the [
   genres and cast come from TMDB info already loaded), episodes by number or name ("office s2e3",
   "2x03", "ozymandias") that play straight away, and the app itself: settings open on their card
   ("skip intro", "subtitles", "sign out") and shortcuts go there ("sort downloads", "add videos").
-  With no words typed, Search offers your library's genres.
+  With no words typed, Search shows your library's genres (with movie info on), what you added
+  last and what you haven't watched.
+- **On phones:** pull down on Home, Movies, TV Series, Anime or My List to check for new videos.
 - **Cast & crew:** a title's director and writers (a show's creators) and its cast, with their
   roles. Pick a person to see what of theirs is in your library and what else they're known for;
   People also come up in Search ("dicaprio").

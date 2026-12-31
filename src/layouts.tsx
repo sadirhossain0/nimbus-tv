@@ -66,7 +66,7 @@ export function AppearanceCard() {
             <ButtonBase key={o.key} data-nav data-testid={`layout-${o.key}`} aria-pressed={on} onClick={() => setLayout(o.key)}
               sx={{ display: "flex", flexDirection: "column", alignItems: "stretch", textAlign: "left", gap: 1, p: 1.25, borderRadius: 2.5,
                 border: "2px solid", borderColor: on ? "transparent" : "rgba(255,255,255,0.12)", background: on ? ACCENT : "rgba(255,255,255,0.03)",
-                transition: "background-color .2s ease, transform .18s ease", "&:hover, &:focus-visible": { outline: "3px solid #fff", outlineOffset: 2 } }}>
+                transition: "background-color var(--go-fast), transform var(--go-fast)", "&:hover, &:focus-visible": { outline: "3px solid #fff", outlineOffset: 2 } }}>
               <Box sx={{ position: "relative", aspectRatio: "16 / 10", borderRadius: 1.5, overflow: "hidden", bgcolor: "#0b0a10" }}>{o.sketch}</Box>
               <Typography sx={{ fontWeight: 800 }}>{o.name}{o.key === "top10" ? " (default)" : ""}</Typography>
               <Typography variant="body2" sx={{ opacity: 0.8, lineHeight: 1.35 }}>{o.text}</Typography>

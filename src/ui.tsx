@@ -1,6 +1,7 @@
 import { InfoOutlined, PlayArrowRounded } from "@mui/icons-material";
 import { Box, ButtonBase, Button, Typography, useMediaQuery } from "@mui/material";
 import { useRef, useState, type ReactNode } from "react";
+import { MID, MOTION_CSS } from "../nimbus/src/core/motion";
 import { Chunks, useWidth } from "../nimbus/src/ui/Chunks";
 import { img, useInfo } from "./tmdb";
 import { infoLine } from "./info";
@@ -11,6 +12,14 @@ import { dwellProps, usePreloadShown } from "./preload";
 
 export const useWide = () => useMediaQuery(`(min-width: ${WIDE}px)`, { noSsr: true });
 export const GUTTER = { xs: 2, md: "4vw" };
+
+/**
+ * How a title's name is set wherever it's shown big: the tall, narrow banner type. It only has Latin
+ * letters and numbers; other scripts get the app's own type, bold and with room for their taller marks.
+ */
+export const titleType = (name: string, lineHeight = 0.92) => (/[A-Za-z\u00c0-\u024f0-9]/.test(name)
+  ? { fontFamily: '"Bebas Neue", Inter, sans-serif', fontWeight: 400, letterSpacing: "0.01em", lineHeight }
+  : { fontWeight: 800, letterSpacing: 0, lineHeight: 1.2 });
 
 function hash(s: string) {
   let h = 0;
@@ -24,7 +33,7 @@ export function TitleArt({ name, big, bare }: { name: string; big?: boolean; bar
   return (
     <Box sx={{ position: "absolute", inset: 0, display: "flex", alignItems: "flex-end", p: big ? 4 : 1.5,
       background: `radial-gradient(120% 90% at 85% 10%, hsl(${(h + 40) % 360} 70% 32%) 0%, transparent 60%), linear-gradient(145deg, hsl(${h} 55% 20%), hsl(${(h + 300) % 360} 45% 9%))` }}>
-      {!bare && <Typography sx={{ fontWeight: 900, lineHeight: 1.02, letterSpacing: "-0.02em", fontSize: big ? "clamp(32px, 6vw, 84px)" : 20, color: "rgba(255,255,255,0.92)",
+      {!bare && <Typography sx={{ ...titleType(name), fontSize: big ? "clamp(40px, 7vw, 104px)" : 26, color: "rgba(255,255,255,0.92)",
         display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", textShadow: "0 2px 18px rgba(0,0,0,0.4)" }}>
         {name}
       </Typography>}
@@ -85,21 +94,22 @@ interface CardProps {
  * stutters on TV chips.
  */
 export const LIFT = {
-  transition: "transform .22s cubic-bezier(.2, .8, .2, 1)",
+  transition: "transform var(--go-fast)",
   "&::after": { content: '""', position: "absolute", inset: 0, borderRadius: "inherit", pointerEvents: "none",
-    boxShadow: "0 0 0 3px #fff, 0 22px 44px rgba(0,0,0,0.65)", opacity: 0, transition: "opacity .18s ease" },
-  "&:hover, &:focus-visible": { transform: "scale(1.06)", zIndex: 2, "&::after": { opacity: 1 } },
+    boxShadow: "0 0 0 3px #fff, 0 22px 44px rgba(0,0,0,0.65)", opacity: 0, transition: "opacity var(--go-fast)" },
+  "&:hover, &:focus-visible": { transform: "scale(1.06)", zIndex: 2, transitionDuration: `${MID}ms`, "&::after": { opacity: 1 } },
 };
 
 // Cards are drawn by the hundred, so their look is one shared stylesheet (with the menus' icon bounce) rather than per-card
 // style objects (those were most of the time it took a big library screen to open).
 // "button.tvc" outranks the button's own default style.
 const CARD_CSS = `
-button.tvc{width:44vw;flex-shrink:0;display:block;text-align:left;border-radius:30px;position:relative;outline:none;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+${MOTION_CSS}
+button.tvc{width:44vw;flex-shrink:0;display:block;text-align:left;border-radius:30px;position:relative;outline:none;transition:transform var(--go-fast)}
 @media (min-width:600px){button.tvc{width:30vw}}
 @media (min-width:${WIDE}px){button.tvc{width:clamp(200px,17vw,340px)}}
-button.tvc::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 0 0 3px #fff,0 22px 44px rgba(0,0,0,.65);opacity:0;transition:opacity .18s ease}
-button.tvc:hover,button.tvc:focus-visible{transform:scale(1.06);z-index:2}
+button.tvc::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 0 0 3px #fff,0 22px 44px rgba(0,0,0,.65);opacity:0;transition:opacity var(--go-fast)}
+button.tvc:hover,button.tvc:focus-visible{transform:scale(1.06);z-index:2;transition-duration:${MID}ms}
 button.tvc:hover::after,button.tvc:focus-visible::after{opacity:1}
 .tvc-pic{position:relative;aspect-ratio:16/9;border-radius:30px;overflow:hidden;background:#1d1a27}
 .tvc-shade{position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,rgba(0,0,0,.85) 100%);display:flex;flex-direction:column;justify-content:flex-end;padding:10px}
@@ -111,13 +121,13 @@ button.tvc:hover::after,button.tvc:focus-visible::after{opacity:1}
 .tvc-prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.22)}
 .tvc-prog>div{height:100%;background:${ACCENT}}
 .tvc-done{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;font-size:13px;font-weight:900;box-shadow:0 1px 4px rgba(0,0,0,.5)}
-.tv-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s ease}
+.tv-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity var(--go-slow)}
 .tv-img.on{opacity:1}
 .tv-ghost{position:fixed;z-index:1400;pointer-events:none;overflow:hidden}
 .tv-ghost img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
 @keyframes tvNavPop{0%{transform:scale(1)}35%{transform:scale(.84)}70%{transform:scale(1.1)}100%{transform:scale(1)}}
-nav [aria-current=page] svg{animation:tvNavPop .38s cubic-bezier(.3,.7,.4,1)}
-nav button svg{transition:transform .12s ease}
+nav [aria-current=page] svg{animation:tvNavPop var(--go-slow)}
+nav button svg{transition:transform var(--go-fast)}
 nav button:active svg{transform:scale(.88)}
 @media (prefers-reduced-motion:reduce){nav [aria-current=page] svg{animation:none}.tv-img{transition:none}button.tvc,button.tvc::after{transition:none}button.tvc:hover,button.tvc:focus-visible{transform:none}}
 `;
@@ -171,7 +181,7 @@ export const ROW_MAX = 30;
 /** The last card of a long row: opens the full list. */
 export function SeeAllCard({ count, onClick, testid }: { count: number; onClick: () => void; testid?: string }) {
   return (
-    <ButtonBase data-nav onClick={onClick} data-testid={testid || "see-all"} aria-label={`See all ${count}`} focusRipple={false}
+    <ButtonBase data-nav data-lift onClick={onClick} data-testid={testid || "see-all"} aria-label={`See all ${count}`} focusRipple={false}
       sx={{ width: CARD_W, flexShrink: 0, aspectRatio: "16 / 9", alignSelf: "flex-start", borderRadius: 2.5, bgcolor: "rgba(255,255,255,0.06)",
         border: "1px solid rgba(255,255,255,0.14)", display: "grid", placeItems: "center", outline: "none", position: "relative", ...LIFT }}>
       <Box sx={{ textAlign: "center" }}>
@@ -259,7 +269,7 @@ export function Hero({ title, onPlay, onInfo, compact, kicker, condensed }: {
       <Box sx={condensed ? { position: "relative", px: GUTTER, maxWidth: 820 } : { position: "absolute", left: 0, right: 0, bottom: { xs: "8%", md: "14%" }, px: GUTTER, maxWidth: 760 }}>
         {kicker && <Box data-testid="hero-kicker" sx={{ mb: 1, display: "flex", alignItems: "center", gap: 1, fontWeight: 700, fontSize: { xs: 13, md: 15 }, color: "rgba(255,255,255,0.88)" }}>{kicker}</Box>}
         <Typography component="h1" sx={condensed
-          ? { fontFamily: '"Bebas Neue", Inter, sans-serif', fontWeight: 400, letterSpacing: "0.01em", lineHeight: 0.92, fontSize: title.name.length > 26 ? { xs: 38, sm: 52, md: "clamp(52px, 5.4vw, 96px)" } : { xs: 46, sm: 64, md: "clamp(64px, 7.4vw, 132px)" }, textShadow: "0 4px 30px rgba(0,0,0,0.5)",
+          ? { ...titleType(title.name), fontSize: title.name.length > 26 ? { xs: 38, sm: 52, md: "clamp(52px, 5.4vw, 96px)" } : { xs: 46, sm: 64, md: "clamp(64px, 7.4vw, 132px)" }, textShadow: "0 4px 30px rgba(0,0,0,0.5)",
             display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }
           : { fontWeight: 900, letterSpacing: "-0.03em", lineHeight: 0.98, fontSize: { xs: 34, sm: 48, md: "clamp(48px, 5.4vw, 96px)" }, textShadow: "0 4px 30px rgba(0,0,0,0.5)" }}>
           {title.name}

@@ -4,6 +4,8 @@
  * open it on every screen. Back closes it, on a phone too.
  */
 import { CloseRounded, InfoOutlined, PlayArrowRounded } from "@mui/icons-material";
+import { TextShapes } from "./Shapes";
+import { titleType } from "./ui";
 import { Box, Button, CircularProgress, Dialog, IconButton, Slide, Typography } from "@mui/material";
 import type { TransitionProps } from "@mui/material/transitions";
 import { type ReactElement, type ReactNode, type Ref, forwardRef, useEffect, useState } from "react";
@@ -134,14 +136,14 @@ function Body({ pic, id, name, meta, overview, loading, who, note, children }: {
         </IconButton>
       </Box>
       <Box sx={{ px: { xs: 2, sm: 3 }, pb: { xs: 3, sm: 3.5 }, mt: { xs: -1, sm: -2 }, position: "relative" }}>
-        <Typography component="h2" data-testid="peek-title" sx={{ fontWeight: 900, fontSize: { xs: 26, sm: 32 }, letterSpacing: "-0.02em", lineHeight: 1.08 }}>{name}</Typography>
+        <Typography component="h2" data-testid="peek-title" sx={{ ...titleType(name), fontSize: { xs: 34, sm: 42 } }}>{name}</Typography>
         {meta && <Typography data-testid="peek-meta" sx={{ mt: 0.75, color: "rgba(255,255,255,0.7)", fontWeight: 600, fontSize: 14 }}>{meta}</Typography>}
         {note && <Typography data-testid="peek-note" sx={{ mt: 0.5, color: "#ffd36e", fontWeight: 700, fontSize: 13 }}>{note}</Typography>}
         {children && <Box sx={{ display: "flex", gap: 1.25, mt: 2, flexWrap: "wrap" }}>{children}</Box>}
         {overview ? (
           <Typography data-testid="peek-overview" sx={{ mt: 2, fontSize: { xs: 15, sm: 16 }, lineHeight: 1.55, color: "rgba(255,255,255,0.9)" }}>{overview}</Typography>
         ) : loading ? (
-          <CircularProgress size={22} sx={{ mt: 2 }} />
+          <TextShapes label="Loading the story" />
         ) : null}
         {who.map(([label, names]) => (
           <Typography key={label} sx={{ mt: 1, fontSize: 13.5, color: "rgba(255,255,255,0.65)" }}>

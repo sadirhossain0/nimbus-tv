@@ -3,6 +3,7 @@
  * what else they're known for. From TMDB, kept a week on the device.
  */
 import { Box, ButtonBase, CircularProgress, Typography } from "@mui/material";
+import { TextShapes } from "./Shapes";
 import { useEffect, useMemo, useState } from "react";
 import { useTitles } from "./data";
 import { Face } from "./info";
@@ -52,7 +53,7 @@ export function PersonPage({ id, label }: { id: number; label: string }) {
         <Box sx={{ minWidth: 0, maxWidth: 900, width: { xs: "100%", md: "auto" }, textAlign: { xs: "center", md: "left" }, overflowWrap: "anywhere" }}>
           <Typography variant="h3" sx={{ fontSize: { xs: 30, md: 44 } }} data-testid="person-name">{p?.name || label}</Typography>
           {facts.length > 0 && <Typography sx={{ mt: 1, color: "text.secondary" }}>{facts.join(" · ")}</Typography>}
-          {!p && !error && <CircularProgress size={28} sx={{ mt: 2 }} />}
+          {!p && !error && <Box sx={{ width: { md: 620 } }}><TextShapes lines={4} label="Loading" /></Box>}
           {error && <Typography color="warning.main" sx={{ mt: 2 }}>Couldn't load this page: {error}</Typography>}
           {bio && (
             <ButtonBase data-nav data-testid="person-bio" onClick={() => setMore(!more)} focusRipple={false}

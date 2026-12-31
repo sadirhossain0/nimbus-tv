@@ -23,7 +23,7 @@ export function Avatar({ p, size = 40 }: { p: Profile; size?: number }) {
   const a = AVATARS[p.a % AVATARS.length] || AVATARS[0];
   return (
     <Box aria-hidden data-testid="avatar" sx={{ width: size, height: size, borderRadius: size > 60 ? 3 : 1.5, background: a.bg, color: a.fg, display: "grid", placeItems: "center",
-      fontWeight: 800, fontSize: size * 0.46, lineHeight: 1, flexShrink: 0, userSelect: "none", position: "relative", transition: "transform .15s" }}>
+      fontWeight: 800, fontSize: size * 0.46, lineHeight: 1, flexShrink: 0, userSelect: "none", position: "relative", transition: "transform var(--go-fast)" }}>
       {(p.n.trim()[0] || "?").toUpperCase()}
       {p.kid && size > 60 && (
         <Box sx={{ position: "absolute", bottom: 6, px: 0.75, borderRadius: 1, bgcolor: "rgba(0,0,0,0.55)", color: "#fff", fontSize: 12, fontWeight: 800, letterSpacing: 0.5 }}>KIDS</Box>
@@ -66,7 +66,7 @@ function PinPad({ p, onDone, title }: { p: Profile; onDone: (ok: boolean) => voi
     <Dialog open onClose={() => onDone(false)} PaperProps={{ "data-nav-layer": true, "data-testid": "pin-pad", sx: { bgcolor: "#16141f", borderRadius: 4, p: 1 } } as any}>
       <DialogTitle sx={{ textAlign: "center" }}>{title || `Enter ${p.n}'s PIN`}</DialogTitle>
       <DialogContent sx={{ display: "grid", justifyItems: "center", gap: 2 }}>
-        <Box data-testid="pin-dots" data-count={pin.length} sx={{ display: "flex", gap: 1.5, animation: wrong ? "shake .3s" : undefined,
+        <Box data-testid="pin-dots" data-count={pin.length} sx={{ display: "flex", gap: 1.5, animation: wrong ? "shake var(--go-slow)" : undefined,
           "@keyframes shake": { "25%": { transform: "translateX(-8px)" }, "75%": { transform: "translateX(8px)" } } }}>
           {[0, 1, 2, 3].map((i) => <Box key={i} sx={{ width: 16, height: 16, borderRadius: "50%", border: "2px solid #fff", bgcolor: i < pin.length ? "#fff" : "transparent" }} />)}
         </Box>

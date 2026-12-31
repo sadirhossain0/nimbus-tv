@@ -7,6 +7,8 @@
  * play/pause, ↑/↓ controls, Back closes.
  */
 import { isBackKey, isWebOS, keyOf } from "./remote";
+import { haptic } from "@core/haptics";
+import { FAST } from "@core/motion";
 import {
   ArrowBackRounded, CastConnectedRounded, CastRounded, Forward10Rounded, GroupsRounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded, PushPinOutlined, PushPinRounded,
   PlayArrowRounded, Replay10Rounded, SkipNextRounded, SubtitlesRounded, FastForwardRounded, BedtimeRounded, VolumeDownRounded, VolumeOffRounded, VolumeUpRounded,
@@ -890,6 +892,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
   const flashTimer = useRef<ReturnType<typeof setTimeout>>();
   const showFlash = (kind: "play" | "pause" | "back" | "fwd") => {
     setFlash({ kind, n: Date.now() });
+    if (kind === "back" || kind === "fwd") haptic();
     clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setFlash(null), 700);
   };
@@ -1065,7 +1068,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
           {(() => {
             const cue = cues.find((c) => time >= c.start && time <= c.end);
             return cue ? (
-              <Box data-testid="native-subtitle" sx={{ position: "absolute", left: "8%", right: "8%", bottom: ui ? "20%" : "7%", textAlign: "center", pointerEvents: "none", transition: "bottom .3s" }}>
+              <Box data-testid="native-subtitle" sx={{ position: "absolute", left: "8%", right: "8%", bottom: ui ? "20%" : "7%", textAlign: "center", pointerEvents: "none", transition: "bottom var(--go-mid)" }}>
                 <Box component="span" data-testid="subtitle-text" sx={{ display: "inline", whiteSpace: "pre-line", lineHeight: 1.35, px: 1, borderRadius: 1, boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone", ...subLook(style) }}>
                   {cue.text}
                 </Box>
@@ -1128,7 +1131,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
 
       {/* top bar */}
       <Box sx={{ position: "absolute", top: 0, left: 0, right: 0, p: { xs: 1.5, md: 3 }, display: "flex", alignItems: "center", gap: 2,
-        background: "linear-gradient(180deg, rgba(0,0,0,0.75), transparent)", opacity: ui ? 1 : 0, transition: "opacity .3s", pointerEvents: ui ? "auto" : "none" }}>
+        background: "linear-gradient(180deg, rgba(0,0,0,0.75), transparent)", opacity: ui ? 1 : 0, transition: `opacity var(--go-${ui ? "mid" : "fast"})`, pointerEvents: ui ? "auto" : "none" }}>
         <IconButton data-pbtn onClick={() => back()} aria-label="Back" sx={PBTN}><ArrowBackRounded /></IconButton>
         <Box sx={{ minWidth: 0 }}>
           <Typography noWrap sx={{ fontWeight: 800, fontSize: { xs: 18, md: 26 } }}>{t.name}</Typography>
@@ -1172,7 +1175,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
 
       {/* bottom controls */}
       <Box sx={{ position: "absolute", left: 0, right: 0, bottom: 0, px: { xs: 2, md: 4 }, pb: { xs: 1.5, md: 3 }, pt: 10,
-        background: "linear-gradient(0deg, rgba(0,0,0,0.85), transparent)", opacity: ui || preview !== null ? 1 : 0, transition: "opacity .3s", pointerEvents: ui ? "auto" : "none" }}>
+        background: "linear-gradient(0deg, rgba(0,0,0,0.85), transparent)", opacity: ui || preview !== null ? 1 : 0, transition: `opacity var(--go-${ui || preview !== null ? "mid" : "fast"})`, pointerEvents: ui ? "auto" : "none" }}>
         {/* Time gone · the bar · time left */}
         <Box sx={{ display: "flex", alignItems: "center", gap: { xs: 1.5, md: 2 } }}>
           <Typography data-testid="time-elapsed" sx={{ fontVariantNumeric: "tabular-nums", minWidth: 48, textAlign: "right", fontWeight: 600, fontSize: { xs: 14, md: 16 } }}>{fmtTime(shown)}</Typography>
@@ -1180,12 +1183,12 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
             onMouseMove={(e) => setHover({ x: e.clientX - barRef.current!.getBoundingClientRect().left, t: timeAt(e.clientX) })}
             onMouseLeave={() => setHover(null)}
             onClick={(e) => seekTo(timeAt(e.clientX))}>
-            <Box sx={{ position: "absolute", left: 0, right: 0, height: 4, transform: focusZone === "bar" || hover ? "scaleY(1.5)" : "none", borderRadius: 4, bgcolor: "rgba(255,255,255,0.25)", overflow: "hidden", transition: "transform .15s" }}>
+            <Box sx={{ position: "absolute", left: 0, right: 0, height: 4, transform: focusZone === "bar" || hover ? "scaleY(1.5)" : "none", borderRadius: 4, bgcolor: "rgba(255,255,255,0.25)", overflow: "hidden", transition: "transform var(--go-fast)" }}>
               <Box sx={{ position: "absolute", inset: 0, width: `${dur ? (buffered / dur) * 100 : 0}%`, bgcolor: "rgba(255,255,255,0.3)" }} />
               <Box sx={{ position: "absolute", inset: 0, width: `${pct}%`, background: ACCENT }} />
             </Box>
             <Box className="knob" sx={{ position: "absolute", left: `calc(${pct}% - 8px)`, width: 16, height: 16, borderRadius: "50%", bgcolor: "#fff", boxShadow: "0 0 0 4px rgba(157,107,255,0.45)",
-              transform: focusZone === "bar" || hover || preview !== null ? "scale(1)" : "scale(.8)", transition: "transform .15s" }} />
+              transform: focusZone === "bar" || hover || preview !== null ? "scale(1)" : "scale(.8)", transition: "transform var(--go-fast)" }} />
             {hoverFrame && hover && (
               <Box sx={{ position: "absolute", bottom: 30, left: Math.max(0, Math.min(hover.x - hoverFrame.w * 0.45, (barRef.current?.clientWidth || 0) - hoverFrame.w * 0.9)), textAlign: "center", pointerEvents: "none" }}>
                 <TrickFrame frame={hoverFrame} scale={0.9} />
@@ -1204,13 +1207,13 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
           <IconButton data-pbtn onClick={() => { seekTo(time - 10); showFlash("back"); }} aria-label="Back 10 seconds" sx={PBTN}><Replay10Rounded /></IconButton>
           <IconButton data-pbtn onClick={() => { seekTo(time + 10); showFlash("fwd"); }} aria-label="Forward 10 seconds" sx={PBTN}><Forward10Rounded /></IconButton>
           {hasVolume && (
-            <Box data-testid="volume" sx={{ display: "flex", alignItems: "center", "&:hover .vol, &:focus-within .vol": { width: 96, opacity: 1, mr: 1, transform: "none", transition: "transform .2s ease, opacity .2s ease" } }}>
+            <Box data-testid="volume" sx={{ display: "flex", alignItems: "center", "&:hover .vol, &:focus-within .vol": { width: 96, opacity: 1, mr: 1, transform: "none", transition: "transform var(--go-fast), opacity var(--go-fast)" } }}>
               <IconButton data-pbtn onClick={() => setVol((x) => ({ ...x, muted: !x.muted || x.level === 0, level: x.level || 0.5 }))} aria-label={vol.muted ? "Unmute" : "Mute"} sx={PBTN}>
                 {vol.muted || vol.level === 0 ? <VolumeOffRounded /> : vol.level < 0.5 ? <VolumeDownRounded /> : <VolumeUpRounded />}
               </IconButton>
               <Box className="vol" component="input" type="range" min={0} max={1} step={0.05} aria-label="Volume" tabIndex={-1}
                 value={vol.muted ? 0 : vol.level} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setVol({ level: Number(e.target.value), muted: Number(e.target.value) === 0 })}
-                sx={{ width: 0, opacity: 0, transform: "scaleX(.2)", transformOrigin: "left", transition: "transform .2s ease, opacity .2s ease, width 0s .2s, margin 0s .2s", accentColor: "#fff", cursor: "pointer", height: 4 }} />
+                sx={{ width: 0, opacity: 0, transform: "scaleX(.2)", transformOrigin: "left", transition: `transform var(--go-fast), opacity var(--go-fast), width 0s ${FAST}ms, margin 0s ${FAST}ms`, accentColor: "#fff", cursor: "pointer", height: 4 }} />
             </Box>
           )}
           <Box sx={{ flex: 1 }} />
@@ -1467,7 +1470,7 @@ function NextCard({ v, name, count, playRef, onPlay, other }: {
     <Box data-overlay data-testid="next-card"
       sx={{ position: "absolute", right: { xs: 12, md: 48 }, bottom: { xs: 128, md: 168 }, width: { xs: "min(340px, calc(100% - 24px))", md: 440 }, display: "flex", gap: { xs: 1.5, md: 2 }, p: { xs: 1.25, md: 1.5 },
         bgcolor: "rgba(18,16,26,0.92)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "16px", boxShadow: "0 20px 50px rgba(0,0,0,0.55)",
-        animation: "nextIn .32s cubic-bezier(.2,.8,.3,1) both", "@keyframes nextIn": { from: { opacity: 0, transform: "translateY(12px)" }, to: { opacity: 1, transform: "none" } },
+        animation: "nextIn var(--go-slow) both", "@keyframes nextIn": { from: { opacity: 0, transform: "translateY(12px)" }, to: { opacity: 1, transform: "none" } },
         "@media (prefers-reduced-motion: reduce)": { animation: "none" } }}>
       <ButtonBase onClick={onPlay} tabIndex={-1} aria-hidden data-testid="next-picture"
         sx={{ position: "relative", width: { xs: 112, md: 160 }, flexShrink: 0, aspectRatio: "16/9", alignSelf: "center", borderRadius: "10px", overflow: "hidden", bgcolor: "#1d1a27",

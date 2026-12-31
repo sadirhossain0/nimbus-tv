@@ -4,6 +4,7 @@
  * the chosen layout (layouts.tsx).
  */
 import { SearchRounded } from "@mui/icons-material";
+import { titleType } from "./ui";
 import { Box, ButtonBase, Typography } from "@mui/material";
 import { useMemo } from "react";
 import { create } from "zustand";
@@ -27,13 +28,13 @@ export function PosterCard({ title, onClick, width = POSTER_W, autofocus }: { ti
   const { url, fallback } = usePicture(title, titleVideo(title), false);
   const poster = img(info?.poster, "w300");
   return (
-    <ButtonBase data-nav data-nav-autofocus={autofocus || undefined} onClick={onClick} data-testid="poster-card" aria-label={title.name} focusRipple={false}
-      sx={{ width, flexShrink: 0, display: "block", borderRadius: 2.5, position: "relative", outline: "none", ...LIFT }}>
+    <ButtonBase data-nav data-lift data-nav-autofocus={autofocus || undefined} onClick={onClick} data-testid="poster-card" aria-label={title.name} focusRipple={false}
+      sx={{ width, flexShrink: 0, display: "block", textAlign: "left", borderRadius: 2.5, position: "relative", outline: "none", ...LIFT }}>
       <Box data-title={title.id} sx={{ position: "relative", aspectRatio: "2 / 3", borderRadius: 2.5, overflow: "hidden", bgcolor: "#1d1a27" }}>
         <Img url={poster || url} fallback={fallback} name={title.name} bare />
         {!poster && (
           <Box sx={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 50%, rgba(0,0,0,0.85) 100%)", display: "flex", alignItems: "flex-end", p: 1.25 }}>
-            <Typography sx={{ fontFamily: '"Bebas Neue", Inter, sans-serif', fontSize: { xs: 20, md: 24 }, lineHeight: 0.95, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{title.name}</Typography>
+            <Typography sx={{ ...titleType(title.name, 0.95), fontSize: { xs: 20, md: 24 }, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{title.name}</Typography>
           </Box>
         )}
       </Box>
@@ -104,7 +105,7 @@ export function SourceRows({ titles }: { titles: Title[] }) {
 export type Pill = "all" | "movies" | "shows" | "anime" | "kids" | "unwatched";
 export const usePill = create<{ pill: Pill }>(() => ({ pill: "all" }));
 const PILLS: { key: Pill; label: string }[] = [
-  { key: "all", label: "All" }, { key: "movies", label: "Movies" }, { key: "shows", label: "Shows" },
+  { key: "all", label: "All" }, { key: "movies", label: "Movies" }, { key: "shows", label: "TV Series" },
   { key: "anime", label: "Anime" }, { key: "kids", label: "Kids" }, { key: "unwatched", label: "Unwatched" },
 ];
 
@@ -137,7 +138,7 @@ export function PillBar({ titles }: { titles: Title[] }) {
         const on = p.key === pill;
         return (
           <ButtonBase key={p.key} role="tab" aria-selected={on} data-nav data-testid={`pill-${p.key}`} onClick={() => { usePill.setState({ pill: p.key }); window.scrollTo({ top: 0 }); }}
-            sx={{ px: 2, py: 0.75, borderRadius: 99, flexShrink: 0, fontWeight: 700, fontSize: 15, border: "1.5px solid", transition: "background-color .18s ease, color .18s ease",
+            sx={{ px: 2, py: 0.75, borderRadius: 99, flexShrink: 0, fontWeight: 700, fontSize: 15, border: "1.5px solid", transition: "background-color var(--go-fast), color var(--go-fast)",
               borderColor: on ? "#fff" : "rgba(255,255,255,0.4)", bgcolor: on ? "#fff" : "rgba(11,10,16,0.35)", color: on ? "#000" : "#fff", backdropFilter: "blur(6px)",
               "&:hover, &:focus-visible": { borderColor: "#fff", outline: "2px solid #fff", outlineOffset: 2 } }}>
             {p.label}

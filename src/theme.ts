@@ -1,4 +1,5 @@
 import { createTheme } from "@mui/material";
+import { MOTION_THEME } from "../nimbus/src/core/motion";
 
 export const ACCENT = "linear-gradient(135deg, #8b5cff 0%, #ff4d7d 100%)";
 export const ACCENT_SOLID = "#9d6bff";
@@ -25,6 +26,7 @@ export const theme = createTheme({
     divider: "rgba(255,255,255,0.08)",
   },
   shape: { borderRadius: 12 },
+  transitions: MOTION_THEME,
   typography: {
     fontFamily: 'Inter, "SF Pro Display", Roboto, "Segoe UI", system-ui, sans-serif',
     h1: { fontWeight: 900, letterSpacing: "-0.02em" },
@@ -44,8 +46,9 @@ export const theme = createTheme({
         },
       },
     },
-    MuiButtonBase: { defaultProps: { disableRipple: false } },
+    // A press still ripples; what's gone is the blob that kept pulsing inside whatever had the focus.
     MuiButton: {
+      defaultProps: { disableFocusRipple: true },
       styleOverrides: {
         root: {
           borderRadius: 10,
@@ -54,6 +57,7 @@ export const theme = createTheme({
       },
     },
     MuiIconButton: {
+      defaultProps: { disableFocusRipple: true },
       styleOverrides: { root: { "&:focus-visible, &.Mui-focusVisible": { outline: "3px solid #fff", outlineOffset: 2 } } },
     },
     // Labels stay on the border, never over the text: on a TV the value can arrive without the field
@@ -66,6 +70,6 @@ export const theme = createTheme({
     // Each screen has one (hidden) h1; visible titles under it are h2, so heading levels never skip.
     MuiTypography: { defaultProps: { variantMapping: { h3: "h2", h4: "h2", h5: "h2", h6: "h2", subtitle1: "h3", subtitle2: "h3" } } },
     // Filled accent chips and buttons use a deeper purple so white text on them stays readable (4.5:1).
-    MuiChip: { styleOverrides: { filledPrimary: { backgroundColor: ACCENT_DEEP } } },
+    MuiChip: { styleOverrides: { root: { "&:focus-visible, &.Mui-focusVisible": { outline: "2px solid #fff", outlineOffset: 2 } }, filledPrimary: { backgroundColor: ACCENT_DEEP } } },
   },
 });

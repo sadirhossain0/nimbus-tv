@@ -4,6 +4,7 @@
  * a QR code instead: scan it with a phone and the report opens there, ready to read and submit.
  */
 import { BugReportRounded, KeyboardRounded } from "@mui/icons-material";
+import { onTV } from "./input";
 import { openShortcuts } from "@core/shortcutSheet";
 import { showShortcuts } from "./shortcuts";
 import { Box, Button, Typography } from "@mui/material";
@@ -15,8 +16,6 @@ import { useProfiles } from "./profiles";
 import { AppBoundary, ProblemToast, ReportDialog } from "../nimbus/src/ui/ReportProblem";
 import { isWebOS } from "./remote";
 
-/** A TV: LG webOS, a device with no touch or mouse (Android TV with a remote), or a browser that says it's a TV. */
-export const onTV = isWebOS || matchMedia("(pointer: none)").matches || /\bTV\b|AFT[A-Z]|BRAVIA|GoogleTV|SMART-TV|SmartTV/i.test(navigator.userAgent);
 
 function Qr({ url }: { url: string }) {
   const [src, setSrc] = useState("");

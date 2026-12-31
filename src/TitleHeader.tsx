@@ -3,6 +3,7 @@
  * row, Play and the main buttons, the story and who made it. Phones: the same, in one column.
  */
 import { PlayArrowRounded, ReplayRounded, ShuffleRounded, StarRounded } from "@mui/icons-material";
+import { titleType } from "./ui";
 import { Box, Button, ButtonBase, Typography } from "@mui/material";
 import type { ReactNode } from "react";
 import { titleVideo } from "./art";
@@ -56,7 +57,7 @@ export function TitleHeader({ t, onPlay, onStartOver, onShuffle, subs, download,
         </Box>
 
         <Box data-arrives sx={{ minWidth: 0, flex: 1, maxWidth: 920 }}>
-          <Typography component="h1" sx={{ fontWeight: 900, letterSpacing: "-0.02em", lineHeight: 1.02, fontSize: { xs: 30, sm: 38, md: "clamp(40px, 3.6vw, 68px)" } }}>{t.name}</Typography>
+          <Typography component="h1" sx={{ ...titleType(t.name), fontSize: { xs: 40, sm: 50, md: "clamp(54px, 5vw, 92px)" } }}>{t.name}</Typography>
 
           {(badges.length > 0 || subs) && (
             <Box sx={{ display: "flex", gap: 0.75, mt: 1.5, flexWrap: "wrap" }}>

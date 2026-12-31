@@ -1,5 +1,6 @@
 /** Movie & show info from TMDB on screen: overview line, cast, "Find info", genre rows, Settings card. */
 import { SearchRounded, StarRounded } from "@mui/icons-material";
+import { TextShapes } from "./Shapes";
 import { Box, Button, ButtonBase, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, InputBase, Switch, Typography } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
 import type { Title } from "./model";
@@ -119,7 +120,7 @@ export function FindInfo({ title, open, onClose }: { title: Title; open: boolean
           <Button data-nav variant="contained" startIcon={<SearchRounded />} onClick={run}>Search</Button>
         </Box>
         {err && <Typography color="warning.main">{err}</Typography>}
-        {!res && !err && <CircularProgress size={28} />}
+        {!res && !err && <TextShapes lines={4} label="Searching" />}
         {res && !res.length && <Typography color="text.secondary">Nothing found. Try another name.</Typography>}
         <Box sx={{ display: "grid", gap: 1 }}>
           {res?.slice(0, 10).map((r, i) => (

@@ -24,7 +24,7 @@ export function ContinueButton({ title: t }: { title: Title }) {
 /** The last card of a row whose other cards start playing when pressed (Continue watching, Channels). */
 export function EditCard({ onClick, label = "Edit Continue watching", testid = "continue-edit" }: { onClick: () => void; label?: string; testid?: string }) {
   return (
-    <ButtonBase data-nav onClick={onClick} data-testid={testid} aria-label={label} focusRipple={false}
+    <ButtonBase data-nav data-lift onClick={onClick} data-testid={testid} aria-label={label} focusRipple={false}
       sx={{ width: CARD_W, flexShrink: 0, aspectRatio: "16 / 9", alignSelf: "flex-start", borderRadius: 2.5, bgcolor: "rgba(255,255,255,0.06)",
         border: "1px solid rgba(255,255,255,0.14)", display: "grid", placeItems: "center", outline: "none", position: "relative", ...LIFT }}>
       <Box sx={{ textAlign: "center" }}>

@@ -1,4 +1,6 @@
 import { Box, ButtonBase, CssBaseline, Drawer, ThemeProvider, Typography } from "@mui/material";
+import { EASE_OUT, MID } from "../nimbus/src/core/motion";
+import { PullRefresh } from "../nimbus/src/ui/PullRefresh";
 import { MoreHorizRounded } from "@mui/icons-material";
 import { useLibrary } from "@core/library";
 import { setNetworkOff } from "@core/offline";
@@ -120,7 +122,7 @@ function Tabs({ route }: { route: Route }) {
     <>
       <Box component="nav" sx={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 20, display: "flex", justifyContent: "space-around",
         pb: "max(8px, env(safe-area-inset-bottom))", pt: 1, bgcolor: "rgba(11,10,16,0.94)", backdropFilter: "blur(16px)", borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-        {tabs.map((n) => tab(n.label, n.label === "TV Series" ? "Series" : n.label, <n.Icon />, n.match(route), () => section(n.route)))}
+        {tabs.map((n) => tab(n.label, n.label, <n.Icon />, n.match(route), () => section(n.route)))}
         {tab("more", "More", <MoreHorizRounded />, moreOn || open, () => setOpen(true), update && more.some((n) => n.label === "Settings"))}
         {kid && (
           <Box sx={{ flex: 1, display: "grid", placeItems: "center" }}><ProfileButton compact /></Box>
@@ -272,7 +274,7 @@ function Shell() {
     // A short fade into the new screen (opacity only: cheap on TVs, and fixed layers don't move).
     arrive();
     if (!place && mainRef.current) rowsIn(mainRef.current);
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) mainRef.current?.animate?.([{ opacity: 0.35 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) mainRef.current?.animate?.([{ opacity: 0.35 }, { opacity: 1 }], { duration: MID, easing: EASE_OUT });
     const frame = requestAnimationFrame(restore);
     const id = setTimeout(() => {
       if (!place) return focusFirst();
@@ -288,6 +290,7 @@ function Shell() {
   return (
     <Box sx={{ minHeight: "100dvh", pl: `${chrome.left}px`, pb: wide ? 0 : "72px", "--chrome-left": `${chrome.left}px`, "--chrome-top": `${chrome.top}px` }}>
       {!player && (chrome.kind === "side" ? <SideBar route={below} /> : chrome.kind === "top" ? <TopBar route={below} /> : <Tabs route={below} />)}
+      <PullRefresh on={!player && chrome.kind === "tabs" && (below.name === "home" || below.name === "browse" || below.name === "mylist")} />
       <WhatsNewDialog />
       <ShortcutSheet groups={tvShortcuts()} />
       <Box component="main" ref={mainRef} sx={{ display: player ? "none" : "block", pt: underBar(below, layout) ? 0 : `${chrome.top}px` }}>

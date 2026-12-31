@@ -1,4 +1,5 @@
 import { plainText } from "@core/plainError";
+import { HomeShapes } from "./Shapes";
 import { TrailerButton } from "./Trailer";
 import {
   AddRounded, AnimationRounded, CollectionsBookmarkRounded, EventRounded, DeleteOutlineRounded, DownloadDoneRounded, DownloadRounded, DriveFileMoveRounded, LiveTvRounded, LogoutRounded, MovieRounded, PlayArrowRounded,
@@ -106,7 +107,7 @@ export function Home() {
   // (Home's banner runs under the top bar; these don't.)
   if (findsBusy) return <Box sx={{ pt: "var(--chrome-top)" }}><Welcome /></Box>;
   // Nothing saved here yet and the listing failed: say so, rather than "add movies" as if the library were empty.
-  if (!all.length) return <Box sx={{ pt: "var(--chrome-top)" }}>{syncing ? <Loading text="Loading your library…" /> : failed ? <SyncFailed /> : <Welcome />}</Box>;
+  if (!all.length) return <Box sx={{ pt: "var(--chrome-top)" }}>{syncing ? <HomeShapes banner={layout !== "sidebar"} label="Loading your library…" /> : failed ? <SyncFailed /> : <Welcome />}</Box>;
   if (layout === "sidebar") {
     return (
       <Box sx={{ pb: 8 }} data-testid="home-sidebar">
@@ -196,7 +197,7 @@ function HomeRows({ titles, cont }: { titles: Title[]; cont: ReturnType<typeof c
       <ChannelsRow titles={titles} />
       <SharedRows titles={titles} />
       <BecauseRows titles={titles} />
-      {catRow("series", "Shows")}
+      {catRow("series", "TV Series")}
       {catRow("anime", "Anime")}
       <PosterRow title="Unwatched in your library" list={fresh} testid="row-unwatched" />
       <SourceRows titles={titles} />
@@ -796,7 +797,7 @@ export function SettingsPage({ focus: asked }: { focus?: string }) {
                 aria-current={on ? "page" : undefined} onFocus={() => setOpen(g.key)} onClick={() => setOpen(g.key)}
                 sx={{ justifyContent: "flex-start", textAlign: "left", gap: 1.5, px: { xs: 1.75, md: 2 }, py: { xs: 1, md: 1.4 }, borderRadius: 999, flexShrink: 0,
                   color: on ? "text.primary" : "text.secondary", bgcolor: on ? "rgba(255,255,255,0.1)" : "transparent",
-                  transition: "background-color .18s ease, color .18s ease", fontSize: { xs: 15, md: 17 }, fontWeight: on ? 700 : 500,
+                  transition: "background-color var(--go-fast), color var(--go-fast)", fontSize: { xs: 15, md: 17 }, fontWeight: on ? 700 : 500,
                   "&:hover": { bgcolor: "rgba(255,255,255,0.07)" },
                   "&:focus-visible": { outline: "2px solid #fff", outlineOffset: 2, color: "text.primary" } }}>
                 <g.Icon sx={{ fontSize: 22, display: { xs: "none", md: "block" } }} />
@@ -809,7 +810,7 @@ export function SettingsPage({ focus: asked }: { focus?: string }) {
         {/* Left from a card goes back to its own group in the list, unless there's a button beside it. */}
         <Box key={group.key} data-testid={`tv-settings-group-${group.key}`} id="tv-settings-pane"
           data-nav-left="[data-testid=tv-settings-nav] [aria-current=page], #tv-settings-pane [data-nav]"
-          sx={{ minWidth: 0, animation: "tvSetIn .22s ease-out",
+          sx={{ minWidth: 0, animation: "tvSetIn var(--go-mid)",
             "@keyframes tvSetIn": { from: { opacity: 0, transform: "translateY(6px)" }, to: { opacity: 1, transform: "none" } },
             "@media (prefers-reduced-motion: reduce)": { animation: "none" },
             // Cards keep their own look; here they sit evenly spaced.
