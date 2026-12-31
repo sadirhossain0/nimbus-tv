@@ -1,3 +1,12 @@
+**Nimbus TV 1.15.0**
+- **Half a screen:** on a computer, a narrow window keeps the full menu and shows everything, also on half of a Mac's screen.
+- **Posters travel:** the poster you pick moves to its page, and back when you leave. Rows come up one after another.
+- **Going back lands where you were**, also far down a long list and sideways in a row.
+- **Faster screens:** on Android phones and tablets with a 90, 120 or 144 Hz screen, Nimbus TV asks for the full speed. Battery saver or your screen settings can still hold it at 60.
+- **Top 10 and New episodes** leave out videos you haven't sorted yet. You find those in the Unsorted row.
+- **Fixed on Android:** if the page inside the app crashes, or Android takes back its memory, it starts again instead of the whole app closing.
+- **This is a full update**, bigger than usual. On a Mac with 1.14.0 it installs itself: restart Nimbus TV when it says it's ready. With an older version, download it and drag it to Applications one last time.
+
 **Nimbus TV 1.14.0**
 - **Always on top:** in the Windows, Mac and Linux apps, press the pin in the player (or **T**) and the window stays in front of your other windows while something plays. You can make it smaller, too. On Linux with Wayland only the system can do this: right-click the title bar.
 - **Mac updates install themselves:** full updates used to open your browser. From the next one on, Nimbus TV downloads and checks a full update itself, and swaps it in when you restart or close the app. **On a Mac, install this version by hand one last time:** download it, open it, and drag Nimbus TV to Applications, replacing the old one.
