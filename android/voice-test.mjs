@@ -2,6 +2,7 @@
 // app's Search (not the system's), and "search for …" from another app (SearchEntry) opens Search with
 // that text, whether the app was running or not. The emulator has no speech recognizer, so the system
 // listening screen itself isn't tested here; the bridge must still answer without throwing.
+// Last, the page's own process is ended on purpose: the app has to stay open.
 //
 // Needs: a debuggable build (NIMBUS_DEBUGGABLE=1 android/build-apk.sh), a running emulator and adb.
 // Usage: node android/voice-test.mjs <apk>
@@ -18,10 +19,13 @@ const check = (ok, what) => {
   ok ? passed++ : failed++;
 };
 
-/** What Android said about the app, for when it doesn't start. */
-const said = () => {
-  try { return adb("logcat", "-d", "-t", "4000").split("\n").filter((l) => /AndroidRuntime|ActivityManager|ActivityTaskManager|app\.nimbus|Watchdog|ANR/.test(l)).slice(-60).join("\n"); } catch (e) { return `No log: ${e.message}`; }
-};
+/** The part of the device's log that says why the app closed. */
+function showLog() {
+  console.log("\n--- device log ---");
+  const log = adb("logcat", "-d", "-b", "main,system,crash,events").split("\n");
+  console.log(log.filter((l) => !/PackageWatchdog/.test(l) && /nimbus|AndroidRuntime|FATAL|ActivityTaskManager|am_kill|am_proc|am_crash|am_anr|lowmemorykiller|killinfo|Force stopping|sandboxed_process|page's process/i.test(l)).slice(-200).map((l) => l.slice(0, 400)).join("\n"));
+}
+process.on("exit", (code) => { if (code) try { showLog(); } catch (e) { console.log(`No log: ${e.message}`); } });
 
 let ws;
 let seq = 0;
@@ -34,7 +38,7 @@ async function connect() {
     await sleep(1000);
     try { pid = adb("shell", "pidof", PKG); } catch { /* not yet */ }
   }
-  if (!pid) throw new Error(`The app didn't start\n${said()}`);
+  if (!pid) throw new Error("The app isn't running");
   appPid = pid;
   let page;
   for (let i = 0; i < 60 && !page; i++) {
@@ -103,7 +107,7 @@ async function intoApp() {
 }
 
 adb("install", "-r", "-g", apk);
-// Not waiting for it with -W: with the emulator standing still, that waits for minutes and the app is never opened.
+// Not waiting for it with -W: on an emulator that stands still, that takes minutes.
 const open = () => {
   try {
     execFileSync("adb", ["shell", "am", "start", "-n", `${PKG}/app.nimbus.cloud.MainActivity`], { encoding: "utf8", timeout: 60000 });
@@ -112,18 +116,10 @@ const open = () => {
     console.log("The emulator took more than a minute to answer.");
   }
 };
-adb("logcat", "-c"); // the tests before this one closed the app too
+adb("logcat", "-G", "16M"); // room for all of it
+adb("logcat", "-b", "all", "-c"); // the tests before this one closed the app too
 open();
-try {
-  await connect();
-} catch (e) {
-  // Opened once more only if it was never opened: one that closed by itself is broken.
-  const log = said();
-  if (/Process: app\.nimbus\.tv|Force finishing activity .*app\.nimbus\.tv|app\.nimbus\.tv.* has died/.test(log) || !/didn't start/.test(e.message)) throw e;
-  console.log(`The emulator didn't open the app the first time.\n${log}`);
-  open();
-  await connect();
-}
+await connect();
 await intoApp();
 
 // The bridge answers (the emulator has no recognizer, so most likely false).
@@ -165,6 +161,14 @@ let nowPid = "";
 try { nowPid = adb("shell", "pidof", PKG); } catch { /* gone */ }
 check(nowPid === coldPid, `…in the same run of the app, no crash (${coldPid} → ${nowPid || "not running"})`);
 
+// 4. The page's own process ends, as when Android needs its memory: the app stays open and starts the page again.
+await js("window.__before = true");
+ws.send(JSON.stringify({ id: ++seq, method: "Page.crash" }));
+await sleep(4000);
+await connect();
+check(appPid === coldPid, `page's process ended: the app itself stays (${coldPid} → ${appPid})`);
+check((await until(`!window.__before && !!document.querySelector("[data-testid=demo-button], nav, [aria-label=Search]")`, 40000)) === true, "…and the page is back");
+
 try {
   adb("shell", "pidof", PKG);
   check(true, "the app is still running");
@@ -172,10 +176,5 @@ try {
   check(false, "the app is still running");
 }
 ws.close();
-if (failed) {
-  console.log("\n--- device log ---");
-  const log = adb("logcat", "-d").split("\n").filter((l) => /nimbus|AndroidRuntime|FATAL|ActivityTaskManager/i.test(l));
-  console.log(log.slice(-120).join("\n"));
-}
 console.log(`\n${passed}/${passed + failed} passed`);
 process.exit(failed ? 1 : 0);
