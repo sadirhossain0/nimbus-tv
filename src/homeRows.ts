@@ -18,6 +18,7 @@ export interface TopTen {
  * The profile's most watched titles: videos watched in the last 7 days count first (a binge of six
  * episodes beats one film), then the most recent. Fewer than three this week: everything ever
  * watched fills it (and the label drops "this week"). Nothing watched yet: empty.
+ * Unsorted videos aren't titles yet ("S03E13 - Ceasefire.mp4"); they have a row of their own.
  */
 export function topTen(titles: Title[], now = Date.now()): TopTen {
   const score = (t: Title) => {
@@ -25,7 +26,7 @@ export function topTen(titles: Title[], now = Date.now()): TopTen {
     for (const v of t.videos) if (hasWatched(v.progress) && now - v.progress.at < WEEK) week++;
     return week;
   };
-  const scored = titles.filter((t) => t.lastWatched > 0).map((t) => ({ t, week: score(t) }));
+  const scored = titles.filter((t) => t.lastWatched > 0 && t.cat !== "unsorted").map((t) => ({ t, week: score(t) }));
   const recent = scored.filter((s) => s.week > 0).sort((a, b) => b.week - a.week || b.t.lastWatched - a.t.lastWatched);
   if (recent.length >= 3) return { list: recent.slice(0, 10).map((s) => s.t), thisWeek: recent.length >= 10 || recent.length === scored.length };
   const all = scored.sort((a, b) => b.week - a.week || b.t.lastWatched - a.t.lastWatched);
@@ -43,7 +44,7 @@ export interface NewEpisode {
 export function newEpisodes(titles: Title[], now = Date.now()): NewEpisode[] {
   const out: NewEpisode[] = [];
   for (const t of titles) {
-    if (t.kind !== "show") continue;
+    if (t.kind !== "show" || t.cat === "unsorted") continue;
     const fresh = t.videos.filter((v) => now - v.file.date < 14 * DAY && !hasWatched(v.progress));
     if (!fresh.length) continue;
     // Only "new" when the show was there before them (a whole season arriving at once is "recently added").
