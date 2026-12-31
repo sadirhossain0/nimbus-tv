@@ -4,7 +4,18 @@ export const ACCENT = "linear-gradient(135deg, #8b5cff 0%, #ff4d7d 100%)";
 export const ACCENT_SOLID = "#9d6bff";
 export const ACCENT_DEEP = "#6f4ee0";
 
+/**
+ * From how wide a window gets the big layout (the menu on top or at the side, wide pictures). A computer's window
+ * already at half of a laptop's screen; a phone or tablet held in the hand only when it's wider.
+ */
+const MOUSE = typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
+export const WIDE = MOUSE ? 600 : 900;
+/** Big layout, little room: half of a laptop's screen. Not a TV or tablet, which can be this narrow too. */
+export const TIGHT_QUERY = "(max-width: 999.95px) and (pointer: fine)";
+export const TIGHT = `@media ${TIGHT_QUERY}`;
+
 export const theme = createTheme({
+  breakpoints: { values: { xs: 0, sm: MOUSE ? 480 : 600, md: WIDE, lg: 1200, xl: 1536 } },
   palette: {
     mode: "dark",
     primary: { main: ACCENT_SOLID, contrastText: "#fff" },
@@ -49,7 +60,8 @@ export const theme = createTheme({
     // noticing (the phone remote, the TV's own keyboard, autofill), which left a floating label on top of it.
     MuiInputLabel: { defaultProps: { shrink: true } },
     MuiOutlinedInput: { defaultProps: { notched: true } },
-    MuiDialog: { styleOverrides: { paper: { backgroundImage: "none", border: "1px solid rgba(255,255,255,0.08)" } } },
+    // Dialogs would take their widths from the breakpoints above.
+    MuiDialog: { styleOverrides: { paperWidthSm: { maxWidth: 600 }, paperWidthMd: { maxWidth: 900 }, paper: { backgroundImage: "none", border: "1px solid rgba(255,255,255,0.08)" } } },
     MuiPaper: { styleOverrides: { root: { backgroundImage: "none" } } },
     // Each screen has one (hidden) h1; visible titles under it are h2, so heading levels never skip.
     MuiTypography: { defaultProps: { variantMapping: { h3: "h2", h4: "h2", h5: "h2", h6: "h2", subtitle1: "h3", subtitle2: "h3" } } },

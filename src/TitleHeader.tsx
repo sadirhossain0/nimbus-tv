@@ -55,7 +55,7 @@ export function TitleHeader({ t, onPlay, onStartOver, onShuffle, subs, download,
           <Img url={poster || fallback} fallback={fallback} name={t.name} />
         </Box>
 
-        <Box sx={{ minWidth: 0, flex: 1, maxWidth: 920 }}>
+        <Box data-arrives sx={{ minWidth: 0, flex: 1, maxWidth: 920 }}>
           <Typography component="h1" sx={{ fontWeight: 900, letterSpacing: "-0.02em", lineHeight: 1.02, fontSize: { xs: 30, sm: 38, md: "clamp(40px, 3.6vw, 68px)" } }}>{t.name}</Typography>
 
           {(badges.length > 0 || subs) && (

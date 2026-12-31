@@ -6,10 +6,10 @@ import { img, useInfo } from "./tmdb";
 import { infoLine } from "./info";
 import { titleVideo, useVideoPicture } from "./art";
 import { episodeLabel, fmtDuration, isFinished, nextUp, runtimeOf, titleWatched, type Title, type Video } from "./model";
-import { ACCENT } from "./theme";
+import { ACCENT, WIDE } from "./theme";
 import { dwellProps, usePreloadShown } from "./preload";
 
-export const useWide = () => useMediaQuery("(min-width: 900px)");
+export const useWide = () => useMediaQuery(`(min-width: ${WIDE}px)`, { noSsr: true });
 export const GUTTER = { xs: 2, md: "4vw" };
 
 function hash(s: string) {
@@ -97,7 +97,7 @@ export const LIFT = {
 const CARD_CSS = `
 button.tvc{width:44vw;flex-shrink:0;display:block;text-align:left;border-radius:30px;position:relative;outline:none;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
 @media (min-width:600px){button.tvc{width:30vw}}
-@media (min-width:900px){button.tvc{width:clamp(220px,17vw,340px)}}
+@media (min-width:${WIDE}px){button.tvc{width:clamp(200px,17vw,340px)}}
 button.tvc::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 0 0 3px #fff,0 22px 44px rgba(0,0,0,.65);opacity:0;transition:opacity .18s ease}
 button.tvc:hover,button.tvc:focus-visible{transform:scale(1.06);z-index:2}
 button.tvc:hover::after,button.tvc:focus-visible::after{opacity:1}
@@ -113,6 +113,8 @@ button.tvc:hover::after,button.tvc:focus-visible::after{opacity:1}
 .tvc-done{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;font-size:13px;font-weight:900;box-shadow:0 1px 4px rgba(0,0,0,.5)}
 .tv-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .3s ease}
 .tv-img.on{opacity:1}
+.tv-ghost{position:fixed;z-index:1400;pointer-events:none;overflow:hidden}
+.tv-ghost img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
 @keyframes tvNavPop{0%{transform:scale(1)}35%{transform:scale(.84)}70%{transform:scale(1.1)}100%{transform:scale(1)}}
 nav [aria-current=page] svg{animation:tvNavPop .38s cubic-bezier(.3,.7,.4,1)}
 nav button svg{transition:transform .12s ease}
@@ -133,7 +135,7 @@ export function Card({ title, video, label, sub, progress, onClick, autofocus, w
   return (
     <ButtonBase data-nav data-nav-autofocus={autofocus || undefined} onClick={onClick} data-testid="tv-card" aria-label={label || title.name}
       focusRipple={false} {...dwellProps(preload)} className="tvc" style={width ? { width } : undefined}>
-      <div className="tvc-pic">
+      <div className="tvc-pic" data-title={title.id}>
         <Img url={url} fallback={fallback} name={title.name} bare />
         <div className={progress !== undefined ? "tvc-shade tvc-p" : "tvc-shade"}>
           <p className="tvc-name">{label || title.name}</p>

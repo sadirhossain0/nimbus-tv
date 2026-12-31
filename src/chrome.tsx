@@ -8,7 +8,7 @@
 import {
   AddRounded, AnimationRounded, BookmarkRounded, DownloadDoneRounded, HomeRounded, LiveTvRounded, MovieRounded, SearchRounded, SettingsRounded,
 } from "@mui/icons-material";
-import { Box, ButtonBase, Typography } from "@mui/material";
+import { Box, ButtonBase, Typography, useMediaQuery } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
 import { useUpdates } from "@core/updates";
 import { sourcesOf } from "./homeRows";
@@ -18,7 +18,7 @@ import { useLayout } from "./layouts";
 import { section, go, type Route } from "./nav";
 import { ProfileButton } from "./ProfilesUI";
 import { useTitles } from "./data";
-import { ACCENT } from "./theme";
+import { ACCENT, TIGHT, TIGHT_QUERY } from "./theme";
 
 export interface NavItem { route: Route; label: string; Icon: any; match: (r: Route) => boolean; }
 
@@ -46,14 +46,16 @@ const updateWaiting = (s = useUpdates.getState()) => !!s.available && s.latest?.
 export const useUpdateDot = () => useUpdates(updateWaiting);
 
 export const SIDEBAR_W = 232;
+const TIGHT_W = 188;
 const TOP_H = 72;
 const SHORT = "@media (max-height: 640px)";
 
 /** Which frame a wide screen gets, and how much room it takes. */
 export function useChrome(wide: boolean) {
   const layout = useLayout((s) => s.layout);
+  const tight = useMediaQuery(TIGHT_QUERY, { noSsr: true });
   const kind: "top" | "side" | "tabs" = !wide ? "tabs" : layout === "sidebar" ? "side" : "top";
-  return { kind, left: kind === "side" ? SIDEBAR_W : 0, top: kind === "top" ? TOP_H : 0 };
+  return { kind, left: kind === "side" ? (tight ? TIGHT_W : SIDEBAR_W) : 0, top: kind === "top" ? TOP_H : 0 };
 }
 
 /** Screens whose picture runs up under the top bar. */
@@ -70,7 +72,7 @@ function Brand({ big }: { big?: boolean }) {
       sx={{ display: "flex", alignItems: "center", gap: 1.25, flexShrink: 0, borderRadius: 2, px: 0.5, mx: -0.5,
         "& img": { transition: "transform .2s ease" }, "&:hover img": { transform: "rotate(-6deg) scale(1.06)" }, "&:active img": { transform: "scale(.92)" } }}>
       <Box component="img" src="./icon-dark.svg" alt="" sx={{ width: big ? 36 : 32, height: big ? 36 : 32, borderRadius: 1.5 }} />
-      <Typography sx={{ fontWeight: 800, fontSize: big ? 19 : 17, letterSpacing: "-0.01em", whiteSpace: "nowrap" }}>Nimbus TV</Typography>
+      <Typography sx={{ fontWeight: 800, fontSize: big ? 19 : 17, letterSpacing: "-0.01em", whiteSpace: "nowrap", ...(!big && { [TIGHT]: { display: "none" } }) }}>Nimbus TV</Typography>
     </ButtonBase>
   );
 }
@@ -94,7 +96,7 @@ export function TopBar({ route }: { route: Route }) {
   const pills = layout === "pills" && route.name === "home";
   return (
     <Box component="nav" data-testid="top-bar" data-row
-      sx={{ position: "fixed", top: 0, left: 0, right: 0, height: TOP_H, zIndex: 20, display: "flex", alignItems: "center", gap: { md: 3, lg: 4 }, px: "4vw",
+      sx={{ position: "fixed", top: 0, left: 0, right: 0, height: TOP_H, zIndex: 20, display: "flex", alignItems: "center", gap: { md: 3, lg: 4 }, px: "4vw", [TIGHT]: { gap: 1.5, px: 2 },
         [SHORT]: { height: 60 },
         transition: "background-color .25s ease, box-shadow .25s ease",
         bgcolor: solid ? "rgba(11,10,16,0.94)" : "transparent", boxShadow: solid ? "0 1px 0 rgba(255,255,255,0.06)" : "none",
@@ -105,7 +107,7 @@ export function TopBar({ route }: { route: Route }) {
           const on = n.match(route);
           return (
             <ButtonBase key={n.label} data-nav data-testid={navId(n.label)} onClick={() => section(n.route)} aria-current={on ? "page" : undefined}
-              sx={{ px: 1.5, py: 0.75, borderRadius: 2, fontSize: 16, fontWeight: on ? 800 : 600, color: on ? "#fff" : "rgba(255,255,255,0.68)", whiteSpace: "nowrap", position: "relative",
+              sx={{ px: 1.5, py: 0.75, borderRadius: 2, fontSize: 16, [TIGHT]: { px: "clamp(6px, 1.2vw, 12px)", fontSize: "clamp(14px, 2vw, 16px)" }, fontWeight: on ? 800 : 600, color: on ? "#fff" : "rgba(255,255,255,0.68)", whiteSpace: "nowrap", position: "relative",
                 transition: "color .15s ease", "&:hover, &:focus-visible": { color: "#fff", outline: "2px solid #fff" } }}>
               {n.label === "TV Series" ? "Shows" : n.label}
               {on && <Box sx={{ position: "absolute", left: 12, right: 12, bottom: 0, height: 2.5, borderRadius: 2, background: ACCENT }} />}
@@ -113,10 +115,10 @@ export function TopBar({ route }: { route: Route }) {
           );
         })}
       </Box>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexShrink: 0 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, [TIGHT]: { gap: 0 }, flexShrink: 0 }}>
         {pills && items.filter((n) => n.label === "My List").map((n) => (
           <ButtonBase key={n.label} data-nav data-testid={navId(n.label)} aria-label={n.label} onClick={() => section(n.route)}
-            sx={{ width: 44, height: 44, borderRadius: "50%", color: "rgba(255,255,255,0.8)", "&:hover, &:focus-visible": { color: "#fff", bgcolor: "rgba(255,255,255,0.12)", outline: "2px solid #fff" } }}>
+            sx={{ width: 44, height: 44, [TIGHT]: { width: 38, height: 38 }, borderRadius: "50%", color: "rgba(255,255,255,0.8)", "&:hover, &:focus-visible": { color: "#fff", bgcolor: "rgba(255,255,255,0.12)", outline: "2px solid #fff" } }}>
             <n.Icon />
           </ButtonBase>
         ))}
@@ -124,7 +126,7 @@ export function TopBar({ route }: { route: Route }) {
           const on = n.match(route);
           return (
             <ButtonBase key={n.label} data-nav data-testid={navId(n.label)} aria-label={n.label} aria-current={on ? "page" : undefined} onClick={() => section(n.route)}
-              sx={{ width: 44, height: 44, borderRadius: "50%", color: on ? "#fff" : "rgba(255,255,255,0.8)", bgcolor: on ? "rgba(255,255,255,0.14)" : "transparent",
+              sx={{ width: 44, height: 44, [TIGHT]: { width: 38, height: 38 }, borderRadius: "50%", color: on ? "#fff" : "rgba(255,255,255,0.8)", bgcolor: on ? "rgba(255,255,255,0.14)" : "transparent",
                 "&:hover, &:focus-visible": { color: "#fff", bgcolor: "rgba(255,255,255,0.12)", outline: "2px solid #fff" } }}>
               <Box sx={{ position: "relative", display: "grid", placeItems: "center" }}>
                 <n.Icon />
@@ -163,7 +165,7 @@ export function SideBar({ route }: { route: Route }) {
   };
   return (
     <Box component="nav" data-testid="side-bar" data-nav-up="![data-testid=side-bar] [data-nav]" data-nav-down="![data-testid=side-bar] [data-nav]"
-      sx={{ position: "fixed", left: 0, top: 0, bottom: 0, width: SIDEBAR_W, zIndex: 20, display: "flex", flexDirection: "column", bgcolor: "#131219", borderRight: "1px solid rgba(255,255,255,0.05)",
+      sx={{ position: "fixed", left: 0, top: 0, bottom: 0, width: SIDEBAR_W, [TIGHT]: { width: TIGHT_W }, zIndex: 20, display: "flex", flexDirection: "column", bgcolor: "#131219", borderRight: "1px solid rgba(255,255,255,0.05)",
         overflowY: "auto", scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}>
       <Box sx={{ px: 2.5, pt: 3, pb: 2, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, [SHORT]: { pt: 1.5, pb: 1 } }}>
         <Brand big />

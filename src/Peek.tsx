@@ -17,6 +17,7 @@ import { playTitle } from "./screens";
 import { MyListButton } from "./MyListUI";
 import { type Credit, type Info, img, loadInfo, tmdbOn, useTmdb } from "./tmdb";
 import { Img, playLabel, usePicture, useWide } from "./ui";
+import { WIDE } from "./theme";
 
 type Target = { title: Title } | { credit: Credit; person?: string };
 const usePeek = create<{ target: Target | null }>(() => ({ target: null }));
@@ -63,7 +64,7 @@ export const peekCredit = (credit: Credit, person?: string) => open({ credit, pe
  * page (so do unsorted videos, whose page is where they get sorted).
  */
 export function openTitle(t: Title) {
-  if (t.cat === "unsorted" || matchMedia("(min-width: 900px)").matches) go({ name: "title", id: t.id });
+  if (t.cat === "unsorted" || matchMedia(`(min-width: ${WIDE}px)`).matches) go({ name: "title", id: t.id });
   else peekTitle(t);
 }
 
@@ -118,12 +119,13 @@ function whoLines(info?: Info | null): [string, string][] {
   return out;
 }
 
-function Body({ pic, name, meta, overview, loading, who, note, children }: {
+function Body({ pic, id, name, meta, overview, loading, who, note, children }: {
+  id?: string;
   pic: ReactNode; name: string; meta?: string; overview?: string; loading?: boolean; who: [string, string][]; note?: string; children?: ReactNode;
 }) {
   return (
     <>
-      <Box sx={{ position: "relative", aspectRatio: "16 / 9", bgcolor: "#1d1a27", overflow: "hidden" }}>
+      <Box data-title={id} sx={{ position: "relative", aspectRatio: "16 / 9", bgcolor: "#1d1a27", overflow: "hidden" }}>
         {pic}
         <Box sx={{ position: "absolute", inset: 0, background: "linear-gradient(0deg, #16141d 0%, transparent 45%)" }} />
         <IconButton data-nav data-nav-autofocus={!children || undefined} autoFocus={!children} data-testid="peek-close" aria-label="Close" onClick={() => closePeek()}
@@ -155,7 +157,7 @@ function TitlePeek({ t }: { t: Title }) {
   const { url, fallback, info } = usePicture(t, titleVideo(t), false);
   const looking = useTmdb((s) => s.status !== "off" && s.status !== "badkey" && !(t.id in s.matches));
   return (
-    <Body pic={<Img url={url} fallback={fallback} name={t.name} big bare />} name={t.name} meta={infoLine(t, info)} overview={info?.overview}
+    <Body id={t.id} pic={<Img url={url} fallback={fallback} name={t.name} big bare />} name={t.name} meta={infoLine(t, info)} overview={info?.overview}
       loading={tmdbOn() && looking && t.cat !== "unsorted"} who={whoLines(info)}>
       <Button data-nav data-nav-autofocus autoFocus data-testid="peek-play" onClick={() => closePeek(() => playTitle(t))} startIcon={<PlayArrowRounded sx={{ fontSize: "26px !important" }} />}
         sx={{ flex: { xs: "1 1 100%", sm: "0 0 auto" }, px: 3, py: 1.1, fontSize: 16, bgcolor: "#fff", color: "#000", "&:hover, &:focus-visible": { bgcolor: "rgba(255,255,255,0.82)" } }}>

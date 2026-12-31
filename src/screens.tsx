@@ -9,6 +9,7 @@ import {
 } from "@mui/icons-material";
 import {
   Box, Button, ButtonBase, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputBase, List, ListItemButton, ListItemText, Typography,
+  useMediaQuery,
 } from "@mui/material";
 import { APP_NAME, APP_VERSION } from "@config";
 import { ReportCard, ShortcutsCard } from "./ReportCard";
@@ -43,7 +44,7 @@ import { allVideos, CATS, continueWatching, copiesOf, episodeLabel, fmtDuration,
 import { EpisodeWatchedButton, MarkWatchedButton } from "./Watched";
 import { go, back, replace } from "./nav";
 import { clearLocalProgress } from "./progress";
-import { ACCENT } from "./theme";
+import { ACCENT, TIGHT, TIGHT_QUERY, WIDE } from "./theme";
 import { Card, GUTTER, Hero, Img, ProgressLine, Row, ROW_MAX, SeeAllCard, TitleGrid, useWide, progressOf, titleMeta } from "./ui";
 import { infoLine } from "./info";
 import { type SettingKey, settingDomId, settingShown } from "./SearchScreen";
@@ -377,13 +378,15 @@ export function Browse({ cat }: { cat: Cat }) {
   }, [titles, cat, sort]);
   const { filters, setFilters, shown, options, sources, on } = useBrowseFilters(cat, list);
   const [filtering, setFiltering] = useState(false);
-  const narrow = !useWide();
+  // Only the icons of the buttons, where the name and the sort order need the room.
+  const tight = useMediaQuery(TIGHT_QUERY, { noSsr: true });
+  const narrow = !useWide() || tight;
   return (
     <Box sx={{ px: GUTTER, pt: { xs: 2, md: 5 }, pb: 10 }}>
       {/* Phones: the name and icon buttons on one line, the sort chips under them (scrolling sideways). */}
       <Box sx={{ display: "flex", alignItems: "center", columnGap: { xs: 0.5, md: 2 }, rowGap: 1.5, flexWrap: "wrap", mb: 3 }}>
-        <Typography variant="h3" sx={{ fontSize: { xs: 30, md: 44 }, flex: 1, minWidth: 0 }} noWrap>{label}</Typography>
-        <Box data-testid="browse-sorts" data-row sx={{ display: list.length ? "flex" : "none", gap: 1, order: { xs: 3, md: 0 }, flexBasis: { xs: "100%", md: "auto" }, overflowX: "auto", scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" }, py: 0.5 }}>
+        <Typography variant="h3" sx={{ fontSize: { xs: 30, md: 44 }, [TIGHT]: { fontSize: "clamp(30px, 4.4vw, 44px)" }, flex: 1, minWidth: 0 }} noWrap>{label}</Typography>
+        <Box data-testid="browse-sorts" data-row sx={{ display: list.length ? "flex" : "none", gap: 1, order: { xs: 3, md: 0 }, flexBasis: { xs: "100%", md: "auto" }, overflowX: "auto", scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" }, py: 0.5 , "@media (max-width: 719.95px)": { order: 3, flexBasis: "100%" } }}>
           {(["added", "name", "year"] as const).map((s) => (
             <Chip key={s} data-nav clickable label={{ added: "Recently added", name: "A–Z", year: "Year" }[s]} onClick={() => setSort(s)}
               color={sort === s ? "primary" : "default"} variant={sort === s ? "filled" : "outlined"} sx={{ flexShrink: 0, "&:focus-visible": { outline: "3px solid #fff" } }} />
@@ -781,7 +784,7 @@ export function SettingsPage({ focus: asked }: { focus?: string }) {
   return (
     <Box sx={{ px: GUTTER, pt: { xs: 2, md: 5 }, pb: 10, maxWidth: 1180 }}>
       <Typography variant="h3" sx={{ fontSize: { xs: 30, md: 44 }, mb: { xs: 2, md: 4 } }}>Settings</Typography>
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "250px minmax(0, 1fr)" }, gap: { xs: 2, md: 6 }, alignItems: "start" }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "250px minmax(0, 1fr)" }, gap: { xs: 2, md: 6 }, alignItems: "start", ...(WIDE < 900 && { [TIGHT]: { gridTemplateColumns: { md: "196px minmax(0, 1fr)" }, columnGap: { md: 3 } } }) }}>
         {/* Moving along the list (remote, keyboard or tap) shows that group; Right goes into it. */}
         <Box component="nav" ref={strip} aria-label="Settings groups" data-testid="tv-settings-nav"
           sx={{ position: { xs: "relative", md: "sticky" }, top: { md: 24 }, display: "flex", flexDirection: { xs: "row", md: "column" }, gap: 0.5,
@@ -791,7 +794,7 @@ export function SettingsPage({ focus: asked }: { focus?: string }) {
             return (
               <ButtonBase key={g.key} data-nav data-nav-autofocus={on || undefined} data-testid={`tv-settings-${g.key}`}
                 aria-current={on ? "page" : undefined} onFocus={() => setOpen(g.key)} onClick={() => setOpen(g.key)}
-                sx={{ justifyContent: "flex-start", gap: 1.5, px: { xs: 1.75, md: 2 }, py: { xs: 1, md: 1.4 }, borderRadius: 999, flexShrink: 0,
+                sx={{ justifyContent: "flex-start", textAlign: "left", gap: 1.5, px: { xs: 1.75, md: 2 }, py: { xs: 1, md: 1.4 }, borderRadius: 999, flexShrink: 0,
                   color: on ? "text.primary" : "text.secondary", bgcolor: on ? "rgba(255,255,255,0.1)" : "transparent",
                   transition: "background-color .18s ease, color .18s ease", fontSize: { xs: 15, md: 17 }, fontWeight: on ? 700 : 500,
                   "&:hover": { bgcolor: "rgba(255,255,255,0.07)" },

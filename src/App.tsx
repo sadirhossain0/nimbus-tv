@@ -15,6 +15,7 @@ import { SignInEnded } from "./SignInEnded";
 import { ChannelsPage } from "./ChannelsUI";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AddMedia } from "./AddMedia";
+import { arrive, installTravel, rowsIn } from "./travel";
 import { installHistory, section, useNav, type Route } from "./nav";
 import { installDesktopBack } from "@core/desktopBack";
 import { installShortcutKey, ShortcutSheet } from "@core/shortcutSheet";
@@ -65,6 +66,7 @@ let bootPromise: Promise<void> | null = null;
 function boot() {
   return (bootPromise ||= (async () => {
     installHistory();
+    installTravel();
     installNativeBridge();
     // LG asks apps to confirm before Back leaves them.
     installSpatialNav(() => back() || (isWebOS ? askToLeave() : leaveApp()));
@@ -229,28 +231,47 @@ function Shell() {
   const mainRef = useRef<HTMLElement>(null);
   // Where each screen was scrolled to and what had focus, so Back (or closing the player) returns
   // to the same place instead of the top. Kept per screen in the stack; forgotten with it.
-  const places = useRef(new Map<Route, { y: number; focus: string | null }>());
+  const places = useRef(new Map<Route, { y: number; focus: string | null; rows?: Record<string, number> }>());
   const shown = useRef<Route | null>(null);
   useLayoutEffect(() => { shown.current = player ? null : below; });
   useEffect(() => {
     const save = () => {
       const r = shown.current;
-      if (r) places.current.set(r, { y: window.scrollY, focus: placeKey(document.activeElement) });
+      if (r) places.current.set(r, { y: window.scrollY, focus: placeKey(document.activeElement), rows: places.current.get(r)?.rows });
     };
+    // How far each row was moved sideways.
+    const sideways = (e: Event) => {
+      const r = shown.current, el = e.target;
+      const row = el instanceof HTMLElement && el.closest("main [data-row]");
+      if (!r || !row) return;
+      const was = places.current.get(r);
+      places.current.set(r, { y: window.scrollY, focus: was?.focus ?? null, rows: { ...was?.rows, [rowKey(row)]: (el as HTMLElement).scrollLeft } });
+    };
+    document.addEventListener("scroll", sideways, { capture: true, passive: true });
     window.addEventListener("scroll", save, { passive: true });
     // Only focus in the screen itself: a closing menu gives it back to its button, on a screen just opened.
     const focused = (e: FocusEvent) => { if (mainRef.current?.contains(e.target as Node)) save(); };
     document.addEventListener("focusin", focused);
-    return () => { window.removeEventListener("scroll", save); document.removeEventListener("focusin", focused); };
+    return () => { window.removeEventListener("scroll", save); document.removeEventListener("scroll", sideways, true); document.removeEventListener("focusin", focused); };
   }, []);
   useEffect(() => {
     // Screens that left the stack start fresh next time (a tab opened again starts at the top).
     for (const r of places.current.keys()) if (!stack.includes(r)) places.current.delete(r);
     if (player) return;
     const place = places.current.get(route);
-    const restore = () => window.scrollTo({ top: place ? place.y : 0 });
+    const rows = place?.rows;
+    const restore = () => {
+      window.scrollTo({ top: place ? place.y : 0 });
+      if (!rows) return;
+      for (const row of document.querySelectorAll("main [data-row]")) {
+        const x = rows[rowKey(row)];
+        if (x) for (const el of row.children) if (el.scrollWidth > el.clientWidth) el.scrollLeft = x;
+      }
+    };
     restore();
     // A short fade into the new screen (opacity only: cheap on TVs, and fixed layers don't move).
+    arrive();
+    if (!place && mainRef.current) rowsIn(mainRef.current);
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) mainRef.current?.animate?.([{ opacity: 0.35 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
     const frame = requestAnimationFrame(restore);
     const id = setTimeout(() => {
@@ -285,6 +306,9 @@ function Shell() {
     </Box>
   );
 }
+
+/** Several rows can be of one kind ("Because you watched…"): their heading tells them apart. */
+const rowKey = (row: Element) => `${row.getAttribute("data-testid")}|${row.firstElementChild?.textContent?.slice(0, 80)}`;
 
 /** Names a focused card or button well enough to find it again after Back. */
 function placeKey(el: Element | null) {

@@ -193,7 +193,7 @@ export function Search() {
         "&:focus-within": { boxShadow: "0 0 0 2px #fff" } }}>
         <SearchRounded sx={{ fontSize: 30, color: "text.secondary" }} />
         <InputBase autoFocus fullWidth placeholder="Titles, episodes, actors, genres, settings" value={q} onChange={(e) => setQ(e.target.value)}
-          inputProps={{ "data-nav": true, "data-nav-autofocus": true, "data-testid": "tv-search", "aria-label": "Search" }} sx={{ fontSize: { xs: 20, md: 26 } }} />
+          inputProps={{ "data-nav": true, "data-nav-autofocus": true, "data-testid": "tv-search", "aria-label": "Search" }} sx={{ fontSize: { xs: 20, md: "clamp(20px, 2.9vw, 26px)" } }} />
         {canTalk && (
           <Tooltip title={voice.state === "listening" ? "Stop listening" : "Search by voice"}>
             <IconButton data-nav data-testid="search-voice" onClick={listen} aria-pressed={voice.state === "listening"}

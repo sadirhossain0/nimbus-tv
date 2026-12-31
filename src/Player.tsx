@@ -1180,7 +1180,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
             onMouseMove={(e) => setHover({ x: e.clientX - barRef.current!.getBoundingClientRect().left, t: timeAt(e.clientX) })}
             onMouseLeave={() => setHover(null)}
             onClick={(e) => seekTo(timeAt(e.clientX))}>
-            <Box sx={{ position: "absolute", left: 0, right: 0, height: focusZone === "bar" || hover ? 6 : 4, borderRadius: 4, bgcolor: "rgba(255,255,255,0.25)", overflow: "hidden", transition: "height .15s" }}>
+            <Box sx={{ position: "absolute", left: 0, right: 0, height: 4, transform: focusZone === "bar" || hover ? "scaleY(1.5)" : "none", borderRadius: 4, bgcolor: "rgba(255,255,255,0.25)", overflow: "hidden", transition: "transform .15s" }}>
               <Box sx={{ position: "absolute", inset: 0, width: `${dur ? (buffered / dur) * 100 : 0}%`, bgcolor: "rgba(255,255,255,0.3)" }} />
               <Box sx={{ position: "absolute", inset: 0, width: `${pct}%`, background: ACCENT }} />
             </Box>
@@ -1204,13 +1204,13 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
           <IconButton data-pbtn onClick={() => { seekTo(time - 10); showFlash("back"); }} aria-label="Back 10 seconds" sx={PBTN}><Replay10Rounded /></IconButton>
           <IconButton data-pbtn onClick={() => { seekTo(time + 10); showFlash("fwd"); }} aria-label="Forward 10 seconds" sx={PBTN}><Forward10Rounded /></IconButton>
           {hasVolume && (
-            <Box data-testid="volume" sx={{ display: "flex", alignItems: "center", "&:hover .vol, &:focus-within .vol": { width: 96, opacity: 1, mr: 1 } }}>
+            <Box data-testid="volume" sx={{ display: "flex", alignItems: "center", "&:hover .vol, &:focus-within .vol": { width: 96, opacity: 1, mr: 1, transform: "none", transition: "transform .2s ease, opacity .2s ease" } }}>
               <IconButton data-pbtn onClick={() => setVol((x) => ({ ...x, muted: !x.muted || x.level === 0, level: x.level || 0.5 }))} aria-label={vol.muted ? "Unmute" : "Mute"} sx={PBTN}>
                 {vol.muted || vol.level === 0 ? <VolumeOffRounded /> : vol.level < 0.5 ? <VolumeDownRounded /> : <VolumeUpRounded />}
               </IconButton>
               <Box className="vol" component="input" type="range" min={0} max={1} step={0.05} aria-label="Volume" tabIndex={-1}
                 value={vol.muted ? 0 : vol.level} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setVol({ level: Number(e.target.value), muted: Number(e.target.value) === 0 })}
-                sx={{ width: 0, opacity: 0, transition: "width .2s ease, opacity .2s ease, margin .2s ease", accentColor: "#fff", cursor: "pointer", height: 4 }} />
+                sx={{ width: 0, opacity: 0, transform: "scaleX(.2)", transformOrigin: "left", transition: "transform .2s ease, opacity .2s ease, width 0s .2s, margin 0s .2s", accentColor: "#fff", cursor: "pointer", height: 4 }} />
             </Box>
           )}
           <Box sx={{ flex: 1 }} />

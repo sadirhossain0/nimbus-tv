@@ -203,7 +203,7 @@ export function SignIn() {
   return (
     <Box component="main" data-testid="tv-signin" sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", px: { xs: 2, md: 6 }, py: 4,
       background: "radial-gradient(70% 60% at 20% 10%, rgba(139,92,255,0.22), transparent 60%), radial-gradient(60% 60% at 90% 90%, rgba(255,77,125,0.16), transparent 60%)" }}>
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1.1fr 0.9fr" }, gap: { xs: 4, md: 8 }, alignItems: "center", maxWidth: 1200, width: "100%" }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1.1fr 0.9fr" }, "@media (max-width: 859.95px)": { gridTemplateColumns: "1fr" }, gap: { xs: 4, md: 8 }, alignItems: "center", maxWidth: 1200, width: "100%" }}>
         <Box>
           <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
             <Box component="img" src="./icon-dark.svg" alt="" sx={{ width: 64, height: 64, borderRadius: 3 }} />
