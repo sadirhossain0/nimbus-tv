@@ -32,6 +32,9 @@ ok(top.thisWeek, "everything in it watched this week: 'this week'");
 top = topTen([film, old, never], NOW);
 eq([top.list.map((t) => t.id), top.thisWeek], [["Film", "Old"], false], "fewer than three this week: filled with everything watched");
 eq(topTen([never], NOW).list, [], "nothing watched yet: no Top 10");
+const loose = { ...T("S03E13 - Ceasefire.mp4", "show", [vid({ ep: 13, at: NOW - 3600_000 })]), cat: "unsorted" } as Title;
+eq(topTen([loose, film, binge, two], NOW).list.map((t) => t.id), ["Binge", "Two", "Film"], "a video not sorted yet isn't in the Top 10");
+eq(newEpisodes([{ ...loose, videos: [vid({ ep: 13, date: NOW - DAY })] }], NOW), [], "…nor in New episodes");
 
 // New episodes.
 const show = T("Show", "show", [vid({ ep: 1, at: NOW - 20 * DAY }), vid({ ep: 2, date: NOW - 2 * DAY }), vid({ ep: 3, date: NOW - 5 * 3600_000 })]);

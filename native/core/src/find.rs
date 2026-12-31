@@ -13,8 +13,9 @@ const DAY: i64 = 86_400_000;
 
 /// The profile's most watched titles, and whether that's "this week": videos watched in the last 7 days count first (six episodes
 /// beat one film), then the most recent. With fewer than three this week, everything ever watched fills it.
+/// Unsorted videos aren't titles yet; they have a row of their own.
 pub fn top_ten(titles: &[Title], now: i64) -> (Vec<&Title>, bool) {
-    let mut all: Vec<(usize, &Title)> = titles.iter().filter(|t| t.last_watched > 0).map(|t| (t.videos.iter().filter(|v| v.progress.is_some_and(|p| p.watched() && now - p.at < 7 * DAY)).count(), t)).collect();
+    let mut all: Vec<(usize, &Title)> = titles.iter().filter(|t| t.last_watched > 0 && t.cat != Cat::Unsorted).map(|t| (t.videos.iter().filter(|v| v.progress.is_some_and(|p| p.watched() && now - p.at < 7 * DAY)).count(), t)).collect();
     all.sort_by_key(|x| (Reverse(x.0), Reverse(x.1.last_watched)));
     let recent = all.iter().filter(|x| x.0 > 0).count();
     let take = if recent >= 3 { recent } else { all.len() }.min(10);
@@ -23,7 +24,7 @@ pub fn top_ten(titles: &[Title], now: i64) -> (Vec<&Title>, bool) {
 
 /// Shows with unwatched episodes added in the last 14 days: the newest of each, and how many. The newest first.
 pub fn new_episodes(titles: &[Title], now: i64) -> Vec<(&Title, &Video, usize)> {
-    let mut out: Vec<(&Title, &Video, usize)> = titles.iter().filter(|t| t.kind == Kind::Show).filter_map(|t| {
+    let mut out: Vec<(&Title, &Video, usize)> = titles.iter().filter(|t| t.kind == Kind::Show && t.cat != Cat::Unsorted).filter_map(|t| {
         let fresh: Vec<&Video> = t.videos.iter().filter(|v| now - v.file.date < 14 * DAY && !v.watched()).collect();
         // Only "new" when the show was there before them (a whole season at once is "recently added").
         if fresh.len() == t.videos.len() && t.videos.len() > 3 {
