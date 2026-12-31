@@ -34,7 +34,7 @@ export function PosterCard({ title, onClick, width = POSTER_W, autofocus }: { ti
         <Img url={poster || url} fallback={fallback} name={title.name} bare />
         {!poster && (
           <Box sx={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 50%, rgba(0,0,0,0.85) 100%)", display: "flex", alignItems: "flex-end", p: 1.25 }}>
-            <Typography sx={{ ...titleType(title.name, 0.95), fontSize: { xs: 20, md: 24 }, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{title.name}</Typography>
+            <Typography sx={{ ...titleType(title.name, 0.95), fontSize: { xs: 20, md: 24 }, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", overflowWrap: "anywhere" }}>{title.name}</Typography>
           </Box>
         )}
       </Box>

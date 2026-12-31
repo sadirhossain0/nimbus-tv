@@ -34,7 +34,7 @@ export function TitleArt({ name, big, bare }: { name: string; big?: boolean; bar
     <Box sx={{ position: "absolute", inset: 0, display: "flex", alignItems: "flex-end", p: big ? 4 : 1.5,
       background: `radial-gradient(120% 90% at 85% 10%, hsl(${(h + 40) % 360} 70% 32%) 0%, transparent 60%), linear-gradient(145deg, hsl(${h} 55% 20%), hsl(${(h + 300) % 360} 45% 9%))` }}>
       {!bare && <Typography sx={{ ...titleType(name), fontSize: big ? "clamp(40px, 7vw, 104px)" : 26, color: "rgba(255,255,255,0.92)",
-        display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", textShadow: "0 2px 18px rgba(0,0,0,0.4)" }}>
+        display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", overflowWrap: "anywhere", textShadow: "0 2px 18px rgba(0,0,0,0.4)" }}>
         {name}
       </Typography>}
     </Box>

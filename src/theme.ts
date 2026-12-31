@@ -60,6 +60,8 @@ export const theme = createTheme({
       defaultProps: { disableFocusRipple: true },
       styleOverrides: { root: { "&:focus-visible, &.Mui-focusVisible": { outline: "3px solid #fff", outlineOffset: 2 } } },
     },
+    // (Inside the switch's own box, which cuts off what sticks out.)
+    MuiSwitch: { styleOverrides: { switchBase: { "&.Mui-focusVisible": { outline: "3px solid #fff", outlineOffset: -5 } } } },
     // Labels stay on the border, never over the text: on a TV the value can arrive without the field
     // noticing (the phone remote, the TV's own keyboard, autofill), which left a floating label on top of it.
     MuiInputLabel: { defaultProps: { shrink: true } },
