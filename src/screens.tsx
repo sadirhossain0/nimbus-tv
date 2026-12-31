@@ -379,12 +379,13 @@ export function Browse({ cat }: { cat: Cat }) {
   const { filters, setFilters, shown, options, sources, on } = useBrowseFilters(cat, list);
   const [filtering, setFiltering] = useState(false);
   // Only the icons of the buttons, where the name and the sort order need the room.
-  const narrow = useMediaQuery(TIGHT_QUERY, { noSsr: true });
+  const tight = useMediaQuery(TIGHT_QUERY, { noSsr: true });
+  const narrow = !useWide() || tight;
   return (
     <Box sx={{ px: GUTTER, pt: { xs: 2, md: 5 }, pb: 10 }}>
       {/* Phones: the name and icon buttons on one line, the sort chips under them (scrolling sideways). */}
       <Box sx={{ display: "flex", alignItems: "center", columnGap: { xs: 0.5, md: 2 }, rowGap: 1.5, flexWrap: "wrap", mb: 3 }}>
-        <Typography variant="h3" sx={{ fontSize: { xs: 30, md: "clamp(32px, 4.4vw, 44px)" }, flex: 1, minWidth: 0 }} noWrap>{label}</Typography>
+        <Typography variant="h3" sx={{ fontSize: { xs: 30, md: 44 }, [TIGHT]: { fontSize: "clamp(30px, 4.4vw, 44px)" }, flex: 1, minWidth: 0 }} noWrap>{label}</Typography>
         <Box data-testid="browse-sorts" data-row sx={{ display: list.length ? "flex" : "none", gap: 1, order: { xs: 3, md: 0 }, flexBasis: { xs: "100%", md: "auto" }, overflowX: "auto", scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" }, py: 0.5 , "@media (max-width: 719.95px)": { order: 3, flexBasis: "100%" } }}>
           {(["added", "name", "year"] as const).map((s) => (
             <Chip key={s} data-nav clickable label={{ added: "Recently added", name: "A–Z", year: "Year" }[s]} onClick={() => setSort(s)}

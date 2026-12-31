@@ -104,7 +104,14 @@ async function intoApp() {
 
 adb("install", "-r", "-g", apk);
 // Not waiting for it with -W: with the emulator standing still, that waits for minutes and the app is never opened.
-const open = () => adb("shell", "am", "start", "-n", `${PKG}/app.nimbus.cloud.MainActivity`);
+const open = () => {
+  try {
+    execFileSync("adb", ["shell", "am", "start", "-n", `${PKG}/app.nimbus.cloud.MainActivity`], { encoding: "utf8", timeout: 60000 });
+  } catch (e) {
+    if (e.code !== "ETIMEDOUT") throw e;
+    console.log("The emulator took more than a minute to answer.");
+  }
+};
 adb("logcat", "-c"); // the tests before this one closed the app too
 open();
 try {

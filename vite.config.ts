@@ -12,7 +12,8 @@ const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 export default defineConfig({
   base: "./",
   define: { __APP_VERSION__: JSON.stringify(pkg.version), __APP_FLAVOR__: JSON.stringify("tv") },
-  resolve: { alias: { "@core": r("./nimbus/src/core"), "@config": r("./nimbus/src/config.ts") } },
+  // One copy of these for both apps: a second one (nimbus/node_modules) does not know the theme, so what is shared came out white.
+  resolve: { dedupe: ["react", "react-dom", "@mui/material", "@mui/icons-material", "@emotion/react", "@emotion/styled", "zustand"], alias: { "@core": r("./nimbus/src/core"), "@config": r("./nimbus/src/config.ts") } },
   plugins: [
     react(),
     precacheList(),

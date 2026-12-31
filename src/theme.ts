@@ -10,8 +10,8 @@ export const ACCENT_DEEP = "#6f4ee0";
  */
 const MOUSE = typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
 export const WIDE = MOUSE ? 600 : 900;
-/** Big layout, little room: half of a laptop's screen. */
-export const TIGHT_QUERY = "(max-width: 999.95px)";
+/** Big layout, little room: half of a laptop's screen. Not a TV or tablet, which can be this narrow too. */
+export const TIGHT_QUERY = "(max-width: 999.95px) and (pointer: fine)";
 export const TIGHT = `@media ${TIGHT_QUERY}`;
 
 export const theme = createTheme({
