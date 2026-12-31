@@ -18,6 +18,11 @@ const check = (ok, what) => {
   ok ? passed++ : failed++;
 };
 
+/** What Android said about the app, for when it doesn't start. */
+const said = () => {
+  try { return adb("logcat", "-d", "-t", "4000").split("\n").filter((l) => /AndroidRuntime|ActivityManager|ActivityTaskManager|app\.nimbus|Watchdog|ANR/.test(l)).slice(-60).join("\n"); } catch (e) { return `No log: ${e.message}`; }
+};
+
 let ws;
 let seq = 0;
 const waiting = new Map();
@@ -29,7 +34,7 @@ async function connect() {
     await sleep(1000);
     try { pid = adb("shell", "pidof", PKG); } catch { /* not yet */ }
   }
-  if (!pid) throw new Error("The app didn't start");
+  if (!pid) throw new Error(`The app didn't start\n${said()}`);
   appPid = pid;
   let page;
   for (let i = 0; i < 60 && !page; i++) {
@@ -98,8 +103,20 @@ async function intoApp() {
 }
 
 adb("install", "-r", "-g", apk);
-adb("shell", "am", "start", "-W", "-n", `${PKG}/app.nimbus.cloud.MainActivity`);
-await connect();
+// Not waiting for it with -W: with the emulator standing still, that waits for minutes and the app is never opened.
+const open = () => adb("shell", "am", "start", "-n", `${PKG}/app.nimbus.cloud.MainActivity`);
+adb("logcat", "-c"); // the tests before this one closed the app too
+open();
+try {
+  await connect();
+} catch (e) {
+  // Opened once more only if it was never opened: one that closed by itself is broken.
+  const log = said();
+  if (/Process: app\.nimbus\.tv|Force finishing activity .*app\.nimbus\.tv|app\.nimbus\.tv.* has died/.test(log) || !/didn't start/.test(e.message)) throw e;
+  console.log(`The emulator didn't open the app the first time.\n${log}`);
+  open();
+  await connect();
+}
 await intoApp();
 
 // The bridge answers (the emulator has no recognizer, so most likely false).
