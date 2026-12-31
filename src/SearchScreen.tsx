@@ -21,6 +21,8 @@ import {
   CloseRounded,
   InsightsRounded,
 } from "@mui/icons-material";
+import { PosterRow } from "./homes";
+import { unwatched } from "./homeRows";
 import { Box, Button, ButtonBase, Chip, IconButton, InputBase, Tooltip, Typography } from "@mui/material";
 import { rank, type Entry } from "@core/finder";
 import { sync, useLibrary } from "@core/library";
@@ -169,6 +171,9 @@ export function Search() {
     return rank(query, [...all.values()], 8);
   }, [titles, tm.matches, tm.info, query, kid]);
   const genres = useMemo(() => libraryGenres(titles, infoOf).slice(0, 12), [titles, infoOf]);
+  const newest = useMemo(() => titles.filter((t) => t.cat !== "unsorted").sort((a, b) => b.added - a.added).slice(0, 15), [titles]);
+  // Not the same posters twice in a row.
+  const fresh = useMemo(() => { const seen = new Set(newest.map((t) => t.id)); return unwatched(titles).filter((t) => !seen.has(t.id)).slice(0, 15); }, [titles, newest]);
   const nothing = query && !titleHits.length && !episodeHits.length && !appHits.length && !people.length;
 
   // Remote: Up from the top row of results goes back to the search field (not to the side rail).
@@ -239,6 +244,14 @@ export function Search() {
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
             {genres.map((g) => <Chip key={g} data-nav clickable label={g} onClick={() => setQ(g)} sx={{ fontSize: 15, height: 38, px: 0.5 }} />)}
           </Box>
+        </Box>
+      )}
+
+      {/* Before you type: something to pick, also without recent searches or movie info. (The rows bring their own margins.) */}
+      {!query && titles.length > 0 && (
+        <Box data-testid="search-start" sx={{ mx: { xs: -2, md: "-4vw" } }}>
+          <PosterRow title="Recently added" list={newest} testid="search-recent-added" />
+          <PosterRow title="Unwatched" list={fresh} testid="search-unwatched" />
         </Box>
       )}
 

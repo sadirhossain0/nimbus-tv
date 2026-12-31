@@ -7,11 +7,13 @@
  * play/pause, ↑/↓ controls, Back closes.
  */
 import { isBackKey, isWebOS, keyOf } from "./remote";
+import { haptic } from "@core/haptics";
+import { FAST } from "@core/motion";
 import {
   ArrowBackRounded, CastConnectedRounded, CastRounded, Forward10Rounded, GroupsRounded, FullscreenExitRounded, FullscreenRounded, PauseRounded, PictureInPictureAltRounded, PushPinOutlined, PushPinRounded,
   PlayArrowRounded, Replay10Rounded, SkipNextRounded, SubtitlesRounded, FastForwardRounded, BedtimeRounded, VolumeDownRounded, VolumeOffRounded, VolumeUpRounded,
 } from "@mui/icons-material";
-import { Box, Button, ButtonBase, IconButton, Typography } from "@mui/material";
+import { Box, Button, ButtonBase, IconButton, Typography, useMediaQuery } from "@mui/material";
 import { NS } from "@config";
 import { isShared, setMediaDetails, useLibrary } from "@core/library";
 import { readAll } from "@core/reader";
@@ -20,6 +22,8 @@ import { streamUrl } from "@core/stream";
 import type { CloudFile } from "@core/types";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { imageUrl, useVideoPicture } from "./art";
+import { onTV } from "./input";
+import { GLASS, liftCues } from "../nimbus/src/ui/glass";
 import { canStayOnTop, useOnTop } from "./onTop";
 import { useTitle, useTitles } from "./data";
 import { channelsOf, notePlayed, pickNext } from "./channels";
@@ -59,6 +63,8 @@ const STYLE_KEY = `${NS}-sub-style`;
 
 /** How subtitles look (Settings in the player's panel; remembered on this device). */
 const VOLUME_KEY = `${NS}-volume`;
+/** In the floating panel on computers: smaller, closer together. */
+const PANEL_BTN = { "& .MuiIconButton-root": { width: 40, height: 40, "& svg": { fontSize: 24 } }, "& .MuiIconButton-root.main": { width: 50, height: 50, "& svg": { fontSize: 40 } } } as const;
 /** The player's buttons: one size, a soft circle on hover, a clear ring for the remote. */
 const PBTN = { color: "#fff", width: { xs: 44, md: 52 }, height: { xs: 44, md: 52 }, "& svg": { fontSize: { xs: 26, md: 30 } },
   "&:hover": { bgcolor: "rgba(255,255,255,0.12)" }, "&:focus-visible": { outline: "2px solid #fff", outlineOffset: -2 } } as const;
@@ -890,10 +896,14 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
   const flashTimer = useRef<ReturnType<typeof setTimeout>>();
   const showFlash = (kind: "play" | "pause" | "back" | "fwd") => {
     setFlash({ kind, n: Date.now() });
+    if (kind === "back" || kind === "fwd") haptic();
     clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setFlash(null), 700);
   };
   // Volume (computers, the web player only; phones and TVs use their own buttons). Kept for next time.
+  // Computers: a floating glass panel, as Mac players have. Phones and TVs: across the whole width.
+  const wide = useMediaQuery("(hover: hover) and (pointer: fine) and (min-width: 600px)", { noSsr: true });
+  const glass = !native && !onTV && wide;
   const hasVolume = !native && typeof matchMedia !== "undefined" && matchMedia("(hover: hover) and (pointer: fine)").matches;
   const [vol, setVol] = useState<{ level: number; muted: boolean }>(() => {
     try {
@@ -1055,9 +1065,24 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
     return Math.max(0, Math.min(1, (clientX - r.left) / r.width)) * (dur || 0);
   };
 
+  // The same buttons in either layout; their order on the page is the order the arrow keys take.
+  const playPause = <IconButton className="main" data-pbtn onClick={toggle} aria-label={playing ? "Pause" : "Play"} sx={{ ...PBTN, "& svg": { fontSize: { xs: 32, md: 38 } } }}>{playing ? <PauseRounded /> : <PlayArrowRounded />}</IconButton>;
+  const backTen = <IconButton data-pbtn onClick={() => { seekTo(time - 10); showFlash("back"); }} aria-label="Back 10 seconds" sx={PBTN}><Replay10Rounded /></IconButton>;
+  const onTen = <IconButton data-pbtn onClick={() => { seekTo(time + 10); showFlash("fwd"); }} aria-label="Forward 10 seconds" sx={PBTN}><Forward10Rounded /></IconButton>;
+  const volume = hasVolume && (
+            <Box data-testid="volume" sx={{ display: "flex", alignItems: "center", "&:hover .vol, &:focus-within .vol": glass ? {} : { width: 96, opacity: 1, mr: 1, transform: "none", transition: "transform var(--go-fast), opacity var(--go-fast)" } }}>
+              <IconButton data-pbtn onClick={() => setVol((x) => ({ ...x, muted: !x.muted || x.level === 0, level: x.level || 0.5 }))} aria-label={vol.muted ? "Unmute" : "Mute"} sx={PBTN}>
+                {vol.muted || vol.level === 0 ? <VolumeOffRounded /> : vol.level < 0.5 ? <VolumeDownRounded /> : <VolumeUpRounded />}
+              </IconButton>
+              <Box className="vol" component="input" type="range" min={0} max={1} step={0.05} aria-label="Volume" tabIndex={-1}
+                value={vol.muted ? 0 : vol.level} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setVol({ level: Number(e.target.value), muted: Number(e.target.value) === 0 })}
+                sx={glass ? { width: 84, ml: 0.75, accentColor: "#fff", cursor: "pointer", height: 4 } : { width: 0, opacity: 0, transform: "scaleX(.2)", transformOrigin: "left", transition: `transform var(--go-fast), opacity var(--go-fast), width 0s ${FAST}ms, margin 0s ${FAST}ms`, accentColor: "#fff", cursor: "pointer", height: 4 }} />
+            </Box>
+  );
+
   return (
     <Box ref={root} tabIndex={-1} data-nav-keys data-nav-layer data-testid="player" onKeyDown={onKey} onMouseMove={poke} onPointerDown={() => { press(); retrySound(); }}
-      sx={{ position: "fixed", inset: 0, bgcolor: native ? "transparent" : "#000", zIndex: 2000, outline: "none", cursor: ui ? "default" : "none", overflow: "hidden" }}>
+      sx={{ position: "fixed", inset: 0, bgcolor: native ? "transparent" : "#000", zIndex: 2000, outline: "none", cursor: ui ? "default" : "none", overflow: "hidden", ...(native ? {} : liftCues(ui, 128)) }}>
       {native ? (
         <>
           {/* The video is drawn by the app underneath this see-through layer. */}
@@ -1065,7 +1090,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
           {(() => {
             const cue = cues.find((c) => time >= c.start && time <= c.end);
             return cue ? (
-              <Box data-testid="native-subtitle" sx={{ position: "absolute", left: "8%", right: "8%", bottom: ui ? "20%" : "7%", textAlign: "center", pointerEvents: "none", transition: "bottom .3s" }}>
+              <Box data-testid="native-subtitle" sx={{ position: "absolute", left: "8%", right: "8%", bottom: ui ? "20%" : "7%", textAlign: "center", pointerEvents: "none", transition: "bottom var(--go-mid)" }}>
                 <Box component="span" data-testid="subtitle-text" sx={{ display: "inline", whiteSpace: "pre-line", lineHeight: 1.35, px: 1, borderRadius: 1, boxDecorationBreak: "clone", WebkitBoxDecorationBreak: "clone", ...subLook(style) }}>
                   {cue.text}
                 </Box>
@@ -1128,7 +1153,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
 
       {/* top bar */}
       <Box sx={{ position: "absolute", top: 0, left: 0, right: 0, p: { xs: 1.5, md: 3 }, display: "flex", alignItems: "center", gap: 2,
-        background: "linear-gradient(180deg, rgba(0,0,0,0.75), transparent)", opacity: ui ? 1 : 0, transition: "opacity .3s", pointerEvents: ui ? "auto" : "none" }}>
+        background: "linear-gradient(180deg, rgba(0,0,0,0.75), transparent)", opacity: ui ? 1 : 0, transition: `opacity var(--go-${ui ? "mid" : "fast"})`, pointerEvents: ui ? "auto" : "none" }}>
         <IconButton data-pbtn onClick={() => back()} aria-label="Back" sx={PBTN}><ArrowBackRounded /></IconButton>
         <Box sx={{ minWidth: 0 }}>
           <Typography noWrap sx={{ fontWeight: 800, fontSize: { xs: 18, md: 26 } }}>{t.name}</Typography>
@@ -1171,21 +1196,22 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
       )}
 
       {/* bottom controls */}
-      <Box sx={{ position: "absolute", left: 0, right: 0, bottom: 0, px: { xs: 2, md: 4 }, pb: { xs: 1.5, md: 3 }, pt: 10,
-        background: "linear-gradient(0deg, rgba(0,0,0,0.85), transparent)", opacity: ui || preview !== null ? 1 : 0, transition: "opacity .3s", pointerEvents: ui ? "auto" : "none" }}>
+      <Box data-testid="player-bar" data-glass={glass || undefined} sx={{ position: "absolute", opacity: ui || preview !== null ? 1 : 0, transition: `opacity var(--go-${ui || preview !== null ? "mid" : "fast"}), transform var(--go-${ui || preview !== null ? "mid" : "fast"})`, pointerEvents: ui ? "auto" : "none",
+        ...(glass ? { bottom: 24, left: "50%", width: "min(820px, 100% - 32px)", ml: "calc(min(820px, 100% - 32px) / -2)", px: 2.25, pt: 1, pb: 1, ...GLASS, transform: ui || preview !== null ? "none" : "translateY(10px)" }
+          : { left: 0, right: 0, bottom: 0, px: { xs: 2, md: 4 }, pb: { xs: 1.5, md: 3 }, pt: 10, background: "linear-gradient(0deg, rgba(0,0,0,0.85), transparent)" }) }}>
         {/* Time gone · the bar · time left */}
-        <Box sx={{ display: "flex", alignItems: "center", gap: { xs: 1.5, md: 2 } }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: glass ? 1.25 : { xs: 1.5, md: 2 }, ...(glass && { "& > .MuiTypography-root": { fontSize: 13, minWidth: 42 } }) }}>
           <Typography data-testid="time-elapsed" sx={{ fontVariantNumeric: "tabular-nums", minWidth: 48, textAlign: "right", fontWeight: 600, fontSize: { xs: 14, md: 16 } }}>{fmtTime(shown)}</Typography>
           <Box ref={barRef} data-testid="seekbar" sx={{ position: "relative", flex: 1, height: 22, display: "flex", alignItems: "center", cursor: "pointer", "&:hover .knob": { transform: "scale(1)" } }}
             onMouseMove={(e) => setHover({ x: e.clientX - barRef.current!.getBoundingClientRect().left, t: timeAt(e.clientX) })}
             onMouseLeave={() => setHover(null)}
             onClick={(e) => seekTo(timeAt(e.clientX))}>
-            <Box sx={{ position: "absolute", left: 0, right: 0, height: 4, transform: focusZone === "bar" || hover ? "scaleY(1.5)" : "none", borderRadius: 4, bgcolor: "rgba(255,255,255,0.25)", overflow: "hidden", transition: "transform .15s" }}>
+            <Box sx={{ position: "absolute", left: 0, right: 0, height: 4, transform: focusZone === "bar" || hover ? "scaleY(1.5)" : "none", borderRadius: 4, bgcolor: "rgba(255,255,255,0.25)", overflow: "hidden", transition: "transform var(--go-fast)" }}>
               <Box sx={{ position: "absolute", inset: 0, width: `${dur ? (buffered / dur) * 100 : 0}%`, bgcolor: "rgba(255,255,255,0.3)" }} />
               <Box sx={{ position: "absolute", inset: 0, width: `${pct}%`, background: ACCENT }} />
             </Box>
             <Box className="knob" sx={{ position: "absolute", left: `calc(${pct}% - 8px)`, width: 16, height: 16, borderRadius: "50%", bgcolor: "#fff", boxShadow: "0 0 0 4px rgba(157,107,255,0.45)",
-              transform: focusZone === "bar" || hover || preview !== null ? "scale(1)" : "scale(.8)", transition: "transform .15s" }} />
+              transform: focusZone === "bar" || hover || preview !== null ? "scale(1)" : "scale(.8)", transition: "transform var(--go-fast)" }} />
             {hoverFrame && hover && (
               <Box sx={{ position: "absolute", bottom: 30, left: Math.max(0, Math.min(hover.x - hoverFrame.w * 0.45, (barRef.current?.clientWidth || 0) - hoverFrame.w * 0.9)), textAlign: "center", pointerEvents: "none" }}>
                 <TrickFrame frame={hoverFrame} scale={0.9} />
@@ -1199,21 +1225,10 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
           <Typography data-testid="time-left" sx={{ fontVariantNumeric: "tabular-nums", minWidth: 48, fontWeight: 600, fontSize: { xs: 14, md: 16 }, color: "rgba(255,255,255,0.8)" }}>−{fmtTime(Math.max(0, dur - Math.floor(shown)))}</Typography>
         </Box>
         {/* Playing on the left; everything else on the right, all the same size. */}
-        <Box sx={{ display: "flex", alignItems: "center", gap: { xs: 0.25, md: 1 }, mt: { xs: 0.5, md: 1.25 }, mx: { xs: -1, md: -1.25 } }}>
-          <IconButton data-pbtn onClick={toggle} aria-label={playing ? "Pause" : "Play"} sx={{ ...PBTN, "& svg": { fontSize: { xs: 32, md: 38 } } }}>{playing ? <PauseRounded /> : <PlayArrowRounded />}</IconButton>
-          <IconButton data-pbtn onClick={() => { seekTo(time - 10); showFlash("back"); }} aria-label="Back 10 seconds" sx={PBTN}><Replay10Rounded /></IconButton>
-          <IconButton data-pbtn onClick={() => { seekTo(time + 10); showFlash("fwd"); }} aria-label="Forward 10 seconds" sx={PBTN}><Forward10Rounded /></IconButton>
-          {hasVolume && (
-            <Box data-testid="volume" sx={{ display: "flex", alignItems: "center", "&:hover .vol, &:focus-within .vol": { width: 96, opacity: 1, mr: 1, transform: "none", transition: "transform .2s ease, opacity .2s ease" } }}>
-              <IconButton data-pbtn onClick={() => setVol((x) => ({ ...x, muted: !x.muted || x.level === 0, level: x.level || 0.5 }))} aria-label={vol.muted ? "Unmute" : "Mute"} sx={PBTN}>
-                {vol.muted || vol.level === 0 ? <VolumeOffRounded /> : vol.level < 0.5 ? <VolumeDownRounded /> : <VolumeUpRounded />}
-              </IconButton>
-              <Box className="vol" component="input" type="range" min={0} max={1} step={0.05} aria-label="Volume" tabIndex={-1}
-                value={vol.muted ? 0 : vol.level} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setVol({ level: Number(e.target.value), muted: Number(e.target.value) === 0 })}
-                sx={{ width: 0, opacity: 0, transform: "scaleX(.2)", transformOrigin: "left", transition: "transform .2s ease, opacity .2s ease, width 0s .2s, margin 0s .2s", accentColor: "#fff", cursor: "pointer", height: 4 }} />
-            </Box>
-          )}
-          <Box sx={{ flex: 1 }} />
+        <Box sx={glass ? { display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", mx: -0.75, ...PANEL_BTN }
+          : { display: "flex", alignItems: "center", gap: { xs: 0.25, md: 1 }, mt: { xs: 0.5, md: 1.25 }, mx: { xs: -1, md: -1.25 } }}>
+          {glass ? <><Box sx={{ minWidth: 0 }}>{volume}</Box><Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>{backTen}{playPause}{onTen}</Box></> : <>{playPause}{backTen}{onTen}{volume}<Box sx={{ flex: 1 }} /></>}
+          <Box sx={{ display: glass ? "flex" : "contents", alignItems: "center", justifyContent: "flex-end", gap: 0.25, minWidth: 0 }}>
           {(sleep.at !== null || sleep.end) && (
             <Typography data-testid="sleep-label" sx={{ display: "flex", alignItems: "center", gap: 0.5, fontWeight: 700, fontSize: 14, color: "rgba(255,255,255,0.85)", mr: 1 }}>
               <BedtimeRounded sx={{ fontSize: 18 }} />
@@ -1237,6 +1252,7 @@ function PlayerInner({ t, v, main, fromStart, auto, channel, at }: { t: Title; v
           {canStayOnTop && <IconButton data-pbtn data-testid="on-top" onClick={toggleOnTop} title="Always on top (T)" aria-label="Always on top" aria-pressed={onTop} sx={PBTN}>{onTop ? <PushPinRounded /> : <PushPinOutlined />}</IconButton>}
           <IconButton data-pbtn data-testid="tracks-button" onClick={() => setPanel(true)} aria-label="Audio, subtitles and speed" sx={PBTN}><SubtitlesRounded /></IconButton>
           <IconButton data-pbtn onClick={fullscreen} aria-label="Full screen" sx={{ ...PBTN, display: native ? "none" : { xs: "none", sm: "inline-flex" } }}>{fs ? <FullscreenExitRounded /> : <FullscreenRounded />}</IconButton>
+          </Box>
         </Box>
       </Box>
 
@@ -1467,7 +1483,7 @@ function NextCard({ v, name, count, playRef, onPlay, other }: {
     <Box data-overlay data-testid="next-card"
       sx={{ position: "absolute", right: { xs: 12, md: 48 }, bottom: { xs: 128, md: 168 }, width: { xs: "min(340px, calc(100% - 24px))", md: 440 }, display: "flex", gap: { xs: 1.5, md: 2 }, p: { xs: 1.25, md: 1.5 },
         bgcolor: "rgba(18,16,26,0.92)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "16px", boxShadow: "0 20px 50px rgba(0,0,0,0.55)",
-        animation: "nextIn .32s cubic-bezier(.2,.8,.3,1) both", "@keyframes nextIn": { from: { opacity: 0, transform: "translateY(12px)" }, to: { opacity: 1, transform: "none" } },
+        animation: "nextIn var(--go-slow) both", "@keyframes nextIn": { from: { opacity: 0, transform: "translateY(12px)" }, to: { opacity: 1, transform: "none" } },
         "@media (prefers-reduced-motion: reduce)": { animation: "none" } }}>
       <ButtonBase onClick={onPlay} tabIndex={-1} aria-hidden data-testid="next-picture"
         sx={{ position: "relative", width: { xs: 112, md: 160 }, flexShrink: 0, aspectRatio: "16/9", alignSelf: "center", borderRadius: "10px", overflow: "hidden", bgcolor: "#1d1a27",

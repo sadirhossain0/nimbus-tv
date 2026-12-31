@@ -72,7 +72,7 @@ export function UploadNotice() {
   return (
     <Box role="status" aria-live="polite" data-testid="upload-notice"
       sx={{ position: "fixed", left: "50%", bottom: { xs: 88, md: 32 }, transform: `translate(-50%, ${text ? 0 : 16}px)`, opacity: text ? 1 : 0, pointerEvents: "none",
-        transition: "opacity .25s, transform .25s", zIndex: 1500, px: 3, py: 1.5, borderRadius: 3, bgcolor: "rgba(20,20,24,0.94)", border: "1px solid", borderColor: "divider",
+        transition: "opacity var(--go-mid), transform var(--go-mid)", zIndex: 1500, px: 3, py: 1.5, borderRadius: 3, bgcolor: "rgba(20,20,24,0.94)", border: "1px solid", borderColor: "divider",
         boxShadow: "0 12px 40px rgba(0,0,0,0.5)", maxWidth: "min(640px, 92vw)" }}>
       <Typography sx={{ fontWeight: 600 }}>{text}</Typography>
     </Box>

@@ -57,6 +57,19 @@ key() { for K in "$@"; do adb shell input keyevent "$K"; sleep 0.6; done; }
 # The same, and says where the remote is after each: it went somewhere else here before.
 told() { for K in "$@"; do key "$K"; adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true; echo "$K: $(adb exec-out cat /sdcard/ui.xml | grep -o '<node[^>]*focused="true"[^>]*>' | grep -o 'content-desc="[^"]*"\|bounds="[^"]*"' | tr '\n' ' ')"; done; }
 type() { adb shell input text "$1"; }
+# Types this in the field called that, and goes on. If the launcher's message came up meanwhile, it got the keys instead of the
+# field: then, and only then, it's typed again.
+enter() {
+  local DELS; DELS=$(printf 'DEL %.0s' $(seq ${#2}))
+  for _ in 1 2 3; do
+    tap "$1"; type "$2"; key ENTER
+    [ -n "$(where "$3")" ] && return
+    adb exec-out cat /sdcard/ui.xml | grep "Pixel Launcher isn" >/dev/null || return 0
+    echo "The launcher's message was in the way of \"$1\""; busy; sleep 1
+    [ -n "$(where "$3")" ] && return
+    tap "$1"; adb shell input keyevent $DELS
+  done
+}
 
 adb install -r "$1" >/dev/null
 adb logcat -c || true
@@ -110,9 +123,9 @@ if [ -n "$TV" ]; then
 else
   see "Sign in to Nimbus TV"; shot 1-sign-in
   tap "Use a QR code"; see "QR code"; shot 1b-qr; tap "Use a phone number"
-  tap "Phone number"; type "+15550100"; key ENTER
-  see "Enter the code"; sleep 1; type 9; key ENTER; see "That code isn"; shot 2-wrong-code; tap "OK"
-  tap "Code"; key DEL DEL; type 12345; key ENTER
+  enter "Phone number" "+15550100" "Enter the code"
+  see "Enter the code"; sleep 1; enter "Code" 9 "That code isn"; see "That code isn"; shot 2-wrong-code; tap "OK"
+  tap "Code"; key DEL DEL; enter "Code" 12345 "Who's watching?"
   see "Who's watching?"; shot 3-who; tap "Alex|"
   see "My List"; shot 4-home 3
   adb shell input swipe 150 500 150 100 500; shot 5-rows 2; adb shell input swipe 150 500 150 60 300; shot 6-further 2

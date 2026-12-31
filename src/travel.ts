@@ -3,7 +3,7 @@
  * when you leave. One picture is moved, scaled and cropped over the page (never laid out again), so
  * it's light enough for a TV; where either end can't be found, the screens just fade as they always did.
  */
-import { type Box4, EASE_MOVE, EASE_OUT, boxOf, coverOf, still, whenDone } from "../nimbus/src/core/motion";
+import { type Box4, EASE_MOVE, EASE_OUT, FAST, MID, SLOW, boxOf, coverOf, still, whenDone } from "../nimbus/src/core/motion";
 import { type Route, useNav } from "./nav";
 
 type Flight = { id: string; from: Box4; radius: number; src: string; ratio: number; home?: Box4 };
@@ -106,7 +106,7 @@ function fly(f: Flight, box: HTMLElement) {
   g.append(first);
   // The other end's own picture comes up over it on the way.
   const src = box.querySelector("img")?.src;
-  const ms = f.home ? 300 : 380;
+  const ms = f.home ? MID : SLOW;
   if (src && src !== f.src) {
     const next = new Image();
     next.src = src;
@@ -120,7 +120,7 @@ function fly(f: Flight, box: HTMLElement) {
   const move = g.animate([a, b], { duration: ms, easing: f.home ? EASE_MOVE : EASE_OUT });
   whenDone(move, ms, () => {
     box.style.visibility = "";
-    whenDone(g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, fill: "forwards" }), 90, () => { g.remove(); if (ghost === g) ghost = null; });
+    whenDone(g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FAST, fill: "forwards" }), FAST, () => { g.remove(); if (ghost === g) ghost = null; });
   });
 }
 
@@ -128,5 +128,5 @@ function fly(f: Flight, box: HTMLElement) {
 export function rowsIn(main: HTMLElement) {
   if (still() || !main.animate) return;
   const parts = [...main.querySelectorAll<HTMLElement>("[data-row], [data-arrives]")].filter((e) => !e.parentElement?.closest("[data-row], [data-arrives]") && e.getBoundingClientRect().top < innerHeight).slice(0, 6);
-  parts.forEach((e, i) => e.animate?.([{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }], { duration: 320, delay: 30 + i * 45, easing: EASE_OUT, fill: "backwards" }));
+  parts.forEach((e, i) => e.animate?.([{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }], { duration: SLOW, delay: 30 + i * 45, easing: EASE_OUT, fill: "backwards" }));
 }

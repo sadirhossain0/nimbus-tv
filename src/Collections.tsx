@@ -4,6 +4,7 @@
  * collection, a page listing your collections, and a row on Home.
  */
 import { CheckCircleRounded } from "@mui/icons-material";
+import { TextShapes } from "./Shapes";
 import { Box, ButtonBase, CircularProgress, Typography } from "@mui/material";
 import { useEffect, useMemo, useState } from "react";
 import { useTitles } from "./data";
@@ -124,7 +125,7 @@ export function CollectionPage({ id, label }: { id: number; label: string }) {
           <Typography variant="h3" sx={{ fontSize: { xs: 30, md: 46 } }} data-testid="collection-name">{c?.name || label}</Typography>
           {c && <Typography sx={{ mt: 1, color: "text.secondary" }}>{countLine(c, have)}</Typography>}
           {c?.overview && <Typography sx={{ mt: 1.5, fontSize: { xs: 15, md: 17 }, lineHeight: 1.55, color: "rgba(255,255,255,0.85)" }}>{c.overview}</Typography>}
-          {!c && !error && <CircularProgress size={28} sx={{ mt: 2 }} />}
+          {!c && !error && <TextShapes lines={2} label="Loading this collection" />}
           {error && <Typography color="warning.main" sx={{ mt: 2 }}>Couldn't load this collection: {error}</Typography>}
         </Box>
       </Box>

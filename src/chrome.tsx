@@ -70,7 +70,7 @@ function Brand({ big }: { big?: boolean }) {
   return (
     <ButtonBase data-testid="brand-home" aria-label="Nimbus TV: Home" onClick={() => section({ name: "home" })} focusRipple={false} tabIndex={-1}
       sx={{ display: "flex", alignItems: "center", gap: 1.25, flexShrink: 0, borderRadius: 2, px: 0.5, mx: -0.5,
-        "& img": { transition: "transform .2s ease" }, "&:hover img": { transform: "rotate(-6deg) scale(1.06)" }, "&:active img": { transform: "scale(.92)" } }}>
+        "& img": { transition: "transform var(--go-fast)" }, "&:hover img": { transform: "rotate(-6deg) scale(1.06)" }, "&:active img": { transform: "scale(.92)" } }}>
       <Box component="img" src="./icon-dark.svg" alt="" sx={{ width: big ? 36 : 32, height: big ? 36 : 32, borderRadius: 1.5 }} />
       <Typography sx={{ fontWeight: 800, fontSize: big ? 19 : 17, letterSpacing: "-0.01em", whiteSpace: "nowrap", ...(!big && { [TIGHT]: { display: "none" } }) }}>Nimbus TV</Typography>
     </ButtonBase>
@@ -98,7 +98,7 @@ export function TopBar({ route }: { route: Route }) {
     <Box component="nav" data-testid="top-bar" data-row
       sx={{ position: "fixed", top: 0, left: 0, right: 0, height: TOP_H, zIndex: 20, display: "flex", alignItems: "center", gap: { md: 3, lg: 4 }, px: "4vw", [TIGHT]: { gap: 1.5, px: 2 },
         [SHORT]: { height: 60 },
-        transition: "background-color .25s ease, box-shadow .25s ease",
+        transition: "background-color var(--go-mid), box-shadow var(--go-mid)",
         bgcolor: solid ? "rgba(11,10,16,0.94)" : "transparent", boxShadow: solid ? "0 1px 0 rgba(255,255,255,0.06)" : "none",
         backgroundImage: solid ? "none" : "linear-gradient(180deg, rgba(11,10,16,0.75) 0%, transparent 100%)", backdropFilter: solid ? "blur(14px)" : "none" }}>
       <Brand />
@@ -108,8 +108,8 @@ export function TopBar({ route }: { route: Route }) {
           return (
             <ButtonBase key={n.label} data-nav data-testid={navId(n.label)} onClick={() => section(n.route)} aria-current={on ? "page" : undefined}
               sx={{ px: 1.5, py: 0.75, borderRadius: 2, fontSize: 16, [TIGHT]: { px: "clamp(6px, 1.2vw, 12px)", fontSize: "clamp(14px, 2vw, 16px)" }, fontWeight: on ? 800 : 600, color: on ? "#fff" : "rgba(255,255,255,0.68)", whiteSpace: "nowrap", position: "relative",
-                transition: "color .15s ease", "&:hover, &:focus-visible": { color: "#fff", outline: "2px solid #fff" } }}>
-              {n.label === "TV Series" ? "Shows" : n.label}
+                transition: "color var(--go-fast)", "&:hover, &:focus-visible": { color: "#fff", outline: "2px solid #fff" } }}>
+              {n.label}
               {on && <Box sx={{ position: "absolute", left: 12, right: 12, bottom: 0, height: 2.5, borderRadius: 2, background: ACCENT }} />}
             </ButtonBase>
           );
@@ -151,7 +151,7 @@ export function SideBar({ route }: { route: Route }) {
     return (
       <ButtonBase key={n.label} data-nav data-testid={navId(n.label)} onClick={() => section(n.route)} aria-current={on ? "page" : undefined}
         sx={{ width: "100%", justifyContent: "flex-start", gap: 1.75, px: 2.5, py: 1.15, fontSize: 16, fontWeight: on ? 800 : 600, position: "relative",
-          color: on ? "#fff" : "rgba(255,255,255,0.68)", bgcolor: on ? "rgba(255,255,255,0.08)" : "transparent", transition: "background-color .15s ease, color .15s ease",
+          color: on ? "#fff" : "rgba(255,255,255,0.68)", bgcolor: on ? "rgba(255,255,255,0.08)" : "transparent", transition: "background-color var(--go-fast), color var(--go-fast)",
           [SHORT]: { py: 0.7 },
           "&:hover, &:focus-visible": { color: "#fff", bgcolor: "rgba(255,255,255,0.1)", outline: "2px solid #fff", outlineOffset: -2 }, ...extra }}>
         {on && <Box sx={{ position: "absolute", left: 0, top: 6, bottom: 6, width: 3, borderRadius: 2, background: ACCENT }} />}
@@ -159,7 +159,7 @@ export function SideBar({ route }: { route: Route }) {
           <n.Icon sx={{ fontSize: 22 }} />
           {update && n.label === "Settings" && <UpdateDot />}
         </Box>
-        {n.label === "TV Series" ? "TV Shows" : n.label}
+        {n.label}
       </ButtonBase>
     );
   };

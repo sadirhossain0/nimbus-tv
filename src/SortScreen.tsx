@@ -52,7 +52,7 @@ function Check({ state, onClick, label, testid }: { state: "all" | "some" | "non
   return (
     <Button data-nav data-testid={testid} aria-pressed={state === "all"} aria-label={label} onClick={onClick}
       sx={{ minWidth: 0, p: 0.75, borderRadius: 1.5, color: state === "none" ? "text.secondary" : "primary.main", flexShrink: 0, alignSelf: "center" }}>
-      <Icon sx={{ transition: "transform 120ms ease", ".Mui-focusVisible &": { transform: "scale(1.12)" } }} />
+      <Icon sx={{ transition: "transform var(--go-fast)", ".Mui-focusVisible &": { transform: "scale(1.12)" } }} />
     </Button>
   );
 }
@@ -117,7 +117,7 @@ function FileAsDialog({ open, videos, guesses, onDone, onClose }: {
 function Poster({ g, size = 64 }: { g: Guess | null | undefined; size?: number }) {
   return (
     <Box sx={{ width: size, flexShrink: 0, aspectRatio: "2/3", borderRadius: 1.5, overflow: "hidden", bgcolor: "rgba(255,255,255,0.06)", display: "grid", placeItems: "center", color: "text.secondary" }}>
-      {g?.poster ? <Box component="img" src={img(g.poster, "w185")} alt="" loading="lazy" sx={{ width: "100%", height: "100%", objectFit: "cover", animation: "sortFade 240ms ease" }} /> : g?.kind === "show" ? <TvRounded /> : <MovieRounded />}
+      {g?.poster ? <Box component="img" src={img(g.poster, "w185")} alt="" loading="lazy" sx={{ width: "100%", height: "100%", objectFit: "cover", animation: "sortFade var(--go-mid)" }} /> : g?.kind === "show" ? <TvRounded /> : <MovieRounded />}
     </Box>
   );
 }
@@ -155,7 +155,7 @@ function WaitingRow({ v, g, titles, autofocus, selecting, selected, onSelect, fa
   }, [autofocus, !!g]);
   const off = !!busy || locked;
   return (
-    <Box ref={row} data-testid="sort-item" data-file={v.file.name} sx={{ display: "flex", gap: 2, py: 2, borderBottom: "1px solid", borderColor: "divider", alignItems: "flex-start", animation: "sortIn 200ms ease both" }}>
+    <Box ref={row} data-testid="sort-item" data-file={v.file.name} sx={{ display: "flex", gap: 2, py: 2, borderBottom: "1px solid", borderColor: "divider", alignItems: "flex-start", animation: "sortIn var(--go-mid) both" }}>
       {selecting && <Check state={selected ? "all" : "none"} onClick={onSelect} label={`Select ${v.file.name}`} testid="sort-check" />}
       <Poster g={g} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
@@ -216,7 +216,7 @@ function GroupRow({ grp, titles, guesses, selecting, sel, toggle, failed, locked
   const asGroup = (seasonN?: number) => grp.videos.map((v) => ({ v, g: memberGuess(g, v, guesses[v.file.key], seasonN) }));
   const nFailed = keys.filter((k) => failed[k]).length;
   return (
-    <Box data-testid="sort-group" data-show={g.title} sx={{ py: 2, borderBottom: "1px solid", borderColor: "divider", animation: "sortIn 200ms ease both" }}>
+    <Box data-testid="sort-group" data-show={g.title} sx={{ py: 2, borderBottom: "1px solid", borderColor: "divider", animation: "sortIn var(--go-mid) both" }}>
       <Box sx={{ display: "flex", gap: 2, alignItems: "flex-start" }}>
         {selecting && <Check state={state} onClick={() => toggle(keys, state !== "all")} label={`Select all ${keys.length} episodes of ${g.title}`} testid="sort-group-check" />}
         <Poster g={g} />
@@ -245,7 +245,7 @@ function GroupRow({ grp, titles, guesses, selecting, sel, toggle, failed, locked
         </Box>
       </Box>
       {open && (
-        <Box sx={{ pl: { xs: 0, md: selecting ? 13 : 10 }, mt: 0.5, animation: "sortFade 180ms ease" }}>
+        <Box sx={{ pl: { xs: 0, md: selecting ? 13 : 10 }, mt: 0.5, animation: "sortFade var(--go-mid)" }}>
           {grp.videos.map((v) => {
             const eg = guesses[v.file.key];
             return (
@@ -290,7 +290,7 @@ function BatchPanel() {
   const failedN = b.failed.length;
   return (
     <Box data-testid="sort-batch" role="status" aria-live="polite"
-      sx={{ position: "sticky", top: "calc(var(--chrome-top, 0px) + 12px)", zIndex: 3, my: 2, p: 2, borderRadius: 3, bgcolor: "rgba(28,28,34,0.92)", backdropFilter: "blur(12px)", border: "1px solid", borderColor: "divider", animation: "sortIn 200ms ease both" }}>
+      sx={{ position: "sticky", top: "calc(var(--chrome-top, 0px) + 12px)", zIndex: 3, my: 2, p: 2, borderRadius: 3, bgcolor: "rgba(28,28,34,0.92)", backdropFilter: "blur(12px)", border: "1px solid", borderColor: "divider", animation: "sortIn var(--go-mid) both" }}>
       {b.running ? (
         <>
           <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
@@ -299,7 +299,7 @@ function BatchPanel() {
             </Typography>
             <Button ref={stop} data-nav data-testid="sort-stop" startIcon={<StopRounded />} disabled={b.stopping} onClick={stopMany} sx={btn}>Stop</Button>
           </Box>
-          <LinearProgress variant="determinate" value={(b.done / b.total) * 100} sx={{ mt: 1.5, height: 4, borderRadius: 2, "& .MuiLinearProgress-bar": { transition: "transform 300ms ease" } }} />
+          <LinearProgress variant="determinate" value={(b.done / b.total) * 100} sx={{ mt: 1.5, height: 4, borderRadius: 2, "& .MuiLinearProgress-bar": { transition: "transform var(--go-mid)" } }} />
         </>
       ) : (
         <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
@@ -404,7 +404,7 @@ export function SortDownloads() {
           sx={{ position: "sticky", bottom: { xs: "calc(76px + env(safe-area-inset-bottom))", md: 24 }, zIndex: 5, mt: 2,
             display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", p: 1.5, borderRadius: 3,
             bgcolor: "rgba(28,28,34,0.94)", backdropFilter: "blur(14px)", border: "1px solid", borderColor: "divider", boxShadow: "0 12px 40px rgba(0,0,0,0.5)",
-            animation: "sortIn 200ms ease both" }}>
+            animation: "sortIn var(--go-mid) both" }}>
           <Typography sx={{ fontWeight: 700, px: 1, mr: "auto" }} data-testid="sort-selected-count">{note || `${sel.size} selected`}</Typography>
           <Button data-nav data-testid="sort-select-all" onClick={() => setPicked(allOn ? new Set() : new Set(list.map((v) => v.file.key)))} sx={btn}>
             {allOn ? "Select none" : `Select all ${list.length}`}
